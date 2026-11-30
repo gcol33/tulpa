@@ -61,6 +61,38 @@ test_that("tulpa_nuts_spde recovers gaussian SPDE on small mesh", {
   expect_true(sum(fit$divergent) < 0.10 * length(fit$divergent))
 })
 
+test_that("SPDE scores pair each projected mesh field with its residual SD", {
+  skip_on_cran()
+  n <- 8L
+  A <- Matrix::sparseMatrix(i = seq_len(n), j = rep(1:2, 4L), x = 1)
+  sp <- spatial_spde_custom(Matrix::Diagonal(2L), Matrix::Diagonal(2L), A,
+                            prior_range = c(1, .5))
+  X <- cbind(intercept = rep(1, n))
+  y <- c(1.1, -1.2, .7, -.6, .8, -1.4, .9, -1)
+  dat <- data.frame(y = y, off = seq_along(y) / 10)
+  expect_error(tulpa(y ~ offset(off), dat, family = "gaussian", spatial = sp,
+                     mode = "exact"), "offset")
+  expect_error(tulpa(y ~ 1, dat, family = "gaussian", spatial = sp, mode = "exact",
+                     beta_prior = list(mean = 1, sd = 1)), "mean-zero")
+  expect_error(fit_spde(y, X, sp, family = "gaussian", mode = "nuts", phi = .5),
+               "fixed `phi`")
+  for (nc in c(FALSE, TRUE)) {
+    fit <- tulpa_nuts_spde(y, X, sp, family = "gaussian", range = 1, sigma = 1,
+                           control = list(n_iter = 80L, n_warmup = 40L, seed = 8L,
+                                          noncenter = nc))
+    field <- if (nc) fit$w_draws else fit$draws[, c("w[1]", "w[2]")]
+    eta <- as.matrix(field %*% Matrix::t(A)) + fit$draws[, "intercept"]
+    sd <- exp(fit$draws[, "log_phi"])
+    ll <- vapply(seq_len(n), function(j) dnorm(y[j], eta[, j], sd, log = TRUE),
+                 numeric(length(sd)))
+    expect_equal(unname(posterior_linpred(fit)), unname(eta))
+    expect_equal(as.numeric(fitted(fit)), as.numeric(colMeans(eta)))
+    expect_equal(unname(pointwise_loglik(fit)), unname(ll))
+    fit$phi_draws <- NULL
+    expect_equal(unname(pointwise_loglik(fit)), unname(ll))
+  }
+})
+
 test_that("tulpa_nuts_spde poisson recovers intercept", {
   skip_if_not_installed("fmesher")
   skip_if_not_slow()

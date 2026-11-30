@@ -1,6 +1,15 @@
 
 skip_on_cran_budget()
 
+test_that("Gaussian log densities and scores survive extreme finite SDs", {
+  load_cpp_fixture("helpers")
+  for (sd in c(1e-200, 1e200)) {
+    terms <- cpp_test_laplace_gaussian(sd, 0, sd)
+    expect_equal(terms[["log_lik"]], stats::dnorm(sd, 0, sd, log = TRUE))
+    expect_equal(terms[["grad"]] * sd, 1)
+  }
+})
+
 test_that("gaussian: passing phi on the wrong scale is detectable", {
   load_cpp_fixture("family_terms_export_probes")
   skip_on_cran_budget()

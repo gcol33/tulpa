@@ -137,8 +137,8 @@ SD and quantiles.
 
 A \code{\link[=tulpa_nested_laplace_joint]{tulpa_nested_laplace_joint()}} fit (no model formula) is predicted for one
 response \code{arm} at \code{newdata}, a list: \code{X} is the arm's design at the new
-rows, with the columns of the arm's fitted \code{X} in their order, and each
-latent term reaching the arm is placed by the entry it needs --
+rows. Fully named designs align by column name. Otherwise supply columns in
+fitted order. Each latent term reaching the arm is placed by the entry it needs --
 \code{index}, each row's unit (areal unit, time, group, location) per block, a
 list of integer vectors by block position, by \verb{b<k>} or by the block's
 \code{name}; \code{coords}, the rows' coordinates, for an \code{hsgp} block given by its

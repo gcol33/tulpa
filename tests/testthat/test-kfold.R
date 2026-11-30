@@ -141,3 +141,85 @@ test_that("a bounded response is scored through each held-out row's bounds", {
   }, numeric(1))
   expect_equal(cv$pointwise[test], by_hand, tolerance = 1e-8)
 })
+
+test_that("a binomial pair has the same held-out density as trial counts", {
+  skip_on_cran()
+  d <- data.frame(s = rep(0:3, 6L), x = 1:24)
+  d$f <- 4L - d$s
+  folds <- rep(1:3, 8)
+  paired <- tulpa(cbind(s, f) ~ x, d, family = "binomial", mode = "laplace")
+  counted <- tulpa(s ~ x, d, n_trials = d$s + d$f, family = "binomial", mode = "laplace")
+  expect_equal(tulpa_kfold(paired, d, folds = folds)$pointwise,
+               tulpa_kfold(counted, d, folds = folds)$pointwise)
+  expect_error(tulpa_kfold(paired, d, folds = replace(folds, 1L, NA)), "fold")
+  expect_error(tulpa_kfold(paired, transform(d, f = f + 1L), folds = folds),
+               "original trial counts")
+})
+
+test_that("fit and refit scoring reject fractional trial counts", {
+  d <- data.frame(y = rep(0:1, 6))
+  expect_error(tulpa(y ~ 1, d, family = "binomial", n_trials = 2.9), "integer counts")
+  skip_on_cran()
+  f <- tulpa(y ~ 1, d, family = "binomial", n_trials = 2, mode = "laplace")
+  expect_error(tulpa_kfold(f, d, n_trials = 2.9), "integer counts")
+  expect_error(tulpa_reloo(f, d, n_trials = 2.9), "integer counts")
+})
+
+test_that("refit CV masks missing truncated responses", {
+  skip_on_cran()
+  d <- data.frame(y = c(NA_real_, -0.5, 0.1, 0.6, 0.8, 1.2), x = seq_len(6L))
+  f <- tulpa(y | trunc(-2, 2) ~ x, d, phi = 1, mode = "laplace")
+  expect_true(all(pointwise_loglik(f)[, 1L] == 0))
+  cv <- tulpa_kfold(f, d, folds = rep(1:2, 3L))
+  expect_equal(cv$pointwise[1L], 0)
+  expect_true(all(is.finite(cv$pointwise)))
+  rl <- tulpa_reloo(f, d, k_threshold = -Inf)
+  expect_equal(rl$pointwise[1L], 0)
+})
+
+test_that("categorical refit CV scores held-out response labels", {
+  skip_on_cran()
+  d <- data.frame(y = ordered(rep(c("a", "b", "c"), 4L)), x = seq_len(12L) / 12)
+  folds <- rep(1:2, 6L)
+  ctl <- list(seed = 7L, n_draws = 12L)
+  for (family in c("multinomial", "ordinal")) {
+    baseline <- if (family == "multinomial") "a" else NULL
+    f <- tulpa(y ~ x, d, family = family, baseline = baseline, control = ctl)
+    cv <- tulpa_kfold(f, d, folds = folds)
+    test <- folds == 1L
+    train <- tulpa(y ~ x, d[!test, ], family = family, baseline = baseline,
+                  control = ctl)
+    X <- cbind(1, d$x[test])
+    cls <- match(d$y[test], if (family == "multinomial") train$classes else train$levels)
+    probs <- apply(train$draws, 1L, function(theta) {
+      if (family == "multinomial") {
+        p <- exp(cbind(X %*% theta[1:2], X %*% theta[3:4], 0))
+        p <- p / rowSums(p)
+      } else {
+        cdf <- plogis(outer(-d$x[test] * theta[1L], theta[2:3], "+"))
+        p <- cbind(cdf, 1) - cbind(0, cdf)
+      }
+      p[cbind(seq_len(nrow(X)), cls)]
+    })
+    expect_equal(cv$pointwise[test], log(rowMeans(probs)))
+    expect_error(tulpa_kfold(f, transform(d, x = x + 1), folds = folds),
+                 "original predictors")
+  }
+})
+
+test_that("refit CV keeps the fitted formula and response process", {
+  skip_on_cran()
+  d <- data.frame(y = seq_len(9L), x = seq_len(9L), z = seq_len(9L)^2)
+  formula <- y ~ x
+  family <- "gaussian"
+  f <- tulpa(formula, d, family = family, mode = "laplace", phi = 1)
+  folds <- rep(1:3, 3L)
+  cv <- tulpa_kfold(f, d, folds = folds)
+  formula <- y ~ z
+  family <- "poisson"
+  expect_equal(tulpa_kfold(f, d, folds = folds), cv)
+
+  transformed <- tulpa(as.numeric(scale(y)) ~ x, d, mode = "laplace", phi = 1)
+  expect_error(tulpa_kfold(transformed, d, folds = folds), "changed after subsetting")
+  expect_error(tulpa_reloo(transformed, d, k_threshold = -Inf), "changed after subsetting")
+})

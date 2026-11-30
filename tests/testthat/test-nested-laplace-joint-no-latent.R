@@ -63,5 +63,15 @@ test_that("an empty prior with no dispersion axis is one cell at the GLM mode", 
   expect_equal(nrow(fit$theta_grid), 1L)
   expect_equal(ncol(fit$theta_grid), 0L)
   ref <- stats::glm(resp$num$y ~ resp$num$X[, "x"], family = poisson)
-  expect_equal(unname(coef(fit)), unname(coef(ref)), tolerance = 1e-4)
+  mode <- as.numeric(fit$modes[1, ])
+  expect_equal(mode, unname(coef(ref)), tolerance = 1e-4)
+
+  # coef() reports the corrected posterior mean. For a Poisson log link
+  # the third derivative at each row is -mu, so the shift is available
+  # directly from the GLM design and the penalized Hessian.
+  X <- resp$num$X
+  mu <- exp(drop(X %*% mode))
+  V <- solve(crossprod(X, X * mu) + diag(resp$num$beta_prior_prec))
+  shift <- -0.5 * V %*% crossprod(X, mu * rowSums((X %*% V) * X))
+  expect_equal(unname(coef(fit)), mode + as.numeric(shift), tolerance = 1e-8)
 })

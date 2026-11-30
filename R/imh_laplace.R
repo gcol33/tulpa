@@ -224,7 +224,6 @@ imh_laplace <- function(log_posterior,
     }
   }
 
-  keep_idx <- seq.int(warmup + 1L, n_iter, by = thin)
   draws <- draws_all[keep_idx, , drop = FALSE]
   log_prob <- log_prob_all[keep_idx]
   accept_kept <- accept_all[keep_idx]

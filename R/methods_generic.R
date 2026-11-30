@@ -1048,17 +1048,13 @@ coef.summary.tulpa_fit <- function(object, ...) object$coefficients
   d <- tryCatch(suppressMessages(.tulpa_diagnostics(object)),
                 error = function(e) NULL)
   num_or_null <- function(v) if (is.numeric(v) && length(v)) v
-  extreme <- function(v, f) {
-    v <- v[is.finite(v)]
-    if (length(v)) f(v) else NA_real_
-  }
   cv <- if (is.list(object$convergence)) object$convergence
   out <- list(kind = kind, verdict = NA_character_)
 
   if (kind == "chain" && is.data.frame(d) && nrow(d)) {
-    out$rhat_max     <- extreme(d$rhat, max)
-    out$ess_bulk_min <- extreme(d$ess_bulk, min)
-    out$ess_tail_min <- extreme(d$ess_tail, min)
+    out$rhat_max     <- .tulpa_diag_extreme(d$rhat, max)
+    out$ess_bulk_min <- .tulpa_diag_extreme(d$ess_bulk, min)
+    out$ess_tail_min <- .tulpa_diag_extreme(d$ess_tail, min)
   }
   if (kind == "iid" && is.data.frame(attr(d, "summary"))) {
     out$band <- attr(d, "summary")
@@ -1197,20 +1193,13 @@ print.summary.tulpa_fit <- function(x, digits = max(3L, getOption("digits") - 3L
     cat("\nReliability (", r$kind, " draws):\n", sep = "")
     cat(paste0("  ", body, "\n"), sep = "")
   }
-  if (identical(r$verdict, "not converged") && is.list(r$convergence) &&
-      identical(r$convergence$kind, "mode")) {
-    n_it <- r$convergence$n_iter
-    cat(sprintf(paste0(
-      "\nWARNING: the mode-find stopped before converging%s;",
-      "\n  these estimates are not yet the posterior mode. Raise ",
-      "control$max_iter.\n"),
-      if (is.null(n_it)) "" else sprintf(" (after %d iterations)", n_it)))
-  } else if (identical(r$verdict, "not converged") && is.list(r$convergence)) {
+  if (identical(r$verdict, "not converged") && is.list(r$convergence)) {
     cv <- r$convergence
-    cat(sprintf(paste0(
-      "\nWARNING: chain not converged (max Rhat %.2f, min bulk-ESS %.0f on %s);",
-      "\n  these estimates are not yet the posterior. See check_diagnostics().\n"),
-      cv$rhat_max, cv$ess_bulk_min, paste(cv$parameters, collapse = ", ")))
+    msg <- .approx_convergence_message(cv) %||% sprintf(paste0(
+      "chain not converged (max Rhat %.2f, min bulk-ESS %.0f on %s);",
+      "\n  these estimates are not yet the posterior. See check_diagnostics()."),
+      cv$rhat_max, cv$ess_bulk_min, paste(cv$parameters, collapse = ", "))
+    cat("\nWARNING: ", msg, "\n", sep = "")
   }
   invisible(NULL)
 }
@@ -2005,15 +1994,53 @@ plot.tulpa_fit <- function(x, type = c("density", "trace", "pairs", "smooth"),
 }
 
 
+# Older fits did not store prediction terms. Rebuild them only from training
+# data that reproduce the saved design and offset; a named data frame may
+# have been edited since fitting.
+.legacy_fixed_spec <- function(object, formula) {
+  data_arg <- object$call$data
+  data <- if (is.data.frame(data_arg)) data_arg else if (is.name(data_arg)) {
+    get0(as.character(data_arg), environment(formula), inherits = TRUE)
+  }
+  if (is.data.frame(data) && is.matrix(object$model_matrix)) {
+    spec <- tryCatch({
+      mf <- stats::model.frame(formula, data, na.action = stats::na.pass)
+      X <- stats::model.matrix(stats::terms(mf), mf)
+      old <- object$model_matrix
+      cols <- colnames(old)
+      if (length(cols) && all(cols %in% colnames(X)) &&
+          identical(dim(old), c(nrow(X), length(cols))) &&
+          identical(as.numeric(X[, cols, drop = FALSE]), as.numeric(old)) &&
+          identical(rep_len(as.numeric(stats::model.offset(mf) %||% 0), nrow(X)),
+                    rep_len(as.numeric(object$offset %||% 0), nrow(X)))) {
+        .design_spec(mf, X)
+      }
+    }, error = function(e) NULL)
+    if (!is.null(spec)) return(spec)
+  }
+  if (any(all.names(formula[[length(formula)]]) %in% c("scale", "poly", "bs", "ns"))) {
+    stop("This fit has no saved prediction basis and its training design could ",
+         "not be recovered. Refit the model before predicting at new data.", call. = FALSE)
+  }
+  NULL
+}
+
 # Rebuild the fixed-effect design matrix for `newdata` from the fit's formula,
 # matching how tulpa_build_model_data() built it (model.matrix on the parsed
 # fixed-effects formula, response dropped).
 #' @keywords internal
 .tulpa_fixed_design <- function(object, newdata) {
-  parsed <- tulpa_parse_formula(object$formula)
-  tt <- stats::delete.response(stats::terms(parsed$fixed_formula))
-  mf <- stats::model.frame(tt, data = newdata, na.action = stats::na.pass)
-  X  <- stats::model.matrix(tt, mf)
+  spec <- object$design_spec
+  if (is.null(spec)) {
+    formula <- tulpa_parse_formula(object$formula)$fixed_formula
+    spec <- .legacy_fixed_spec(object, formula)
+    tt <- spec$terms %||% stats::delete.response(stats::terms(formula))
+  } else {
+    tt <- spec$terms
+  }
+  mf <- stats::model.frame(tt, data = newdata, na.action = stats::na.pass,
+                           xlev = spec$xlevels)
+  X  <- stats::model.matrix(tt, mf, contrasts.arg = spec$contrasts)
   attr(X, "offset") <- stats::model.offset(mf)
   X
 }
@@ -2102,7 +2129,7 @@ plot.tulpa_fit <- function(x, type = c("density", "trace", "pairs", "smooth"),
   X <- .tulpa_fixed_design(object, newdata)
   if (!is.null(object$factor_spec)) X <- .lf_newdata_design(object, X, newdata)
   X_zi <- if (!is.null(object$ziformula)) {
-    .zi_design(object$ziformula, newdata, nrow(X))
+    .zi_design(object$ziformula, newdata, nrow(X), spec = object$zi_design_spec)
   }
   list(X = X, X_zi = X_zi, offset = attr(X, "offset") %||% 0)
 }
@@ -2329,8 +2356,8 @@ nobs.tulpa_fit <- function(object, ...) {
 #'
 #' A [tulpa_nested_laplace_joint()] fit (no model formula) is predicted for one
 #' response `arm` at `newdata`, a list: `X` is the arm's design at the new
-#' rows, with the columns of the arm's fitted `X` in their order, and each
-#' latent term reaching the arm is placed by the entry it needs --
+#' rows. Fully named designs align by column name. Otherwise supply columns in
+#' fitted order. Each latent term reaching the arm is placed by the entry it needs --
 #' `index`, each row's unit (areal unit, time, group, location) per block, a
 #' list of integer vectors by block position, by `b<k>` or by the block's
 #' `name`; `coords`, the rows' coordinates, for an `hsgp` block given by its

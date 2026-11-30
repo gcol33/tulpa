@@ -164,6 +164,17 @@ test_that("the dispersion axis reaches the replicates and the log-likelihood", {
   expect_equal(dim(ll_axis), dim(eta))
   expect_false(isTRUE(all.equal(ll_axis, ll_pinned)))
   expect_true(all(is.finite(ll_axis)))
+  set.seed(238)
+  saved_seed <- .Random.seed
+  scored <- pointwise_loglik(fit, ndraws = 40L)
+  expect_identical(.Random.seed, saved_seed)
+  expect_identical(pointwise_loglik(fit, ndraws = 40L), scored)
+  set.seed(.DIAGNOSTIC_SEED$criteria)
+  E <- .tulpa_eta_draws(fit, ndraws = 40L)
+  ph <- .tulpa_phi_draws(fit, proc = .tulpa_response_process(fit, "test"),
+                         cells = attr(E, "cells"), S = 40L)
+  plug_in <- dnorm(fit$responses$obs$y, colMeans(E), sqrt(mean(ph)), log = TRUE)
+  expect_equal(.tulpa_loglik_parts(fit, ndraws = 40L)$loglik_at_mean, plug_in)
 
   # And the criteria / diagnostic doors read the arm's response and design
   # rather than the per-arm list a joint fit carries at `$y`.

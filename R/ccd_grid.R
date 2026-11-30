@@ -172,8 +172,10 @@ ccd_weights <- function(ccd) {
   np <- ccd$n_points
   if (np <= 1L) return(rep(1, max(np, 1L)))
   f0 <- ccd$f_0 / sqrt(m)
-  w  <- 1 / ((np - 1) * (1 + exp(-m * f0^2 / 2) * (f0^2 - 1)))
-  w0 <- 1 - (np - 1) * w
+  radius2 <- f0^2
+  ratio <- if (is.infinite(radius2)) 0 else exp(-m * radius2 / 2) * (radius2 - 1)
+  w  <- 1 / ((np - 1) * (1 + ratio))
+  w0 <- ratio / (1 + ratio)
   ifelse(ccd$kind == "center", w0, w)
 }
 

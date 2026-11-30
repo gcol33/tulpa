@@ -931,7 +931,10 @@ apply_m_step_extra <- function(m_step_extra, fits, weights, ...) {
 #'   results, each with `beta` (numeric vector), `se` (numeric vector, same
 #'   length as `beta`), and optionally `gamma` (numeric vector, same length as
 #'   `beta`). Every draw of a submodel must carry the same number of
-#'   coefficients. A submodel absent from some draws is pooled over the draws
+#'   coefficients. Named coefficients are matched by name. Unnamed vectors use
+#'   positional order within their draw. A missing standard error makes the
+#'   pooled uncertainty unavailable for that coefficient.
+#'   A submodel absent from some draws is pooled over the draws
 #'   that carry it; one carried by a single draw is skipped with a warning.
 #' @return A named list of pooled submodel summaries (every submodel any draw
 #'   carries), each with `mean`, `se`, `V_within`, `V_between`, `V_total`, `K`
@@ -957,8 +960,10 @@ rubins_pool <- function(draws) {
   }
 
   if (!is.list(draws) ||
-      !all(vapply(draws, function(d) is.list(d) && !is.null(names(d)),
-                  logical(1)))) {
+      !all(vapply(draws, function(d) {
+        n <- names(d)
+        is.list(d) && !is.null(n) && !anyNA(n) && all(nzchar(n)) && !anyDuplicated(n)
+      }, logical(1)))) {
     stop("`draws` must be a list of named lists of submodel results.",
          call. = FALSE)
   }
@@ -987,8 +992,8 @@ rubins_pool <- function(draws) {
     # the draws that had one (#888). Each draw is one coefficient vector with
     # its standard errors, or it is not a draw of this submodel.
     ok <- vapply(seq_along(sub), function(k) {
-      is.numeric(betas[[k]]) && length(betas[[k]]) == p &&
-        is.numeric(ses[[k]]) && length(ses[[k]]) == p
+      is.numeric(betas[[k]]) && is.null(dim(betas[[k]])) && length(betas[[k]]) == p &&
+        is.numeric(ses[[k]]) && is.null(dim(ses[[k]])) && length(ses[[k]]) == p
     }, logical(1))
     if (!all(ok)) {
       stop(sprintf(paste0(
@@ -998,11 +1003,38 @@ rubins_pool <- function(draws) {
     }
 
     K_actual <- length(betas)
-    beta_mat <- do.call(rbind, betas)        # K x p
-    se_mat   <- do.call(rbind, ses)          # K x p
+    gammas <- lapply(sub, `[[`, "gamma")
+    have_gamma <- all(vapply(gammas, function(g) {
+      is.numeric(g) && is.null(dim(g)) && length(g) == p && all(is.finite(g))
+    }, logical(1)))
+    fields <- c(betas, ses, if (have_gamma) gammas)
+    named <- Filter(Negate(is.null), lapply(fields, names))
+    ref <- if (length(named)) named[[1L]]
+    if (any(vapply(named, function(n) {
+      anyNA(n) || any(!nzchar(n)) || anyDuplicated(n) > 0L || !setequal(n, ref)
+    }, logical(1)))) {
+      stop("Inconsistent or ambiguous coefficient names for submodel '", nm, "'.",
+           call. = FALSE)
+    }
+    local_names <- lapply(seq_along(sub), function(k) {
+      labels <- names(betas[[k]])
+      if (is.null(labels)) labels <- names(ses[[k]])
+      if (is.null(labels) && have_gamma) labels <- names(gammas[[k]])
+      if (is.null(labels)) ref else labels
+    })
+    pool_matrix <- function(values) {
+      if (is.null(ref)) return(do.call(rbind, values))
+      rows <- Map(function(value, labels) {
+        if (is.null(names(value))) names(value) <- labels
+        value[ref]
+      }, values, local_names)
+      do.call(rbind, rows)
+    }
+    beta_mat <- pool_matrix(betas)
+    se_mat   <- pool_matrix(ses)
 
     pooled_mean <- colMeans(beta_mat)
-    V_within   <- colMeans(se_mat^2, na.rm = TRUE)
+    V_within   <- colMeans(se_mat^2)
     V_between  <- apply(beta_mat, 2, var)
     V_total    <- V_within + (1 + 1 / K_actual) * V_between
 
@@ -1017,12 +1049,8 @@ rubins_pool <- function(draws) {
 
     # Third-cumulant pooling. Engaged only when every draw supplies a
     # per-coefficient `gamma` vector matching `beta` in length.
-    gammas <- lapply(sub, `[[`, "gamma")
-    have_gamma <- vapply(gammas, function(g) {
-      !is.null(g) && length(g) == ncol(beta_mat) && all(is.finite(g))
-    }, logical(1))
-    if (all(have_gamma)) {
-      gamma_mat <- do.call(rbind, gammas)    # K x p
+    if (have_gamma) {
+      gamma_mat <- pool_matrix(gammas)
       sigma_mat <- se_mat                    # K x p (sd, not variance)
       mu_centered <- sweep(beta_mat, 2L, pooled_mean, FUN = "-")
       kappa3 <- colMeans(sigma_mat^3 * gamma_mat) +

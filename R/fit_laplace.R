@@ -15,7 +15,7 @@
 #' @param n_trials Trial sizes (integer vector, used for binomial only)
 #' @param X Fixed-effects design matrix
 #' @param re_list List of RE specifications. Each element is a list with:
-#'   - `idx`: integer vector of group indices (1-based)
+#'   - `idx`: integer vector of group indices (1-based, with 0 for no group)
 #'   - `n_groups`: number of groups
 #'   - `n_coefs`: coefficients per group (1 = intercept-only, >1 = random slopes)
 #'   - `sigma`: per-coefficient RE standard deviation(s), a diagonal covariance
@@ -31,7 +31,8 @@
 #' @template phi
 #' @param phi2 Optional second dispersion: the Student-t degrees of freedom
 #'   (`family = "t"`; default 4 when `NULL`). Non-spatial path only.
-#' @param spatial Optional spatial specification (tulpa_spatial object)
+#' @param spatial Optional spatial specification (tulpa_spatial object).
+#'   Spatial solvers accept at most one random-intercept term alongside the field.
 #' @param weights Optional observation weights (numeric vector, length `length(y)`).
 #'   Scales each observation's log-density, score and Fisher curvature by the
 #'   same `w_i`, on the spatial route as well as the non-spatial one, so the
@@ -177,6 +178,9 @@ tulpa_laplace <- function(y, n_trials, X,
   bp <- .normalize_beta_prior(beta_prior, n_fixed)
 
   .validate_family_phi(family, phi)
+  if (.family_reads_trials(family) && !is.null(n_trials)) {
+    n_trials <- .integer_n_trials(n_trials, n_obs)
+  }
   .validate_family_support(family, y, n_trials = n_trials,
                            zi = !is.null(X_zi))
 
@@ -204,6 +208,14 @@ tulpa_laplace <- function(y, n_trials, X,
   .assert_finite_model_inputs(X, y, n_trials = n_trials, offset = offset,
                               where = "tulpa_laplace")
 
+  for (m in seq_along(re_list)) {
+    r <- re_list[[m]]
+    r$idx <- .validate_re_idx(r$idx, r$n_groups, n_obs, "tulpa_laplace")
+    r$n_coefs <- .check_count(r$n_coefs %||% 1L, "n_coefs")
+    r$Z <- .re_slope_design(r$Z, n_obs, r$n_coefs, m)
+    re_list[[m]] <- r
+  }
+
   # The inner-layer probe and the subspace debias both read the live Cholesky
   # factor of the multi-RE spec solve, which the spatial kernels do not expose.
   if (!is.null(spatial) && (isTRUE(compute_skew) || !is.null(debias))) {
@@ -221,7 +233,11 @@ tulpa_laplace <- function(y, n_trials, X,
 
   # Route based on number of RE terms and spatial type
   if (!is.null(spatial)) {
-    # Spatial path: use first RE term (single-block)
+    if (length(re_list) > 1L || (length(re_list) == 1L &&
+        (re_list[[1L]]$n_coefs != 1L || any(re_list[[1L]]$Z != 1)))) {
+      stop("Spatial Laplace supports at most one random-intercept (1 | g) ",
+           "term alongside the spatial field.", call. = FALSE)
+    }
     if (length(re_list) == 0) {
       # No formula-side RE: genuine no-RE fit (n_re_groups = 0). The areal
       # kernels (laplace_mode_spatial / _bym2 / _rsr) all guard their RE block
@@ -236,7 +252,7 @@ tulpa_laplace <- function(y, n_trials, X,
     } else {
       re_idx <- re_list[[1]]$idx
       n_re_groups <- re_list[[1]]$n_groups
-      sigma_re <- re_list[[1]]$sigma
+      sigma_re <- .re_cov_pack(re_list[[1]])
     }
     result <- dispatch_laplace_spatial(
       y, n_trials, X, re_idx, n_re_groups, sigma_re,
@@ -499,7 +515,7 @@ tulpa_laplace <- function(y, n_trials, X,
                 n_fixed = n_fixed + p_zi,
                 fixed_names = c(colnames(X), zi_names),
                 data = list(y = y, n_trials = n_trials, model_matrix = X,
-                           family = family, offset = offset,
+                           family = family, offset = offset, obs_weights = weights,
                            phi = phi, phi2 = phi2))
 }
 
@@ -770,7 +786,7 @@ tulpa_laplace <- function(y, n_trials, X,
     stop(sprintf("%s: nrow(X) (%d) must equal length(y) (%d).",
                  where, nrow(X), N), call. = FALSE)
   }
-  n_trials <- if (is.null(n_trials)) rep(1L, N) else as.integer(n_trials)
+  n_trials <- if (is.null(n_trials)) rep(1L, N) else .integer_n_trials(n_trials)
   if (length(n_trials) != N) {
     stop(sprintf("%s: length(n_trials) (%d) must equal length(y) (%d).",
                  where, length(n_trials), N), call. = FALSE)
@@ -801,16 +817,13 @@ tulpa_laplace <- function(y, n_trials, X,
     stop(sprintf("%s: length(re_idx) (%d) must equal length(y) (%d).",
                  where, length(re_idx), N), call. = FALSE)
   }
-  ri <- as.integer(re_idx)
-  if (anyNA(ri)) {
-    stop(where, ": `re_idx` must be non-NA integers.", call. = FALSE)
+  .check_count(n_re_groups, "n_re_groups", min = 0L)
+  if (is.factor(re_idx)) re_idx <- as.integer(re_idx)
+  if (!.valid_integer_vector(re_idx, 0L, n_re_groups)) {
+    stop(where, ": `re_idx` must contain integers in [0, n_re_groups = ",
+         n_re_groups, "] (0 = no random effect).", call. = FALSE)
   }
-  if (min(ri) < 0L || max(ri) > n_re_groups) {
-    stop(sprintf(paste0("%s: `re_idx` values must be in [0, n_re_groups = %d] ",
-                        "(0 = no random effect); got range [%d, %d]."),
-                 where, n_re_groups, min(ri), max(ri)), call. = FALSE)
-  }
-  ri
+  as.integer(re_idx)
 }
 
 
@@ -830,11 +843,23 @@ tulpa_laplace <- function(y, n_trials, X,
 .re_cov_pack <- function(r) {
   nc <- r$n_coefs %||% 1L
 
-  if (nc > 1L && (!is.null(r$L) || !is.null(r$cov))) {
-    L <- if (!is.null(r$L)) as.matrix(r$L) else t(chol(as.matrix(r$cov)))
+  if (!is.null(r$L) || !is.null(r$cov)) {
+    L <- as.matrix(r$L %||% r$cov)
     if (nrow(L) != nc || ncol(L) != nc) {
       stop(sprintf("RE term `L`/`cov` must be %d x %d (n_coefs); got %d x %d.",
                    nc, nc, nrow(L), ncol(L)), call. = FALSE)
+    }
+    if (!is.numeric(L) || any(!is.finite(L))) {
+      stop("RE term `L`/`cov` must be finite and numeric.", call. = FALSE)
+    }
+    if (is.null(r$L)) {
+      if (!isSymmetric(L, check.attributes = FALSE)) {
+        stop("RE term `cov` must be symmetric positive definite.", call. = FALSE)
+      }
+      L <- t(chol(L))
+    } else if (any(L[upper.tri(L)] != 0) || any(diag(L) <= 0)) {
+      stop("RE term `L` must be lower triangular with positive diagonal.",
+           call. = FALSE)
     }
     # Column-major lower-triangular packing, unpacked by the C++ kernel as
     # L[r, c] = pack[idx] over columns c = 1..nc, rows r = c..nc.
@@ -844,6 +869,10 @@ tulpa_laplace <- function(y, n_trials, X,
   # Diagonal (uncorrelated) covariance: per-coefficient marginal SD.
   sig <- r$sigma
   if (length(sig) == 1L && nc > 1L) sig <- rep(sig, nc)
+  if (length(sig) != nc || !is.numeric(sig) || any(!is.finite(sig) | sig <= 0)) {
+    stop("RE term `sigma` must supply positive finite SDs, one per coefficient ",
+         "or one shared SD.", call. = FALSE)
+  }
   sig
 }
 

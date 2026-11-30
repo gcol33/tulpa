@@ -571,7 +571,7 @@ check_adjacency <- function(adjacency, ids = NULL) {
   out <- list(square = square, nrow = nr, ncol = nc)
 
   Wm <- if (square) {
-    methods::as(methods::as(W, "CsparseMatrix"), "generalMatrix")
+    methods::as(methods::as(methods::as(W, "CsparseMatrix"), "generalMatrix"), "dMatrix")
   }
   # A missing or infinite weight makes every later check undefined (the
   # symmetry test itself returned NA, which surfaced as "missing value where

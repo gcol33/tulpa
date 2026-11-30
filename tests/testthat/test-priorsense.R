@@ -6,6 +6,27 @@
 
 skip_on_cran()
 
+test_that("power-scaling honors the fitted prior and selected draw rows", {
+  set.seed(12)
+  b <- rnorm(4010)
+  fit <- structure(list(draws = cbind(x = b), n_fixed = 1L, fixed_names = "x",
+                        hyper_log_prior_draws = -b^2, model_matrix = cbind(x = c(1, 2)),
+                        family = "gaussian", y = c(0, 1), phi = 1, formula = y ~ 0 + x),
+                   class = "tulpa_fit")
+  s <- tulpa_powerscale_sensitivity(fit, list(sd = Inf))
+  expect_equal(s$prior, 0, tolerance = 1e-7)
+  fd <- tulpa:::.ps_fixed_draws(fit, "x")
+  sub <- fit
+  sub$draws <- fit$draws[fd$rows, , drop = FALSE]
+  sub$hyper_log_prior_draws <- fit$hyper_log_prior_draws[fd$rows]
+  expect_true(is.finite(s$hyperparameter))
+  expect_equal(s$hyperparameter, tulpa_powerscale_sensitivity(sub)$hyperparameter)
+  expect_error(tulpa_powerscale_sensitivity(fit, list(sd = c(1, 2))), "length")
+  expect_error(tulpa_powerscale_sensitivity(fit, prior_half_normal(1)), "Gaussian")
+  expect_error(tulpa_powerscale_sensitivity(fit, upper_alpha = 1), "upper_alpha")
+  expect_equal(tulpa:::.cjs_dist_ps(c(3, 3), c(1, 1), c(1, 2)), 0)
+})
+
 test_that("power-scaling flags a tight conflicting prior as more sensitive", {
   skip_on_cran()
   set.seed(7)

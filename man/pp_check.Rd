@@ -23,7 +23,8 @@ pp_check(object, ...)
 
 \item{type}{Type of check: "dens_overlay", "scatter", "intervals", "stat"}
 
-\item{component}{Which component: "numerator", "denominator", or "both"}
+\item{component}{Leave \code{NULL} for an engine fit, which checks its observed
+response. Component selection requires a model-specific method.}
 
 \item{stat}{Function for "stat" type (default: mean)}
 

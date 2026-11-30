@@ -210,6 +210,11 @@ tulpa_sample_glmm <- function(y, n_trials, X, family, backend, phi = 1.0,
   if (!is.null(phi2)) .phi2_or_stop(family, phi2)
   X <- as.matrix(X)
   N <- length(y)
+  if (.family_reads_trials(family)) {
+    if (!is.null(n_trials)) n_trials <- .integer_n_trials(n_trials, N)
+    .validate_family_support(family, y, n_trials)
+  }
+  n_trials <- if (is.null(n_trials)) rep(1L, N) else as.integer(n_trials)
   if (!is.null(offset)) {
     offset <- as.numeric(offset)
     if (length(offset) != N) {
@@ -304,7 +309,7 @@ tulpa_sample_glmm <- function(y, n_trials, X, family, backend, phi = 1.0,
 
   res <- cpp_tulpa_sample_glmm(
     y          = as.numeric(y),
-    n_trials   = if (is.null(n_trials)) rep(1L, N) else as.integer(n_trials),
+    n_trials   = n_trials,
     X          = X,
     family     = family,
     backend    = backend,
@@ -387,7 +392,7 @@ tulpa_sample_glmm <- function(y, n_trials, X, family, backend, phi = 1.0,
   # (`.tulpa_eta_draws()` -> `cpp_tulpa_glmm_eta_draws()`), fields included.
   res$model_inputs <- list(
     y = as.numeric(y),
-    n_trials = if (is.null(n_trials)) rep(1L, N) else as.integer(n_trials),
+    n_trials = n_trials,
     X = X, family = family,
     phi = .phi_to_kernel(family, as.numeric(phi)),
     phi2 = phi2 %||% NA_real_,

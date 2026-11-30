@@ -85,3 +85,11 @@ test_that("pathfinder fit works with generic methods", {
   expect_no_error(summary(pf))
   expect_no_error(vcov(pf))
 })
+
+test_that("a Gaussian covering zero-density regions has minus-infinite ELBO", {
+  skip_on_cran()
+  target <- function(z) if (abs(z) <= 1) dnorm(z, log = TRUE) else -Inf
+  pf <- pathfinder(target, init = 0, n_draws = 200, seed = 12)
+  expect_true(any(pf$log_prob == -Inf))
+  expect_identical(pf$elbo, -Inf)
+})

@@ -10,6 +10,17 @@
 # from.
 # ------------------------------------------------------------------------------
 
+# Each column is a unit. Preserve that axis when only one quantile is requested.
+.effect_draw_summary <- function(draws, probs) {
+  qs <- vapply(seq_len(ncol(draws)), function(j) {
+    stats::quantile(draws[, j], probs, names = FALSE)
+  }, numeric(length(probs)))
+  qs <- t(matrix(qs, nrow = length(probs), ncol = ncol(draws)))
+  if (length(probs)) colnames(qs) <- paste0("q", probs * 100)
+  data.frame(mean = colMeans(draws), sd = apply(draws, 2L, stats::sd), qs,
+             check.names = FALSE, row.names = NULL)
+}
+
 #' Spatial field effects per unit
 #'
 #' @description
@@ -217,12 +228,27 @@ field_effects <- function(object, component = NULL) {
     "SPDE field on fit_spde() fits)."))
 }
 
-# SPDE mesh-node field: the sampler's field draws where it exposes them
-# (`field_draws`, `R/fit_spde_nuts.R`), else the mode the Laplace and nested
-# paths store as `spatial_effects`.
+# The direct SPDE sampler and its tulpa() front door have different backend names.
+.is_spde_chain <- function(object) {
+  identical(object$backend, "hmc_spde_nuts") ||
+    (identical(object$backend, "spde") && "log_phi" %in% colnames(object$draws))
+}
+
+# Fractional fits carry the reconstructed full-mesh field, non-centred fits
+# expose the transformed w, and centred integer fits sample w directly.
+.spde_mesh_draws <- function(object) {
+  field <- object[["field_draws"]] %||% object[["w_draws"]]
+  if (is.null(field) && .is_spde_chain(object)) {
+    cols <- paste0("w[", seq_len(object$spatial$n_mesh), "]")
+    field <- object$draws[, cols, drop = FALSE]
+  }
+  field
+}
+
 .field_effects_spde <- function(object) {
-  if (is.matrix(object$field_draws) && nrow(object$field_draws) > 0L) {
-    return(.field_read(.field_draws_stats(object$field_draws), "sampled",
+  field <- .spde_mesh_draws(object)
+  if (is.matrix(field) && nrow(field) > 0L) {
+    return(.field_read(.field_draws_stats(field), "sampled",
                        "spde"))
   }
   rec <- object$nested

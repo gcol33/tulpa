@@ -173,15 +173,19 @@ temporal_ar2 <- function(time_idx, n_times = NULL,
 temporal_ar <- function(time_idx, p = 2L, n_times = NULL,
                         prior_tau_sd = 2, prior_psi_sd = 1.5,
                         name = NULL) {
-  p <- as.integer(p)
-  if (is.na(p) || p < 1L) stop("`p` must be an integer >= 1.", call. = FALSE)
-  time_idx <- as.integer(time_idx)
-  if (anyNA(time_idx) || any(time_idx < 1L)) {
+  p <- .check_count(p, "p")
+  if (!.valid_one_based_indices(time_idx, .Machine$integer.max)) {
     stop("`time_idx` must be positive 1-based integers.", call. = FALSE)
   }
-  n_times <- if (is.null(n_times)) max(time_idx) else as.integer(n_times)
-  if (n_times < p + 1L) {
-    stop(sprintf("AR(%d) needs at least %d time points.", p, p + 1L),
+  time_idx <- as.integer(time_idx)
+  n_times <- if (is.null(n_times)) max(time_idx) else .check_count(n_times, "n_times")
+  if (max(time_idx) > n_times) {
+    stop("`time_idx` contains a time beyond `n_times`.", call. = FALSE)
+  }
+  .check_scalar(prior_tau_sd, "prior_tau_sd", positive = TRUE)
+  .check_scalar(prior_psi_sd, "prior_psi_sd", positive = TRUE)
+  if (n_times <= p) {
+    stop(sprintf("AR(%d) needs at least %.0f time points.", p, as.double(p) + 1),
          call. = FALSE)
   }
 

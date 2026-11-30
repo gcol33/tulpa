@@ -115,8 +115,8 @@ test_that("ccd_weights reproduce N(0, I) moments (the integration check)", {
   skip_on_cran_budget()
   # The whole point of the design weights: on a standardized Gaussian posterior
   # the CCD quadrature must recover mean 0 and unit variance. W_k ~ Delta_k * pi.
-  for (m in c(2L, 3L, 6L)) {
-    g <- ccd_grid(m, f_0 = sqrt(m) * 1.1)
+  for (m in c(2L, 3L, 6L, 4L)) {
+    g <- ccd_grid(m, f_0 = if (m == 4L) 12 else sqrt(m) * 1.1)
     dnode <- ccd_weights(g)
     logf <- apply(g$z, 1L, function(z) -0.5 * sum(z^2))   # log N(0, I)
     W <- dnode * exp(logf - max(logf)); W <- W / sum(W)

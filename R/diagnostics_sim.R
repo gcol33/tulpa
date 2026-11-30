@@ -47,6 +47,28 @@ NULL
 }
 
 
+# Match observations to simulation rows before R can recycle either input.
+.diagnostic_replicates <- function(object, observed, nsim, seed, caller,
+                                   from_matrix = FALSE) {
+  .require_scalar_response(object, caller)
+  if (from_matrix) {
+    sims <- object
+    if (is.null(observed)) stop("observed required when object is a matrix", call. = FALSE)
+    obs <- observed
+  } else {
+    sims <- as.matrix(simulate(object, nsim = nsim, seed = seed))
+    obs <- .resolve_obs(object, observed)
+  }
+  if (is.matrix(obs) && ncol(obs) == 1L) obs <- drop(obs)
+  if (!(is.numeric(sims) || is.logical(sims)) ||
+      !(is.numeric(obs) || is.logical(obs)) || !is.null(dim(obs)) ||
+      !ncol(sims) || !nrow(sims) || length(obs) != nrow(sims)) {
+    stop(caller, " requires a numeric simulation matrix with at least one ",
+         "replicate and one observed value per simulation row.", call. = FALSE)
+  }
+  list(sims = sims, obs = obs)
+}
+
 # ==============================================================================
 # PIT Residuals
 # ==============================================================================
@@ -54,12 +76,11 @@ NULL
 #' PIT (probability integral transform) residuals
 #'
 #' For each observation, computes the quantile of the observed value within
-#' the posterior predictive distribution. If the model is correct, PIT
-#' residuals follow Uniform(0, 1).
+#' the posterior predictive distribution. When the observation and its
+#' simulated replicates are exchangeable, the randomized rank is uniform.
 #'
-#' For integer-valued responses, a randomisation step avoids discrete
-#' artefacts: the residual is drawn uniformly between P(sim < obs) and
-#' P(sim <= obs).
+#' With S replicates, L below the observation and E tied with it, the
+#' residual is drawn uniformly between L/(S+1) and (L+E+1)/(S+1).
 #'
 #' On a tulpa fit the replicates are the posterior predictive ones of
 #' [simulate.tulpa_fit()], whose linear predictor carries every fitted
@@ -101,25 +122,17 @@ pit_residuals <- function(object, ...) {
 pit_residuals.default <- function(object, observed = NULL, nsim = 250L,
                                   seed = 123L, ...) {
 
-  if (is.matrix(object)) {
-    sims <- object
-    if (is.null(observed)) stop("observed required when object is a matrix", call. = FALSE)
-    obs <- observed
-  } else {
-    .require_scalar_response(object, "pit_residuals()")
-    sims <- as.matrix(simulate(object, nsim = nsim, seed = seed))
-    obs <- .resolve_obs(object, observed)
+  d <- .diagnostic_replicates(object, observed, nsim, seed, "pit_residuals()",
+                              from_matrix = is.matrix(object))
+  .pit_from_replicates(d$sims, d$obs, seed)
+}
+
+.pit_from_replicates <- function(sims, obs, seed) {
+  if (!is.null(seed)) {
+    .seed_scoped(if (seed == .Machine$integer.max) 0L else seed + 1L)
   }
-
-  n <- length(obs)
-
-  # P(sim < obs) and P(sim <= obs) per observation
-  lower <- rowMeans(sims < obs)
-  upper <- rowMeans(sims <= obs)
-
-  # Randomise between lower and upper for integer data
-  .seed_scoped(seed + 1L)
-  lower + runif(n) * (upper - lower)
+  .randomized_rank_pit(rowSums(sims < obs), rowSums(sims == obs),
+                       ncol(sims), stats::runif(length(obs)))
 }
 
 
@@ -142,10 +155,14 @@ pit_residuals.default <- function(object, observed = NULL, nsim = 250L,
 #'   `DHARMa::testDispersion()`.
 #' - `test_outliers()`: counts how many observations fall outside the
 #'   min-to-max range of all simulations. Under a correct model, the expected
-#'   number is approximately `2 * N / (nsim + 1)`. Equivalent to
+#'   number for a continuous response is `2 * N / (S + 1)`, where `S` is
+#'   the number of returned replicates. Ties can reduce this count. Equivalent to
 #'   `DHARMa::testOutliers()`.
 #' - `test_zero_inflation()`: compares the number of zeros in the observed data
-#'   to the distribution expected under the fitted model. Equivalent to
+#'   to the distribution expected under the fitted model. The ratio divides
+#'   the observed count by the mean simulated count. When every replicate
+#'   has zero such observations, the ratio is infinite for a positive observed
+#'   count and undefined when the observed count is also zero. Equivalent to
 #'   `DHARMa::testZeroInflation()`.
 #'
 #' @param object A fitted model with a `simulate()` method. For
@@ -192,16 +209,7 @@ test_uniformity <- function(object, observed = NULL, nsim = 250L, seed = 123L,
     r <- pit_residuals(object, observed = observed, nsim = nsim, seed = seed)
   }
 
-  # A discrete response gives tied PIT values. The asymptotic KS p-value stays
-  # valid under ties, so muffle that one warning class and let any other
-  # warning through.
-  result <- withCallingHandlers(
-    ks.test(r, "punif"),
-    warning = function(w) {
-      if (grepl("ties should not be present", conditionMessage(w),
-                fixed = TRUE)) invokeRestart("muffleWarning")
-    }
-  )
+  result <- ks.test(r, "punif")
 
   if (plot) {
     n <- length(r)
@@ -227,6 +235,12 @@ test_dispersion <- function(object, ...) {
   UseMethod("test_dispersion")
 }
 
+.dispersion_summary <- function(d) {
+  obs <- var(d$obs)
+  sims <- apply(d$sims, 2, var)
+  list(obs = obs, sims = sims, ratio = obs / median(sims))
+}
+
 #' @rdname simulation_tests
 #' @export
 test_dispersion.default <- function(object, observed = NULL, nsim = 250L,
@@ -234,17 +248,10 @@ test_dispersion.default <- function(object, observed = NULL, nsim = 250L,
                                     alternative = c("two.sided", "greater",
                                                     "less"), ...) {
   alternative <- match.arg(alternative)
-  .require_scalar_response(object, "test_dispersion()")
-
-  sims <- as.matrix(simulate(object, nsim = nsim, seed = seed))
-  obs <- .resolve_obs(object, observed)
-
-  var_obs <- var(obs)
-  var_sim <- apply(sims, 2, var)
-  ratio <- var_obs / median(var_sim)
-
-  p_greater <- mean(var_sim >= var_obs)
-  p_less <- mean(var_sim <= var_obs)
+  d <- .diagnostic_replicates(object, observed, nsim, seed, "test_dispersion()")
+  dispersion <- .dispersion_summary(d)
+  p_greater <- mean(dispersion$sims >= dispersion$obs)
+  p_less <- mean(dispersion$sims <= dispersion$obs)
   p_val <- switch(alternative,
     two.sided = min(2 * min(p_greater, p_less), 1),
     greater = p_greater,
@@ -253,7 +260,7 @@ test_dispersion.default <- function(object, observed = NULL, nsim = 250L,
 
   structure(
     list(
-      statistic = c("dispersion ratio" = ratio),
+      statistic = c("dispersion ratio" = dispersion$ratio),
       p.value = p_val,
       alternative = alternative,
       method = "Simulation-based dispersion test",
@@ -278,16 +285,16 @@ test_outliers <- function(object, ...) {
 #' @export
 test_outliers.default <- function(object, observed = NULL, nsim = 250L,
                                   seed = 123L, ...) {
-  .require_scalar_response(object, "test_outliers()")
-  sims <- as.matrix(simulate(object, nsim = nsim, seed = seed))
-  obs <- .resolve_obs(object, observed)
+  d <- .diagnostic_replicates(object, observed, nsim, seed, "test_outliers()")
+  sims <- d$sims
+  obs <- d$obs
   N <- length(obs)
 
   sim_min <- apply(sims, 1, min)
   sim_max <- apply(sims, 1, max)
   n_outliers <- sum(obs < sim_min | obs > sim_max)
 
-  p_expected <- 2 / (nsim + 1)
+  p_expected <- 2 / (ncol(sims) + 1)
   result <- binom.test(n_outliers, N, p = p_expected, alternative = "greater")
   result$method <- sprintf("Simulation outlier test (%d/%d outside envelope)",
                            n_outliers, N)
@@ -309,13 +316,14 @@ test_zero_inflation <- function(object, ...) {
 #' @export
 test_zero_inflation.default <- function(object, observed = NULL, nsim = 250L,
                                         seed = 123L, ...) {
-  .require_scalar_response(object, "test_zero_inflation()")
-  sims <- as.matrix(simulate(object, nsim = nsim, seed = seed))
-  obs <- .resolve_obs(object, observed)
+  d <- .diagnostic_replicates(object, observed, nsim, seed, "test_zero_inflation()")
+  sims <- d$sims
+  obs <- d$obs
 
   n_zero_obs <- sum(obs == 0)
   n_zero_sim <- colSums(sims == 0)
-  ratio <- n_zero_obs / max(median(n_zero_sim), 1)
+  expected <- mean(n_zero_sim)
+  ratio <- n_zero_obs / expected
 
   p_greater <- mean(n_zero_sim >= n_zero_obs)
   p_less <- mean(n_zero_sim <= n_zero_obs)
@@ -325,7 +333,7 @@ test_zero_inflation.default <- function(object, observed = NULL, nsim = 250L,
     list(
       statistic = c("zero-inflation ratio" = ratio),
       parameter = c("observed zeros" = n_zero_obs,
-                     "expected zeros" = median(n_zero_sim)),
+                     "expected zeros" = expected),
       p.value = p_val,
       alternative = "two.sided",
       method = "Simulation-based zero-inflation test",
@@ -432,7 +440,7 @@ moran_i <- function(object, coords,
     W[!is.finite(W)] <- 0
     method_str <- "Moran's I (inverse-distance weights)"
   } else {
-    k <- min(k, N - 1L)
+    k <- min(.check_count(k, "k"), N - 1L)
     W <- matrix(0, N, N)
     for (i in seq_len(N)) {
       # Drop self explicitly rather than assuming the zero self-distance sorts
@@ -566,7 +574,7 @@ durbin_watson <- function(object, alternative = c("two.sided", "greater", "less"
 #' @param object A fitted model, or a numeric vector of residuals
 #' @param coords N x 2 coordinate matrix (required)
 #' @param n_bins Number of distance bins (default 15)
-#' @param max_dist Maximum distance (default: half the maximum pairwise distance)
+#' @param max_dist Inclusive upper distance limit, defaulting to half the maximum pairwise distance.
 #' @param resid_type Residual type if extracting from model (default `"pearson"`)
 #' @param effects `"conditional"` (default) or `"population"`, as for
 #'   [moran_i()].
@@ -597,8 +605,8 @@ tulpa_variogram <- function(object, coords, n_bins = 15L, max_dist = NULL,
          "span no distance (every location is coincident).", call. = FALSE)
   }
 
-  idx <- which(lower.tri(matrix(0, N, N)), arr.ind = TRUE)
-  sq_diff <- (x[idx[, 1]] - x[idx[, 2]])^2
+  n_bins <- .check_count(n_bins, "n_bins")
+  sq_diff <- as.numeric(dist(x))^2
 
   breaks <- seq(0, max_dist, length.out = n_bins + 1L)
   mids <- (breaks[-1] + breaks[-(n_bins + 1L)]) / 2
@@ -607,6 +615,7 @@ tulpa_variogram <- function(object, coords, n_bins = 15L, max_dist = NULL,
   n_pairs <- integer(n_bins)
   for (b in seq_len(n_bins)) {
     in_bin <- d_vec >= breaks[b] & d_vec < breaks[b + 1L]
+    if (b == n_bins) in_bin <- in_bin | d_vec == max_dist
     n_pairs[b] <- sum(in_bin)
     if (n_pairs[b] > 0) gamma[b] <- mean(sq_diff[in_bin]) / 2
   }
@@ -690,10 +699,8 @@ check_model.default <- function(object, coords = NULL, nsim = 250L,
                                 seed = 123L,
                                 effects = c("conditional", "population"), ...) {
   effects <- match.arg(effects)
-  .require_scalar_response(object, "check_model()")
-  sims <- as.matrix(simulate(object, nsim = nsim, seed = seed))
-  obs <- .resolve_obs(object)
-  pit <- pit_residuals(sims, observed = obs, nsim = nsim, seed = seed)
+  d <- .diagnostic_replicates(object, NULL, nsim, seed, "check_model()")
+  pit <- .pit_from_replicates(d$sims, d$obs, seed)
 
   has_coords <- !is.null(coords)
   old_par <- par(mfrow = if (has_coords) c(2, 2) else c(1, 3),
@@ -703,7 +710,7 @@ check_model.default <- function(object, coords = NULL, nsim = 250L,
   # Panel 1: QQ Uniform
   n <- length(pit)
   expected <- (seq_len(n) - 0.5) / n
-  ks_p <- suppressWarnings(ks.test(pit, "punif"))$p.value
+  ks_p <- test_uniformity(pit)$p.value
   plot(sort(pit), expected,
        xlab = "PIT residuals", ylab = "Expected Uniform",
        main = sprintf("QQ Uniform (KS p = %.3f)", ks_p),
@@ -723,13 +730,11 @@ check_model.default <- function(object, coords = NULL, nsim = 250L,
   if (!is.null(lo)) lines(lo, col = "blue", lwd = 1.5)
 
   # Panel 3: Dispersion
-  var_sim <- apply(sims, 2, var)
-  var_obs <- var(obs)
-  ratio <- var_obs / median(var_sim)
-  hist(var_sim, breaks = 20,
-       main = sprintf("Dispersion (ratio = %.2f)", ratio),
+  dispersion <- .dispersion_summary(d)
+  hist(dispersion$sims, breaks = 20,
+       main = sprintf("Dispersion (ratio = %.2f)", dispersion$ratio),
        xlab = "Simulated variance", col = "grey80", border = "grey50")
-  abline(v = var_obs, col = "red", lwd = 2)
+  abline(v = dispersion$obs, col = "red", lwd = 2)
 
   # Panel 4: Spatial correlogram
   moran_result <- NULL
@@ -754,5 +759,5 @@ check_model.default <- function(object, coords = NULL, nsim = 250L,
     moran_result <- data.frame(k = ks_vals, I = I_vals, p = p_vals)
   }
 
-  invisible(list(ks_p = ks_p, disp_ratio = ratio, moran = moran_result))
+  invisible(list(ks_p = ks_p, disp_ratio = dispersion$ratio, moran = moran_result))
 }

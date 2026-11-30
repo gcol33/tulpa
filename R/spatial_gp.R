@@ -725,11 +725,13 @@ validate_gp <- function(gp, data) {
   xy <- unique(as.matrix(coords))
   n <- nrow(xy)
   if (n < 2L) return(NA_real_)
-  sq <- rowSums(xy^2)
   d_min <- numeric(n)
   for (s in seq(1L, n, by = 512L)) {
     i <- s:min(n, s + 511L)
-    d2 <- outer(sq[i], sq, `+`) - 2 * xy[i, , drop = FALSE] %*% t(xy)
+    d2 <- outer(xy[i, 1L], xy[, 1L], `-`)^2
+    for (j in seq_len(ncol(xy))[-1L]) {
+      d2 <- d2 + outer(xy[i, j], xy[, j], `-`)^2
+    }
     d2[cbind(seq_along(i), i)] <- Inf
     d_min[i] <- sqrt(pmax(apply(d2, 1L, min), 0))
   }
@@ -746,8 +748,10 @@ validate_gp <- function(gp, data) {
 # site would be two field values at distance 0, perfectly correlated, and the
 # neighbour covariance singular. Shared by validate_gp() and validate_svc().
 .unique_locations <- function(coords) {
-  coord_key <- do.call(paste, c(
-    lapply(seq_len(ncol(coords)), function(j) coords[, j]), list(sep = ",")))
+  # Integer labels preserve exact numeric equality when two distinct doubles
+  # would print identically. Repeated coordinates still map to their first row.
+  labels <- lapply(seq_len(ncol(coords)), function(j) match(coords[, j], coords[, j]))
+  coord_key <- do.call(paste, c(labels, sep = ","))
   unique_keys <- unique(coord_key)
   list(obs_to_loc = as.integer(match(coord_key, unique_keys)),
        unique_coords = coords[match(unique_keys, coord_key), , drop = FALSE])

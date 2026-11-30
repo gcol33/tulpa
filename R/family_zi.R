@@ -111,28 +111,18 @@
 # log(exp(a) + exp(b)) without intermediate overflow.
 .logspace_add <- function(a, b) {
   m <- pmax(a, b)
-  ifelse(is.infinite(m) & m < 0, m, m + log1p(exp(-abs(a - b))))
+  ifelse(is.infinite(m), m, m + log1p(exp(-abs(a - b))))
 }
 
 
-# Recycle the three per-observation vectors to a common length and evaluate the
-# base-family quantities every ZI derivative needs. `p0`, `s0` and `w0` are the
-# base density, score and observed curvature AT y = 0 -- the mixture's y = 0
-# branch differentiates through P_base(Y = 0), not through the realized y.
+# Align observations and evaluate the base log probability of zero.
 .zi_pieces <- function(eta, logit_zi, y, family, n_trials, phi, phi2) {
-  n <- max(length(eta), length(logit_zi), length(y))
+  n <- max(length(eta), length(logit_zi), length(y), length(n_trials))
   eta <- rep_len(eta, n)
   z   <- rep_len(logit_zi, n)
   y   <- rep_len(y, n)
-  zero <- rep_len(0, n)
-  list(
-    n = n, eta = eta, z = z, y = y,
-    is0 = y == 0,
-    pi  = stats::plogis(z),
-    lp0 = family_loglik(eta, zero, family, n_trials, phi, phi2),
-    s0  = family_score_eta(eta, zero, family, n_trials, phi, phi2),
-    w0  = .family_obs_weight(eta, zero, family, n_trials, phi, phi2)
-  )
+  lp0 <- family_loglik(eta, rep_len(0, n), family, n_trials, phi, phi2)
+  list(eta = eta, z = z, y = y, is0 = y == 0, lp0 = lp0)
 }
 
 
@@ -160,15 +150,14 @@ zi_score_eta <- function(eta, logit_zi, y, family, n_trials = NULL, phi = 1.0,
                          phi2 = NULL) {
   .validate_family_zi(family)
   p  <- .zi_pieces(eta, logit_zi, y, family, n_trials, phi, phi2)
-  p0 <- exp(p$lp0)
-  D  <- p$pi + (1 - p$pi) * p0
-
-  g_count <- ifelse(p$is0,
-                    (1 - p$pi) * p0 * p$s0 / D,
+  # Conditional on a zero, structural-to-count log odds are z - log(p0).
+  count <- stats::plogis(p$lp0 - p$z)
+  structural <- stats::plogis(p$z - p$lp0)
+  s0 <- family_score_eta(p$eta, 0, family, n_trials, phi, phi2)
+  g_count <- ifelse(p$is0, count * s0,
                     family_score_eta(p$eta, p$y, family, n_trials, phi, phi2))
-  g_zi <- ifelse(p$is0,
-                 p$pi * (1 - p$pi) * (1 - p0) / D,
-                 -p$pi)
+  g_zi <- ifelse(p$is0, structural * stats::plogis(-p$z) * (-expm1(p$lp0)),
+                 -stats::plogis(p$z))
   cbind(count = g_count, zi = g_zi)
 }
 
@@ -190,26 +179,19 @@ zi_neg_hessian <- function(eta, logit_zi, y, family, n_trials = NULL,
                            phi = 1.0, phi2 = NULL) {
   .validate_family_zi(family)
   p  <- .zi_pieces(eta, logit_zi, y, family, n_trials, phi, phi2)
-  p0 <- exp(p$lp0)
-  pi <- p$pi
-  D  <- pi + (1 - pi) * p0
-
-  # y = 0: derivatives of log D, with D_eta = (1 - pi) p0 s0 and
-  # D_z = pi (1 - pi) (1 - p0).
-  D_eta <- (1 - pi) * p0 * p$s0
-  D_z   <- pi * (1 - pi) * (1 - p0)
-  D_ee  <- (1 - pi) * p0 * (p$s0^2 - p$w0)
-  D_zz  <- (1 - p0) * pi * (1 - pi) * (1 - 2 * pi)
-  D_ez  <- -pi * (1 - pi) * p0 * p$s0
-
-  nh_count0 <- -(D_ee / D - (D_eta / D)^2)
-  nh_zi0    <- -(D_zz / D - (D_z / D)^2)
-  nh_cross0 <- -(D_ez / D - D_eta * D_z / D^2)
+  count <- stats::plogis(p$lp0 - p$z)
+  mix <- count * stats::plogis(p$z - p$lp0)
+  prior_var <- stats::plogis(p$z) * stats::plogis(-p$z)
+  s0 <- family_score_eta(p$eta, 0, family, n_trials, phi, phi2)
+  w0 <- .family_obs_weight(p$eta, 0, family, n_trials, phi, phi2)
+  nh_count0 <- count * w0 - (mix * s0) * s0
+  nh_zi0 <- prior_var - mix
+  nh_cross0 <- mix * s0
 
   cbind(
     count = ifelse(p$is0, nh_count0,
                    .family_obs_weight(p$eta, p$y, family, n_trials, phi, phi2)),
-    zi    = ifelse(p$is0, nh_zi0, pi * (1 - pi)),
+    zi    = ifelse(p$is0, nh_zi0, prior_var),
     cross = ifelse(p$is0, nh_cross0, 0)
   )
 }
@@ -221,9 +203,9 @@ zi_neg_hessian <- function(eta, logit_zi, y, family, n_trials = NULL,
 zi_response_mean <- function(eta, logit_zi, family, n_trials = NULL,
                              phi = 1.0) {
   .validate_family_zi(family)
-  n  <- max(length(eta), length(logit_zi))
-  pi <- stats::plogis(rep_len(logit_zi, n))
-  (1 - pi) * family_response_mean(rep_len(eta, n), family, n_trials, phi)
+  n  <- max(length(eta), length(logit_zi), length(n_trials))
+  q <- stats::plogis(-rep_len(logit_zi, n))
+  q * family_response_mean(rep_len(eta, n), family, n_trials, phi)
 }
 
 
@@ -236,12 +218,13 @@ zi_response_mean <- function(eta, logit_zi, family, n_trials = NULL,
 zi_variance <- function(eta, logit_zi, family, n_trials = NULL, phi = 1.0,
                         phi2 = NULL) {
   .validate_family_zi(family)
-  n   <- max(length(eta), length(logit_zi))
+  n   <- max(length(eta), length(logit_zi), length(n_trials))
   eta <- rep_len(eta, n)
   pi  <- stats::plogis(rep_len(logit_zi, n))
   m   <- family_response_mean(eta, family, n_trials, phi)
   v   <- family_variance(eta, family, n_trials, phi, phi2)
-  (1 - pi) * (v + m^2) - ((1 - pi) * m)^2
+  q <- stats::plogis(-rep_len(logit_zi, n))
+  q * v + (q * m) * (pi * m)
 }
 
 
@@ -251,7 +234,7 @@ zi_variance <- function(eta, logit_zi, family, n_trials = NULL, phi = 1.0,
 zi_sample <- function(eta, logit_zi, family, n_trials = NULL, phi = 1.0,
                       phi2 = NULL) {
   .validate_family_zi(family)
-  n   <- max(length(eta), length(logit_zi))
+  n   <- max(length(eta), length(logit_zi), length(n_trials))
   eta <- rep_len(eta, n)
   pi  <- stats::plogis(rep_len(logit_zi, n))
   structural <- stats::runif(n) < pi

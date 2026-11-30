@@ -7,7 +7,8 @@
 compare_models(..., criterion = c("waic", "loo", "wbic", "loglik"))
 }
 \arguments{
-\item{...}{Named \code{tulpa_fit} objects.}
+\item{...}{Named \code{tulpa_fit} objects fitted to the same observations in the
+same order, with matching trial counts and observation weights.}
 
 \item{criterion}{\code{"waic"} (default), \code{"loo"}, \code{"wbic"}, or \code{"loglik"}.}
 }

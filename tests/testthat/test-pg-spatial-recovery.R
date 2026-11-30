@@ -10,6 +10,17 @@ chain_adj <- function(n_s) {
   list(adj_list = nb, n_neighbors = vapply(nb, length, integer(1)))
 }
 
+test_that("NNGP Gibbs refuses duplicate locations and non-preceding parents", {
+  coords <- cbind(1:3, 3:1)
+  ni <- compute_nngp_neighbors(coords, 1)
+  run <- function(order, idx = ni$nn_idx) cpp_pg_binomial_gibbs_gp(
+    0:2, rep(2L, 3), matrix(1, 3), integer(3), 0L, coords,
+    idx, ni$nn_dist, order, 3L, 1L, 1, 1, 0L, n_iter = 2L, n_warmup = 1L)
+  expect_error(run(c(0L, 0L, 2L)), "permutation")
+  ni$nn_idx[2, 1] <- 2L
+  expect_error(run(0:2), "preceding")
+})
+
 test_that("binomial ICAR Gibbs recovers intercept, field, and tau", {
   skip_on_cran()
   set.seed(11)

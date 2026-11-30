@@ -478,3 +478,48 @@ test_that("a raw polynomial is fitted raw, not orthogonal", {
   expect_equal(unname(coef(fit)), unname(ref), tolerance = 1e-3)
   expect_equal(names(coef(fit)), names(ref))
 })
+
+test_that("newdata reuses the training basis, contrasts and factor levels", {
+  skip_on_cran()
+  d <- data.frame(x = 1:24, f = factor(rep(letters[1:3], 8)))
+  contrasts(d$f) <- contr.sum(3)
+  d$y <- sin(d$x / 6) + as.integer(d$f)
+  f <- tulpa(y ~ scale(x) * f, d, phi = 1, mode = "laplace")
+  p <- tulpa(y ~ poly(x, 2), d, phi = 1, mode = "laplace")
+  expect_equal(predict(p, d[3L, , drop = FALSE]), predict(p)[3L])
+  old <- p
+  old$design_spec <- NULL
+  expect_equal(predict(old, d[3L, , drop = FALSE]), predict(p)[3L])
+  old$call <- NULL
+  expect_error(predict(old, d[3L, , drop = FALSE]), "no saved prediction basis")
+  # Test predict() on each row, with factor levels rebuilt from the new batch.
+  i <- c(3L, 14L)
+  nd <- d[i, , drop = FALSE]
+  nd$f <- as.character(nd$f)
+  expect_equal(predict(f, nd), predict(f)[i], tolerance = 1e-9)
+  expect_equal(predict(f, nd[1L, , drop = FALSE]), predict(f)[i[1L]],
+               tolerance = 1e-9)
+})
+
+test_that("the zero-inflation design refuses an unsupported offset", {
+  d <- data.frame(y = c(0, 1), x = c(-2, 3))
+  expect_error(tulpa(y ~ 1, d, family = "poisson", ziformula = ~ 0 + offset(x)),
+               "offset.*zero-inflation")
+})
+
+test_that("no-intercept random factors have one slope per level", {
+  d <- data.frame(y = 1:6, f = factor(rep(letters[1:3], 2)), g = rep(1:2, each = 3))
+  form <- y ~ (0 + f | g)
+  bundle <- tulpa_build_model_data(tulpa_parse_formula(form), d)
+  ref <- model.matrix(~ 0 + f, d)
+  rt <- bundle$re_terms[[1L]]
+  expect_equal(rt$n_coefs, 3L)
+  expect_identical(rt$slope_names, colnames(ref))
+  expect_equal(unname(rt$slope_matrix), unname(ref), ignore_attr = TRUE)
+  fit <- list(formula = form, re_design = tulpa:::.re_design_of(bundle))
+  selected <- c(3, 1, 1)
+  rebuilt <- tulpa:::.tulpa_re_design_at(fit, d[selected, ])[[1L]]
+  expect_equal(unname(rebuilt$slope_matrix), unname(ref[selected, ]), ignore_attr = TRUE)
+  expect_error(tulpa_build_model_data(tulpa_parse_formula(y ~ (1 + offset(y) | g)), d),
+               "offset.*random-effect")
+})

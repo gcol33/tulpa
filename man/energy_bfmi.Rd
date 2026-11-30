@@ -21,9 +21,9 @@ plotting.
 }
 \description{
 Computes E-BFMI (Betancourt 2016) from the per-iteration Hamiltonian
-energies an HMC or NUTS sampler records: the variance of the energy
-transition between successive iterations over the variance of the marginal
-energy. Each chain is diffed separately, since a transition across a chain
+energies an HMC or NUTS sampler records. The sum of squared successive
+energy changes is divided by the number of draws and by the sample variance
+of the energies. Each chain is diffed separately, since a transition across a chain
 boundary compares unrelated trajectories, and the lowest chain value is
 reported: one badly exploring chain is enough to distrust a fit. Values
 below 0.3 indicate that momentum resampling moves the sampler too little

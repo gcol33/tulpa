@@ -128,17 +128,13 @@ List pg_binomial_gibbs_impl(
   PgGibbsCommon C(y, n, X, group, n_groups, n_save, prior_sigma_scale,
                   n_threads, store_eta);
   const int N = C.N;
-  const int p = C.p;
 
-  // No spatial / temporal prior: zero contribution into pg_gibbs_core_step.
+  // No spatial / temporal prior: zero contribution in the common Gibbs sweep.
   NumericVector zero_contrib(N, 0.0);
 
   int save_idx = 0;
   for (int iter = 0; iter < n_iter; iter++) {
-    pg_gibbs_core_step(
-        N, p, C.beta, C.re, C.sigma_re, C.omega, C.eta, C.X_beta, C.re_contrib,
-        zero_contrib, C.offset, C.kappa, n, X, group, n_groups,
-        prior_beta_sd, prior_sigma_scale, C.n_threads_team);
+    C.core_step(zero_contrib, n, X, group, prior_beta_sd, prior_sigma_scale);
 
     if (iter >= n_warmup && (iter - n_warmup) % thin == 0) {
       C.save(save_idx, nullptr);
@@ -229,7 +225,6 @@ Rcpp::List cpp_pg_binomial_gibbs_spatial(
   tulpa::PgGibbsCommon C(y, n, X, re_group, n_re_groups, n_save,
                          prior_sigma_re_scale, n_threads, store_eta);
   const int N = C.N;
-  const int p = C.p;
   C.require_intercept("ICAR spatial");
 
   tulpa::pg_check_index(spatial_group, N, n_spatial_units, "spatial_group");
@@ -252,10 +247,7 @@ Rcpp::List cpp_pg_binomial_gibbs_spatial(
     tulpa_parallel_for(C.n_threads_team, N, [&](int i) {
       spatial_contrib[i] = phi[spatial_group[i] - 1];
     });
-    tulpa::pg_gibbs_core_step(
-        N, p, C.beta, C.re, C.sigma_re, C.omega, C.eta, C.X_beta, C.re_contrib,
-        spatial_contrib, C.offset, C.kappa, n, X, re_group, n_re_groups,
-        prior_beta_sd_value, prior_sigma_re_scale, C.n_threads_team);
+    C.core_step(spatial_contrib, n, X, re_group, prior_beta_sd_value, prior_sigma_re_scale);
 
     // 6. Update spatial effects | omega, beta, re, tau
     // Offset for spatial update = X*beta + re

@@ -96,6 +96,15 @@
 
 #' @keywords internal
 .field_source_read <- function(object) {
+  if (.is_spde_chain(object)) {
+    beta <- .fixed_draws_mat(object)
+    field <- .spde_mesh_draws(object)
+    cols <- ncol(beta) + seq_len(ncol(field))
+    comp <- list(kind = "spde", space = "spatial", cols = list(cols),
+                 prefix = "", spec = object$spatial)
+    return(.field_point_source(cbind(beta, field), NULL, nrow(beta),
+                               list(beta = seq_len(ncol(beta)), fields = list(comp))))
+  }
   if (is.list(object$model_inputs) && is.matrix(object$draws) &&
       nrow(object$draws) > 0L) {
     return(.field_source_sampler(object))
@@ -1227,7 +1236,8 @@
   if (!is.null(corrected)) return(corrected)
   if (isTRUE(src$point)) {
     n <- nrow(src$modes)
-    rows <- if (S <= n) sample.int(n, S)
+    rows <- if (S < n) sample.int(n, S)
+            else if (S == n) seq_len(n)
             else c(seq_len(n), sample.int(n, S - n, replace = TRUE))
     L <- src$modes[rows, , drop = FALSE]
     attr(L, "cells") <- rows
@@ -1235,25 +1245,16 @@
   }
   w <- src$weights
   on <- is.finite(w) & w > 0 & is.finite(rowSums(src$modes))
-  al <- .nl_mixture_cells(w[on] / sum(w[on]), which(on), S)
-  need <- which(on)[al$counts > 0L]
+  cells <- .nl_mixture_cells(w[on] / sum(w[on]), which(on), S)$row_cells
+  need <- sort(unique(cells))
   sol <- .field_cell_solve(object, src, need)
   C <- .field_src_centres(src)
   n_x <- ncol(src$modes)
-  L <- matrix(0, S, n_x)
-  row_cells <- integer(S)
-  pos <- 0L
-  for (j in seq_along(need)) {
-    n_j <- al$counts[match(need[j], which(on))]
-    rows <- pos + seq_len(n_j)
+  .nl_fill_draw_rows(cells, need, n_x, function(j, n_j) {
     Z <- .joint_draw_cell(sol$Q_p[[j]], sol$Q_i[[j]], sol$Q_x[[j]], n_x,
                           .inner_constraint_cell(sol$constraint, j), n_j)
-    L[rows, ] <- t(Z + C[need[j], ])
-    row_cells[rows] <- need[j]
-    pos <- pos + n_j
-  }
-  attr(L, "cells") <- row_cells
-  L
+    t(Z + C[need[j], ])
+  })
 }
 
 # The precision (lower-triangle CSC, one list entry per cell) and mode of the
@@ -1474,5 +1475,6 @@
     attr(eta, "logit_zi") <- L[, zi, drop = FALSE] %*% t(X_zi)
   }
   if (!isTRUE(src$point)) attr(eta, "cells") <- cells
+  if (.is_spde_chain(object)) attr(eta, "draw_rows") <- cells
   eta
 }

@@ -68,7 +68,7 @@
 #' @export
 tulpa_posterior_draws.tulpa_nested_laplace_joint <- function(fit, idx = NULL,
                                                              n = 1000, ...) {
-    n <- .nl_draws_check_n(n)
+    n <- .check_count(n, "n")
     corrected <- .subspace_posterior_draws(fit, idx, n)
     if (!is.null(corrected)) return(corrected)
 
@@ -98,8 +98,7 @@ tulpa_posterior_draws.tulpa_nested_laplace_joint <- function(fit, idx = NULL,
     if (is.null(idx)) {
         idx <- seq_len(n_x)
     } else {
-        idx <- as.integer(idx)
-        if (anyNA(idx) || any(idx < 1L) || any(idx > n_x)) {
+        if (!.valid_one_based_indices(idx, n_x)) {
             stop("`idx` must be 1-based indices into the latent vector ",
                  "(1..", n_x, ").", call. = FALSE)
         }

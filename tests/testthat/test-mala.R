@@ -18,6 +18,18 @@ test_that("mala errors on non-finite init", {
   )
 })
 
+test_that("MALA without warmup uses the supplied step for every transition", {
+  # A flat target and zero drift give an always-accepted Gaussian walk.
+  set.seed(71)
+  inc <- replicate(5, { z <- rnorm(1); runif(1); z })
+  f <- mala(function(x) 0, function(x) 0, 0, n_iter = 5, warmup = 0,
+            epsilon = .02, seed = 71)
+  expect_equal(as.numeric(f$draws), .02 * cumsum(inc))
+  expect_equal(f$epsilon, .02)
+  expect_error(mala(sum, identity, c(0, 0), mass_matrix = matrix(c(2, 1, 0, 2), 2)),
+               "symmetric positive definite")
+})
+
 skip_on_cran()
 # MALA: Metropolis-Adjusted Langevin Algorithm.
 

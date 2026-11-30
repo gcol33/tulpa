@@ -5,6 +5,25 @@ test_that("a family's registered mean applies the documented clamps", {
   expect_true(all(.family_ops("poisson")$mean(c(-50, 50)) >= 1e-8))
 })
 
+test_that("response moments retain small positive rates and variances", {
+  expect_equal(family_response_mean(-30, "poisson") / exp(-30), 1)
+  for (family in c("lognormal", "lognormal_log")) {
+    eta <- if (family == "lognormal") 1 else 0
+    expect_equal(family_variance(eta, family, phi = 1e-20) / (exp(2) * 1e-20), 1)
+  }
+  expect_equal(family_variance(-800, "lognormal", phi = 800), 1)
+})
+
+test_that("rare positive counts are sampled from their conditional distribution", {
+  set.seed(17)
+  size <- 1e-18
+  draws <- family_sample(rep(0, 1024), "truncated_neg_binomial_2", phi = size)
+  expect_true(all(is.finite(draws) & draws >= 1))
+  pos <- -expm1(-size * log1p(1 / size))
+  tail <- pnbinom(1e9, size, mu = 1, lower.tail = FALSE) / pos
+  expect_lt(abs(mean(draws > 1e9) - tail), 0.06)
+})
+
 skip_on_cran_budget()
 
 test_that("score equals the finite-difference gradient of the log-likelihood", {
@@ -202,4 +221,14 @@ test_that("log-likelihoods match R reference densities", {
   expect_equal(family_loglik(eta, yt, "t", phi = sc),
                dt((yt - eta) / sc, df = nu, log = TRUE) - log(sc),
                tolerance = 1e-10)
+})
+
+test_that("large inverse-Gaussian means preserve support and the Laplace transform", {
+  set.seed(13)
+  mu <- 1e8
+  draws <- family_sample(rep(log(mu), 10000), "inverse_gaussian", phi = 1)
+  expect_true(all(is.finite(draws) & draws > 0))
+  # E[exp(-Y)] with unit shape, rationalized at large mu.
+  ref <- exp(-2 * mu / (1 + sqrt(1 + 2 * mu^2)))
+  expect_lt(abs(mean(exp(-draws)) - ref), 0.015)
 })

@@ -38,15 +38,19 @@ posterior draws. The summed \code{elpd_kfold} is directly comparable to the
 PSIS-LOO approximation, for when the Pareto k-hat gate flags LOO as
 unreliable.
 
-Fixed-effect / GLMM fits only: subsetting the observations breaks a spatial or
-temporal field, so those fits are rejected (use PSIS-LOO via
+Fixed-effect and GLMM fits only, including multinomial and ordinal regressions.
+Subsetting the observations breaks spatial, temporal and other latent fields,
+so those fits are rejected (use PSIS-LOO via
 \code{\link[=tulpa_criteria]{tulpa_criteria()}}). A held-out row of a random-effect group the training
 rows saw is scored at that group's effect, and one of a group they did not
 see integrates a new effect over the term's covariance, as
 \code{\link[=posterior_predict]{posterior_predict()}} does at new data. The held-out density is the
 training refit's own response process, at the dispersion each draw was taken
 at, and a \code{y | cens(lower, upper)} / \code{y | trunc(lb, ub)} response is scored
-through each held-out row's bounds.
+through each held-out row's bounds. An observation weight raises that
+row's likelihood to its weight before averaging over the posterior draws.
+Response expressions and bounds must evaluate to the same values after
+subsetting the training rows.
 }
 \examples{
 \donttest{

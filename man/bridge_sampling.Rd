@@ -21,7 +21,8 @@ column. Typically \code{fit$draws} from a tulpa Tier-1 fit.}
 \item{log_posterior}{Function \verb{function(theta) -> numeric} returning
 the \emph{unnormalized} log posterior density \verb{log p(theta, y)} at a
 single parameter vector. Must accept a numeric vector of length
-\code{ncol(draws)} and return a finite scalar.}
+\code{ncol(draws)}. Return \code{-Inf} for a proposal outside the target support.
+At posterior draws the log density must be finite.}
 
 \item{n_proposal}{Number of proposal draws. Default \code{nrow(draws)}.}
 

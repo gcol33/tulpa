@@ -104,7 +104,9 @@ mala <- function(log_posterior,
   .seed_scoped(seed)
   d <- length(init)
   .check_run_length(n_iter, warmup, "mala")
-  if (epsilon <= 0) stop("`epsilon` must be positive.", call. = FALSE)
+  thin <- .check_count(thin, "thin")
+  .check_scalar(epsilon, "epsilon", positive = TRUE)
+  .check_unit_interval(target_accept, "target_accept")
 
   if (!is.null(mass_diag) && !is.null(mass_matrix)) {
     stop("Supply at most one of `mass_diag` and `mass_matrix`.", call. = FALSE)
@@ -114,10 +116,14 @@ mala <- function(log_posterior,
   # only in how each is applied, so both reduce to the same three closures.
   if (!is.null(mass_matrix)) {
     mass_matrix <- as.matrix(mass_matrix)
-    if (!identical(dim(mass_matrix), c(d, d)) || any(!is.finite(mass_matrix))) {
+    if (!identical(dim(mass_matrix), c(d, d)) || !is.numeric(mass_matrix) ||
+        any(!is.finite(mass_matrix))) {
       stop("`mass_matrix` must be a finite d x d matrix.", call. = FALSE)
     }
-    mass_matrix <- 0.5 * (mass_matrix + t(mass_matrix))
+    if (!isSymmetric(mass_matrix, check.attributes = FALSE)) {
+      stop("`mass_matrix` must be symmetric positive definite.", call. = FALSE)
+    }
+    mass_matrix <- 0.5 * mass_matrix + 0.5 * t(mass_matrix)
     R_chol <- tryCatch(chol(mass_matrix), error = function(e) NULL)
     if (is.null(R_chol)) {
       stop("`mass_matrix` must be symmetric positive definite.", call. = FALSE)
@@ -128,7 +134,8 @@ mala <- function(log_posterior,
     whiten     <- function(r) forwardsolve(L_mass, r)
   } else {
     if (is.null(mass_diag)) mass_diag <- rep(1, d)
-    if (length(mass_diag) != d || any(mass_diag <= 0)) {
+    if (!is.numeric(mass_diag) || !is.null(dim(mass_diag)) ||
+        length(mass_diag) != d || any(!is.finite(mass_diag) | mass_diag <= 0)) {
       stop("`mass_diag` must be a positive vector of length d.",
            call. = FALSE)
     }
@@ -174,7 +181,7 @@ mala <- function(log_posterior,
   # log_eps. Same scheme as our NUTS warmup; here we target the MH
   # acceptance directly.
   log_eps <- log(epsilon)
-  log_eps_bar <- 0
+  log_eps_bar <- log_eps
   H_bar <- 0
   mu <- log(10 * epsilon)
   gamma <- 0.05
@@ -226,8 +233,7 @@ mala <- function(log_posterior,
       log_eps <- mu - sqrt(t) / gamma * H_bar
       eta_bar <- t^(-kappa)
       log_eps_bar <- eta_bar * log_eps + (1 - eta_bar) * log_eps_bar
-    } else if (t == warmup + 1L) {
-      log_eps <- log_eps_bar   # freeze adapted value
+      if (t == warmup) log_eps <- log_eps_bar
     }
   }
 

@@ -20,19 +20,16 @@ tgmrf_cpp(
 }
 \arguments{
 \item{cpp_file}{Absolute path to the user's \code{.cpp} file. The file is
-compiled via \code{\link[Rcpp:sourceCpp]{Rcpp::sourceCpp()}} with caching keyed on
-\code{digest::sha256(file_contents) + TULPA_ABI_VERSION} so repeated calls
-with an unchanged source skip the rebuild.}
+compiled via \code{\link[Rcpp:sourceCpp]{Rcpp::sourceCpp()}}. The cache key includes the source
+contents and tulpa's registration and ABI headers.}
 
 \item{id}{Character: the stable id used as the registry key. Must match
 the first argument of \code{TULPA_REGISTER_TGMRF} in the user's \code{.cpp}.}
 
 \item{init, mu, graph, grid_span, obs_idx, name, n_grid}{Same arguments as
 \code{\link[=tgmrf]{tgmrf()}}.
-\code{init} is required and supplies the canonical theta names. \code{mu} is
-currently ignored on the C++ path -- the mu kernel registered by
-\code{TULPA_REGISTER_TGMRF} is the source of truth; pass the argument here
-only to keep call sites symmetric with \code{tgmrf()}.}
+\code{init} is required and supplies the canonical theta names. Leave \code{mu}
+at \code{NULL} and register the mean kernel with \code{TULPA_REGISTER_TGMRF}.}
 
 \item{cache_dir}{Directory for Rcpp's \code{sourceCpp} cache. Defaults to a
 per-user location under \code{tools::R_user_dir("tulpa", "cache")}.}

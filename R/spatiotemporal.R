@@ -23,7 +23,7 @@
 #'   - `"IV"` (or `"separable"`): \eqn{R = R_t \otimes R_s}.
 #' @param tau_grid Optional outer-grid nodes for the interaction precision
 #'   \eqn{\tau}; the default is the engine's intrinsic-field precision axis.
-#' @param shared Not used.
+#' @param shared Leave at `NULL` or `TRUE`. The interaction is shared.
 #'
 #' @return A `tulpa_spatiotemporal` spec.
 #'
@@ -77,6 +77,10 @@ spatiotemporal <- function(spatial = NULL,
                            type = c("IV", "I", "II", "III", "iid", "separable"),
                            tau_grid = NULL,
                            shared = NULL) {
+  if (!is.null(shared) && !isTRUE(shared)) {
+    stop("`shared` must be TRUE or NULL. A process-specific interaction is unsupported.",
+         call. = FALSE)
+  }
   type <- match.arg(type)
   type <- switch(type, iid = "I", separable = "IV", type)
   if (!is.null(tau_grid) &&
@@ -460,7 +464,7 @@ spatiotemporal_effects.tulpa_fit <- function(object,
   }
 
   .seed_scoped(seed)
-  draws <- .st_interaction_draws(object, b, as.integer(ndraws))
+  draws <- .st_interaction_draws(object, b, .check_count(ndraws, "ndraws"))
   spatiotemporal_effects.default(
     list(spatiotemporal = list(n_spatial = S, n_times = n_t),
          .internal = list(spatiotemporal_draws = draws)),

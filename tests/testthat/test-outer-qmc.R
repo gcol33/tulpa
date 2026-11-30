@@ -37,6 +37,20 @@ test_that("a point design retains its fixed hyperparameters", {
   expect_equal(as.numeric(fit$weights), 1)
 })
 
+test_that("a two-point importance budget retains one node per scramble", {
+  grid <- cbind(a = -3:3)
+  target <- function(cells, retain) list(log_marginal = dnorm(cells[, 1L], log = TRUE),
+                                         log_hyperprior_axes = "a")
+  res <- list(theta_grid = grid, weights = rep(1/7, 7))
+  fit <- tulpa:::.nl_qmc_integrate(res, target, "identity", n = 2L)
+  expect_equal(nrow(fit$theta_grid), 2L)
+  expect_equal(sum(fit$weights), 1)
+  res$weights <- as.numeric(grid[, 1L] == 0)
+  fit <- tulpa:::.nl_qmc_integrate(res, target, "identity", n = 128L)
+  expect_gt(diff(range(fit$theta_grid)), 0)
+  expect_equal(sum(fit$weights), 1)
+})
+
 test_that("importance quadrature resolves both arms of a continuous posterior", {
   skip_on_cran()
   U <- as.matrix(expand.grid(a = seq(-6, 2, by = 2), b = seq(-2, 2, by = 1),

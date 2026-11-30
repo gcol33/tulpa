@@ -85,6 +85,11 @@ test_that("categorical replicates are class draws, simulated as factors", {
     expect_true(is.factor(s$sim_1))
     expect_identical(levels(s$sim_1), lev)
     expect_identical(is.ordered(s$sim_1), fam == "ordinal")
+    fit$draws <- fit$draws[1:2, , drop = FALSE]
+    many <- simulate(fit, nsim = 5, seed = 7)
+    expect_equal(dim(many), c(nrow(d), 5L))
+    expect_identical(levels(many$sim_5), lev)
+    expect_false(identical(many$sim_1, many$sim_3))
     expect_error(test_dispersion(fit, nsim = 5L), class(fit)[1])
     expect_error(pit_residuals(fit, nsim = 5L), "categorical")
   }
@@ -202,4 +207,12 @@ test_that("pp_check() on a categorical fit plots class-replicate bars instead of
     utils::getS3method("pp_check", "tulpa_categorical", envir = asNamespace("tulpa")),
     pp_check.tulpa_categorical
   )
+})
+test_that("multinomial pointwise scores survive probability underflow", {
+  skip_on_cran()
+  d <- data.frame(y = factor(c("a", "b", "c")))
+  f <- tulpa(y ~ 1, d, family = "multinomial", control = list(n_draws = 2L))
+  f$draws[,] <- matrix(c(-800, 800, 0, -800), 2L)
+  expected <- rbind(c(-800 - log(2), -log(2), -log(2)), c(0, -1600, -800))
+  expect_equal(unname(pointwise_loglik(f)), expected)
 })

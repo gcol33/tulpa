@@ -19,6 +19,38 @@
 skip_on_cran()
 
 cl <- function(e) pmin(pmax(e, -30), 30)
+
+test_that("Gaussian site integration is invariant to translating the response", {
+  group <- rep(1:6, each = 3)
+  residual <- rep(c(-0.1, 0, 0.1), 6) + rep(seq(-2.5, 2.5), each = 3)
+  fit_at <- function(origin) {
+    y <- residual + origin
+    site <- function(th) list(
+      eta_re = rep(th[1], length(y)),
+      deriv = function(rows, e) list(logL = dnorm(y[rows], e, log = TRUE),
+                                     d1 = y[rows] - e, d2 = rep(-1, length(rows))),
+      lmat = function(rows, e) -0.5 * (y[rows] - e)^2 - 0.5 * log(2 * pi))
+    tulpa_re_aghq(origin, list(list(idx = group, n_groups = 6L)),
+                  list(matrix(1)), make_site = site, n_obs = length(y), n_quad = 3)
+  }
+  a <- fit_at(0)
+  b <- fit_at(100)
+  expect_equal(b$theta - 100, a$theta, tolerance = 1e-5)
+  expect_equal(b$Sigma_list, a$Sigma_list, tolerance = 1e-5)
+  expect_equal(b$blup, a$blup, tolerance = 1e-5)
+})
+
+test_that("RE integration refuses ambiguous likelihoods and invalid observation masks", {
+  for (fit in list(tulpa_re_aghq, tulpa_re_em)) {
+    expect_error(fit(0, list(), list(), oracle = new("externalptr"),
+                     make_group = identity), "exactly one")
+    expect_error(fit(0, list(), list(), make_site = identity, n_obs = 3,
+                     keep = c(TRUE, FALSE)), "keep")
+    expect_error(fit(0, list(list(idx = c(1, 1.5), n_groups = 2)), list(matrix(1)),
+                     make_site = identity, n_obs = 2), "whole group index")
+  }
+  expect_error(tulpa_gauss_hermite(2.9), "whole")
+})
 l1pe <- function(x) ifelse(x > 0, x + log1p(exp(-x)), log1p(exp(x)))   # log(1+e^x)
 
 # ---- make_group == make_site on a shared single-arm problem ------------------

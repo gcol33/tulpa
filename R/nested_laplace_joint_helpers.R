@@ -114,14 +114,23 @@
              ".", call. = FALSE)
     }
     N <- length(a$y)
+    if (is.null(a$likelihood) && !isTRUE(a$coupled) &&
+        !(is.logical(a$y) && all(is.na(a$y)))) {
+        a$y <- .numeric_response(a$family, a$y)
+    }
     a$y <- as.numeric(a$y)
-    if (!is.matrix(a$X)) {
+    if (!is.matrix(a$X) || !is.numeric(a$X)) {
         stop("Arm ", k, ": `X` must be a numeric matrix.", call. = FALSE)
     }
     if (nrow(a$X) != N) {
         stop("Arm ", k, ": nrow(X) (", nrow(a$X), ") must equal length(y) (",
              N, ").", call. = FALSE)
     }
+    if (length(a$offset) && (!is.numeric(a$offset) || length(a$offset) != N)) {
+        stop("Arm ", k, ": `offset` must supply one numeric value per row.",
+             call. = FALSE)
+    }
+    .assert_finite_model_inputs(a$X, NULL, offset = a$offset, where = paste("Arm", k))
     if (is.null(a$spatial_idx)) {
         a$spatial_idx <- rep(0L, N)
     }
@@ -129,8 +138,12 @@
         stop("Arm ", k, ": length(spatial_idx) (", length(a$spatial_idx),
              ") must equal length(y) (", N, ").", call. = FALSE)
     }
+    if (is.factor(a$spatial_idx)) a$spatial_idx <- as.integer(a$spatial_idx)
+    if (!.valid_integer_vector(a$spatial_idx)) {
+        stop("Arm ", k, ": `spatial_idx` must contain integer indices.", call. = FALSE)
+    }
     a$spatial_idx <- as.integer(a$spatial_idx)
-    a$n_trials <- if (is.null(a$n_trials)) rep(1L, N) else as.integer(a$n_trials)
+    a$n_trials <- .integer_n_trials(a$n_trials %||% 1L, N)
     if (length(a$n_trials) != N) {
         stop("Arm ", k, ": length(n_trials) (", length(a$n_trials),
              ") must equal length(y) (", N, ").", call. = FALSE)
@@ -139,8 +152,11 @@
     if (!is.null(a$slog_y) || !is.null(a$slog_1my))
         stop("Arm ", k, ": grouped beta requires the raw responses in beta_y.", call. = FALSE)
     if (!is.null(a$beta_y)) {
+        if (!identical(a$family, "beta") || !is.null(a$likelihood)) {
+            stop("Arm ", k, ": beta_y requires the built-in beta likelihood.", call. = FALSE)
+        }
         a$beta_y <- lapply(a$beta_y, as.numeric)
-        if (length(a$beta_y) != N || any(lengths(a$beta_y) != a$n_trials) ||
+        if (length(a$beta_y) != N || anyNA(a$n_trials) || any(lengths(a$beta_y) != a$n_trials) ||
             any(lengths(a$beta_y) == 0L))
             stop("Arm ", k, ": beta_y group sizes must equal n_trials.", call. = FALSE)
         if (any(!is.finite(unlist(a$beta_y))) ||
@@ -174,15 +190,21 @@
         if (!is.null(a$trunc_lower)) a$trunc_lower <- b$lower
         if (!is.null(a$trunc_upper)) a$trunc_upper <- b$upper
     }
-    a$re_idx <- if (is.null(a$re_idx)) rep(0, N) else as.numeric(a$re_idx)
-    if (length(a$re_idx) != N) {
-        stop("Arm ", k, ": length(re_idx) (", length(a$re_idx),
-             ") must equal length(y) (", N, ").", call. = FALSE)
-    }
-    a$n_re_groups <- as.integer(a$n_re_groups %||% 0L)
-    a$sigma_re    <- as.numeric(a$sigma_re %||% 1.0)
+    a$n_re_groups <- a$n_re_groups %||% 0L
+    a$re_idx <- .validate_re_idx(a$re_idx %||% integer(N), a$n_re_groups, N,
+                                 paste("Arm", k))
+    a$n_re_groups <- as.integer(a$n_re_groups)
+    a$sigma_re <- a$sigma_re %||% 1.0
+    if (a$n_re_groups > 0L) .check_scalar(a$sigma_re, "sigma_re", positive = TRUE)
     a$family      <- as.character(a$family)
     a$phi         <- as.numeric(a$phi %||% 1.0)
+    if (is.null(a$likelihood) && !isTRUE(a$coupled)) {
+        .validate_family_phi(a$family, a$phi)
+        if (.family_reads_trials(a$family) && anyNA(a$n_trials[!is.na(a$y)])) {
+            stop("Arm ", k, ": observed counts need non-missing n_trials.", call. = FALSE)
+        }
+        if (is.null(a$beta_y)) .validate_family_support(a$family, a$y, a$n_trials)
+    }
     # Optional per-observation likelihood weights, scaling each row's
     # log-density, score and curvature alike in the inner solve.
     if (!is.null(a$weights)) {
@@ -232,16 +254,15 @@
         stop("Arm ", k, ": coupled = TRUE requires `cell_obs_map`.",
              call. = FALSE)
     }
-    m <- as.integer(m)
     if (length(m) != N) {
         stop("Arm ", k, ": length(cell_obs_map) (", length(m),
              ") must equal length(y) (", N, ").", call. = FALSE)
     }
-    if (any(is.na(m)) || any(m < 1L)) {
+    if (!.valid_integer_vector(m, lower = 1L)) {
         stop("Arm ", k, ": `cell_obs_map` entries must be positive integers.",
              call. = FALSE)
     }
-    a$cell_obs_map <- m
+    a$cell_obs_map <- as.integer(m)
     a
 }
 

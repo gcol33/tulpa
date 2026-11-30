@@ -17,7 +17,7 @@
 # each draw. The cell's corrected mass is proportional to q_k * mean_i w_ki
 # (eq 4) and the within-cell recovery weight to w_ki (Proposition 5), where q_k
 # is the outer grid's own quadrature-times-hyperprior weight. The product is
-# q_k * w_ki, so pooling the whole grid is ONE softmax over `log_q_k + lw_ki`
+# q_k * w_ki / M_k, so pooling uses a softmax over `log_q_k + lw_ki - log(M_k)`
 # and the corrected hyperparameter marginal falls out of the same numbers.
 # `log_q_k` is read off the fit as `log(weights_k) - log_marginal_k`, which is
 # the grid weight with the Laplace marginal divided back out.
@@ -65,15 +65,11 @@
                      paste(known, collapse = ", ")), call. = FALSE)
     }
     variant <- tolower(as.character(spec$variant %||% "qmc"))
-    if (!variant %in% names(.CILA_VARIANTS)) {
+    if (length(variant) != 1L || !variant %in% names(.CILA_VARIANTS)) {
         stop("`control$cila$variant` must be one of ",
              paste(names(.CILA_VARIANTS), collapse = ", "), ".", call. = FALSE)
     }
-    n_points <- as.integer(spec$n_points %||% 1024L)
-    if (!is.finite(n_points) || n_points <= 0) {
-        stop("`control$cila$n_points` must be a positive integer.",
-             call. = FALSE)
-    }
+    n_points <- .check_count(spec$n_points %||% 1024L, "control$cila$n_points")
     if (n_points < .CILA_MIN_POINTS) {
         stop(sprintf(paste0("`control$cila$n_points` is %d; the correction ",
                             "reports a weighted particle set, which is not a ",
@@ -82,11 +78,20 @@
                             "M = 64 and M = 256)."),
                      n_points, .CILA_MIN_POINTS), call. = FALSE)
     }
+    n_shift <- .check_count(spec$n_shift %||% 8L, "control$cila$n_shift")
+    if (variant == "rqmc" && n_shift > n_points) {
+        stop("`control$cila$n_shift` cannot exceed the RQMC point count.", call. = FALSE)
+    }
+    seed <- spec$seed %||% 5898573388634117.0
+    if (!.is_scalar_num(seed) || seed != trunc(seed) || seed < -2^63 || seed >= 2^63) {
+        stop("`control$cila$seed` must be a signed 64-bit integer.", call. = FALSE)
+    }
     list(n_points = n_points,
          variant  = variant,
-         n_shift  = as.integer(spec$n_shift %||% 8L),
-         n_draws  = as.integer(spec$n_draws %||% .nl_diag("debias_n_draws")),
-         seed     = as.numeric(spec$seed %||% 5898573388634117.0))
+         n_shift  = n_shift,
+         n_draws  = .check_count(spec$n_draws %||% .nl_diag("debias_n_draws"),
+                                 "control$cila$n_draws", min = 0L),
+         seed     = as.numeric(seed))
 }
 
 # The kernel-facing form of the request: the effort, the variant code, the
@@ -134,16 +139,6 @@
 # corrected per-cell masses, and the PSIS grade of the pooled weights -- or NULL
 # when no cell produced a usable set.
 
-# eq (4)'s cell estimator: the mean is over ALL M auxiliary points, so a point
-# the joint density could not be evaluated at counts as zero weight rather than
-# shrinking the denominator.
-.cila_logmeanexp <- function(x) {
-    n <- length(x)
-    x <- x[is.finite(x)]
-    if (!length(x) || !n) return(-Inf)
-    .tulpa_logsumexp(x) - log(n)
-}
-
 .cila_pool <- function(lw_per_cell, fixed_per_cell, log_q) {
     keep <- which(vapply(seq_along(lw_per_cell), function(k) {
         lw <- lw_per_cell[[k]]
@@ -153,26 +148,32 @@
     }, logical(1)))
     if (!length(keep)) return(NULL)
 
-    cell_lm <- vapply(keep, function(k) {
-        .cila_logmeanexp(as.numeric(lw_per_cell[[k]]))
-    }, numeric(1))
-    cell_log_mass <- cell_lm + log_q[keep]
+    # Remove common offsets before adding log volumes or dividing by the
+    # number of proposals. Both corrections can be below the ulp of a log density.
+    raw <- lapply(lw_per_cell[keep], as.numeric)
+    peaks <- vapply(raw, function(x) max(x[is.finite(x)]), numeric(1))
+    centered <- Map(function(x, peak) {
+        x[!is.finite(x)] <- -Inf
+        x - peak
+    }, raw, peaks)
+    log_mean <- vapply(centered, logmeanexp, numeric(1))
+    offset <- (peaks - max(peaks)) + (log_q[keep] - max(log_q[keep]))
+    offset <- offset - max(offset)
     cell_w <- rep(0, length(log_q))
-    cell_w[keep] <- exp(cell_log_mass - .tulpa_logsumexp(cell_log_mass))
+    cell_w[keep] <- .nl_normalise_weights_safe(log_mean + offset)
     cell_lm_full <- rep(NA_real_, length(log_q))
-    cell_lm_full[keep] <- cell_lm
+    cell_lm_full[keep] <- peaks + log_mean
 
     pooled_lw <- unlist(lapply(seq_along(keep), function(j) {
-        as.numeric(lw_per_cell[[keep[j]]]) + log_q[keep[j]]
+        centered[[j]] + offset[j] - log(length(centered[[j]]))
     }), use.names = FALSE)
     particles <- do.call(rbind, lapply(keep, function(k) {
         as.matrix(fixed_per_cell[[k]])
     }))
     ok <- is.finite(pooled_lw)
     if (!any(ok)) return(NULL)
-    pooled_lw <- pooled_lw[ok]
     particles <- particles[ok, , drop = FALSE]
-    w <- exp(pooled_lw - .tulpa_logsumexp(pooled_lw))
+    w <- .nl_normalise_weights_safe(pooled_lw[ok])
 
     grade <- tryCatch(tulpa_psis(pooled_lw - max(pooled_lw)),
                       error = function(e) NULL)
@@ -180,7 +181,7 @@
          cell_log_marginal = cell_lm_full, keep = keep,
          n_cells = length(log_q), n_declined = length(log_q) - length(keep),
          pareto_k = if (is.null(grade)) NA_real_ else as.numeric(grade$pareto_k),
-         rel_ess = 1 / (sum(w^2) * length(w)))
+         rel_ess = 1 / (sum(w^2) * length(pooled_lw)))
 }
 
 # Resample the pooled particle set into the fixed-effect draw matrix every
@@ -236,7 +237,10 @@
         res$cila <- .cila_record(cfg, declined = "hyperprior_record_misaligned")
         return(res)
     }
-    log_q <- log(wt) - (lm - lh)
+    body <- lm - lh
+    active <- is.finite(body) & is.finite(wt) & wt > 0
+    if (any(active)) body <- body - max(body[active])
+    log_q <- log(wt) - body
     log_q[!is.finite(log_q)] <- -Inf
 
     out <- tryCatch(redispatch(.cila_request(cfg, p_fixed)),

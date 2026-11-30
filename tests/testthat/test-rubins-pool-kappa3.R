@@ -15,6 +15,22 @@ test_that("rubins_pool() recovers zero skewness from symmetric inputs", {
   expect_lt(abs(pooled$only$kappa3), 5e-4)
 })
 
+test_that("Rubin pooling tracks coefficients across draw and field order", {
+  a <- list(m = list(beta = c(x = 1, y = 20), se = c(1, 3), gamma = c(2, 4)))
+  b <- list(m = list(beta = c(x = 3, y = 22), se = c(2, 4), gamma = c(1, 3)))
+  expected <- rubins_pool(list(a, b))
+  b$m <- list(beta = c(y = 22, x = 3), se = c(4, 2), gamma = c(x = 1, y = 3))
+  expect_equal(rubins_pool(list(a, b)), expected)
+  b$m$se[2] <- NA_real_
+  pooled <- rubins_pool(list(a, b))$m
+  expect_equal(pooled$mean, c(x = 2, y = 21))
+  expect_true(is.na(pooled$se[1]))
+  expect_equal(pooled$se[2], expected$m$se[2])
+  names(b$m$beta) <- c("y", "z")
+  expect_error(rubins_pool(list(a, b)), "coefficient names")
+  expect_error(rubins_pool(list(c(a, a), a)), "named lists")
+})
+
 skip_on_cran_budget()
 # Tests for the third-cumulant (gamma) extension of rubins_pool().
 

@@ -5,9 +5,13 @@
 
 # Assign default model<N> names to an unnamed / partially-named `list(...)`.
 .name_models <- function(models) {
+  if (!length(models)) stop("Supply at least one fitted model.", call. = FALSE)
   nm <- names(models)
   auto <- paste0("model", seq_along(models))
   names(models) <- if (is.null(nm)) auto else ifelse(nzchar(nm), nm, auto)
+  if (anyDuplicated(names(models))) {
+    stop("Supply unique model names for comparison or averaging.", call. = FALSE)
+  }
   # A non-fit in `...` is almost always a mistyped option (e.g. passing
   # `criterion =` to model_average(), whose option is `weights =`); reject it
   # loudly rather than weight a character string as a candidate model.
@@ -30,6 +34,77 @@
   withCallingHandlers(
     tryCatch(pointwise_loglik(fit), error = function(e) NULL),
     tulpa_unconverged_criterion = function(w) invokeRestart("muffleWarning"))
+}
+
+# Compare the observation counts and row metadata that each scored fit provides.
+.check_comparison_rows <- function(models, n = rep(NA_integer_, length(models))) {
+  same <- function(values) {
+    values <- Filter(Negate(is.null), values)
+    length(values) < 2L || all(vapply(values[-1L], identical, logical(1), values[[1L]]))
+  }
+  if (length(models) < 2L) return(invisible(NULL))
+  # Direct joint fits keep the response and its observation weights on each
+  # arm. The formula door exposes one observed response, also for a ZI model.
+  arms <- lapply(models, function(f) {
+    if (inherits(f, "tulpa_nested_laplace_joint") && is.null(f$formula) &&
+        length(f$responses)) {
+      return(lapply(f$responses, function(a) list(
+        y = a$y, model_matrix = a$X, n_trials = a$n_trials,
+        obs_weights = a$weights, response_bounds = .joint_arm_bounds(a),
+        beta_y = a$beta_y)))
+    }
+    list(f)
+  })
+  if (length(unique(lengths(arms))) > 1L) {
+    stop("All models must score the same response arms.", call. = FALSE)
+  }
+  if (length(arms[[1L]]) > 1L) {
+    if (!same(lapply(arms, names))) stop("Response arm names and order must match.", call. = FALSE)
+    for (j in seq_along(arms[[1L]])) .check_comparison_rows(lapply(arms, `[[`, j))
+    return(invisible(NULL))
+  }
+  models <- lapply(arms, `[[`, 1L)
+  missing_n <- is.na(n)
+  if (any(missing_n)) {
+    n[missing_n] <- vapply(models[missing_n], function(f) {
+      f[["N"]] %||% NROW(f[["y"]] %||% f[["model_matrix"]])
+    }, numeric(1))
+  }
+  known_n <- unique(n[is.finite(n) & n > 0])
+  censored <- any(vapply(models, function(f) identical(f$response_bounds$kind, "cens"),
+                         logical(1)))
+  response <- lapply(models, function(f) {
+    y <- f[["y"]]
+    if (is.factor(y) || is.character(y)) return(as.character(y))
+    if (!is.numeric(y) && !is.logical(y)) return(NULL)
+    if (censored) {
+      bounds <- f$response_bounds
+      if (!identical(bounds$kind, "cens")) return(cbind(as.numeric(y), as.numeric(y)))
+      intervals <- cbind(as.numeric(bounds$lower), as.numeric(bounds$upper))
+      intervals[is.na(bounds$y_kernel %||% y), ] <- NA_real_
+      return(intervals)
+    }
+    as.numeric(y)
+  })
+  truncation <- lapply(models, function(f) {
+    bounds <- f$response_bounds
+    if (identical(bounds$kind, "trunc"))
+      cbind(as.numeric(bounds$lower), as.numeric(bounds$upper))
+  })
+  matching_counts <- function(field) {
+    same(lapply(models, function(f) {
+      v <- as.numeric(f[[field]] %||% 1)
+      if (length(v) == 1L && length(known_n) == 1L) rep(v, known_n) else v
+    }))
+  }
+  if (length(known_n) > 1L ||
+      !same(lapply(models, function(f) rownames(f[["model_matrix"]]))) ||
+      !same(response) || !same(truncation) || !same(lapply(models, `[[`, "beta_y")) ||
+      !matching_counts("n_trials") || !matching_counts("obs_weights")) {
+    stop("All models must be fitted to the same observations in the same order ",
+         "with matching trials and observation weights.", call. = FALSE)
+  }
+  invisible(NULL)
 }
 
 # Per-model criterion summary (elpd, its SE, the effective number of parameters,
@@ -90,7 +165,8 @@
 #' rank by `"waic"` / `"loo"`, which read the posterior predictive and depend
 #' on the prior only through the posterior.
 #'
-#' @param ... Named `tulpa_fit` objects.
+#' @param ... Named `tulpa_fit` objects fitted to the same observations in the
+#'   same order, with matching trial counts and observation weights.
 #' @param criterion `"waic"` (default), `"loo"`, `"wbic"`, or `"loglik"`.
 #' @return A data frame. For `"wbic"` (ranked best-first): `model`, `wbic`,
 #'   `delta` (WBIC gap to the best model, >= 0), and `weight`
@@ -124,6 +200,7 @@ compare_models <- function(..., criterion = c("waic", "loo", "wbic", "loglik")) 
     w <- vapply(models, function(fit) {
       tryCatch(wbic(fit)$wbic, error = function(e) NA_real_)
     }, numeric(1))
+    .check_comparison_rows(models[is.finite(w)])
     ord   <- order(w, na.last = TRUE)
     delta <- w - w[ord[1]]
     rel   <- exp(-delta)
@@ -148,6 +225,7 @@ compare_models <- function(..., criterion = c("waic", "loo", "wbic", "loglik")) 
                  stringsAsFactors = FALSE)
     })
     out <- do.call(rbind, rows)
+    .check_comparison_rows(models[is.finite(out$logLik)])
     # A mean log posterior, a log evidence and a log marginal likelihood
     # conditional on some hyperparameters are different quantities on different
     # scales, and so are two conditional ones holding different hyperparameters
@@ -169,28 +247,44 @@ compare_models <- function(..., criterion = c("waic", "loo", "wbic", "loglik")) 
     return(out)
   }
 
+  per <- lapply(models, .model_criterion, criterion = criterion)
+  .predictive_comparison(models, per, criterion)
+}
+
+.predictive_comparison <- function(models, per, criterion) {
   unconverged <- names(models)[vapply(models, function(fit) {
     is.list(fit) && is.list(fit[["convergence"]]) &&
       isFALSE(fit[["convergence"]]$ok)
   }, logical(1))]
   if (length(unconverged)) {
     warning(sprintf(paste0(
-      "compare_models(): the chain(s) behind %s have not converged, so their ",
-      "%s rows do not estimate the predictive density and the ranking is not ",
-      "a model comparison. Refit them with a longer run."),
+      "compare_models(): the fits behind %s have not converged. Check their ",
+      "convergence diagnostics before interpreting the %s ranking."),
       paste(sprintf("'%s'", unconverged), collapse = ", "), criterion),
       call. = FALSE)
   }
 
-  per     <- lapply(models, .model_criterion, criterion = criterion)
   elpd    <- vapply(per, `[[`, numeric(1), "elpd")
   se_elpd <- vapply(per, `[[`, numeric(1), "se_elpd")
   p_eff   <- vapply(per, `[[`, numeric(1), "p_eff")
   elpd_pw <- lapply(per, `[[`, "elpd_pw")
+  scored <- is.finite(elpd)
+  comparable <- scored | lengths(elpd_pw) > 0L
+  n <- lengths(elpd_pw[comparable])
+  n[n == 0L] <- NA_integer_
+  .check_comparison_rows(models[comparable], n)
 
-  ord  <- order(elpd, decreasing = TRUE, na.last = TRUE)
+  relative <- elpd
+  if (any(scored) && all(lengths(elpd_pw[scored]) > 0L)) {
+    # Subtract the common observation scores before summing. A large shared
+    # log density can otherwise erase a small, identifiable model difference.
+    reference <- elpd_pw[[which(scored)[1L]]]
+    relative[scored] <- vapply(elpd_pw[scored], function(x) sum(x - reference),
+                               numeric(1))
+  }
+  ord  <- order(relative, decreasing = TRUE, na.last = TRUE)
   best <- ord[1]
-  delta   <- elpd - elpd[best]
+  delta   <- relative - relative[best]
   se_diff <- vapply(seq_along(models), function(k) {
     if (k == best || is.null(elpd_pw[[k]]) || is.null(elpd_pw[[best]]))
       return(NA_real_)
@@ -209,20 +303,25 @@ compare_models <- function(..., criterion = c("waic", "loo", "wbic", "loglik")) 
 
 # Native stacking weights (Yao, Vehtari, Simpson & Gelman 2018): the
 # simplex-constrained model combination maximizing the leave-one-out stacked log
-# predictive score, parameterized by a softmax of K-1 free coordinates so the
-# optimization is unconstrained. `lpd` is the [n_obs x n_models] pointwise elpd.
+# predictive score. Optimize directly in the first K-1 weights. A logit
+# parameterization can saturate and strand the optimizer at a simplex vertex.
+# `lpd` contains the row-centered pointwise elpd from model_average().
 # No `loo` dependency.
 .tulpa_stacking_weights <- function(lpd) {
   K <- ncol(lpd)
   if (K == 1L) return(1)
-  m <- apply(lpd, 1L, max)
-  E <- exp(lpd - m)                             # exp(lpd_ik - max_k); + m_i drops out
-  neg_score <- function(par) {
-    a <- c(0, par); w <- exp(a - max(a)); w <- w / sum(w)
-    -sum(log(pmax(as.numeric(E %*% w), 1e-300)))
+  E <- exp(lpd)
+  weights <- function(par) c(par, 1 - sum(par))
+  mixture <- function(par) as.numeric(E %*% weights(par))
+  gradient <- function(par) {
+    score <- as.numeric(crossprod(1 / mixture(par), E)) / nrow(E)
+    score[K] - score[-K]
   }
-  opt <- stats::optim(rep(0, K - 1L), neg_score, method = "BFGS")
-  a <- c(0, opt$par); w <- exp(a - max(a)); w / sum(w)
+  opt <- stats::constrOptim(rep(1 / K, K - 1L),
+    function(par) -mean(log(mixture(par))), gradient,
+    ui = rbind(diag(K - 1L), rep(-1, K - 1L)), ci = c(rep(0, K - 1L), -1))
+  if (opt$convergence != 0L) stop("Stacking weights failed to converge.", call. = FALSE)
+  weights(opt$par)
 }
 
 # Native pseudo-BMA / pseudo-BMA+ weights (Yao et al. 2018): a softmax of the
@@ -231,12 +330,11 @@ compare_models <- function(..., criterion = c("waic", "loo", "wbic", "loglik")) 
 # the elpd's sampling uncertainty.
 .tulpa_pbma_weights <- function(lpd, bb = FALSE, n_boot = 1000L) {
   K <- ncol(lpd); N <- nrow(lpd)
-  softmax <- function(v) { e <- exp(v - max(v)); e / sum(e) }
-  if (!bb) return(softmax(colSums(lpd)))
+  if (!bb) return(.nl_normalise_weights_safe(colSums(lpd)))
   W <- matrix(0, n_boot, K)
   for (b in seq_len(n_boot)) {
     g <- stats::rexp(N); g <- N * g / sum(g)    # Dirichlet(1,...,1) * N
-    W[b, ] <- softmax(colSums(lpd * g))
+    W[b, ] <- .nl_normalise_weights_safe(colSums(lpd * g))
   }
   colMeans(W)
 }
@@ -446,8 +544,9 @@ compare_models <- function(..., criterion = c("waic", "loo", "wbic", "loglik")) 
       # same rule the cell values take.
       if (is.finite(at)) at <- tr$fn(at)
     }
-    m  <- sum(w * v)
-    s  <- sqrt(max(0, sum(w * v^2) - m^2))
+    moments <- .nl_wtd_mean_sd(v, w)
+    m <- moments$mean
+    s <- moments$sd
     # A correlation on a bounded interval other than (0, 1) -- a proper CAR's
     # eigenvalue interval, a spatiotemporal AR1's (-1, 1) -- has no name in the
     # domain vocabulary, so the axis is undeclared and its outer cells were
@@ -775,8 +874,11 @@ spatial_range <- function(object, probs = c(0.025, 0.975)) {
 # grid-cell machinery `.nl_summary_quantile()` reads is not applicable. `v` and
 # `w` are the grid's own points and (already-normalized) weights.
 .ps_wtd_quantile <- function(v, w, probs) {
-  ord <- order(v)
+  keep <- which(w > 0)
+  ord <- keep[order(v[keep])]
   v <- v[ord]; w <- w[ord]
+  if (!length(v)) return(rep(NA_real_, length(probs)))
+  if (length(v) == 1L) return(rep(v, length(probs)))
   cw <- cumsum(w) / sum(w)
   stats::approx(cw, v, xout = probs, rule = 2, ties = "ordered")$y
 }
@@ -787,9 +889,9 @@ spatial_range <- function(object, probs = c(0.025, 0.975)) {
   w <- w / sum(w)
   rows <- lapply(names(named_vals), function(nm) {
     v  <- named_vals[[nm]]
-    m  <- sum(w * v)
+    moments <- .nl_wtd_mean_sd(v, w)
     qs <- .ps_wtd_quantile(v, w, probs)
-    out <- data.frame(mean = m, sd = sqrt(max(0, sum(w * v^2) - m^2)),
+    out <- data.frame(mean = moments$mean, sd = moments$sd,
                       row.names = nm, stringsAsFactors = FALSE)
     out[.quantile_colnames(probs)] <- as.list(qs)
     out
@@ -1079,19 +1181,29 @@ model_average <- function(..., weights = c("loo", "waic", "pbma", "pbma+"),
   models  <- .name_models(list(...))
   crit    <- if (weights == "waic") "waic" else "loo"
 
-  pw <- lapply(models, function(fit) {
-    ll <- .compare_fit_loglik(fit)
-    if (is.null(ll))
-      stop("Model averaging needs every fit's pointwise log-likelihood ",
-           "(fit$draws$log_lik); a model without it cannot be weighted.",
-           call. = FALSE)
-    cr <- tulpa_criteria(ll, criteria = crit, pointwise = TRUE)
-    if (crit == "loo") cr$pointwise$elpd_loo else cr$pointwise$elpd_waic
-  })
-  if (length(unique(vapply(pw, length, integer(1)))) != 1L)
-    stop("All models must be fitted to the same observations ",
-         "(pointwise log-likelihoods differ in length).", call. = FALSE)
+  per <- lapply(models, .model_criterion, criterion = crit)
+  pw <- lapply(per, `[[`, "elpd_pw")
+  if (any(vapply(pw, is.null, logical(1)))) {
+    stop("Model averaging needs every fit's pointwise log-likelihood ",
+         "(fit$draws$log_lik); a model without it cannot be weighted.",
+         call. = FALSE)
+  }
+  comparison <- .predictive_comparison(models, per, crit)
+  if (any(vapply(pw, function(x) anyNA(x) || any(x == Inf), logical(1)))) {
+    stop("Model averaging needs defined pointwise predictive scores for every model.",
+         call. = FALSE)
+  }
+  if (weights %in% c("pbma", "pbma+") &&
+      !any(vapply(pw, function(x) all(is.finite(x)), logical(1)))) {
+    stop("Pseudo-BMA needs at least one model with a finite total score.", call. = FALSE)
+  }
   lpd <- do.call(cbind, pw)                     # [n_obs x n_models]
+  row_best <- apply(lpd, 1L, max)
+  if (any(row_best == -Inf)) {
+    stop("Every model assigns zero predictive density to the same observation.",
+         call. = FALSE)
+  }
+  lpd <- lpd - row_best
 
   w <- switch(weights,
               loo     = .tulpa_stacking_weights(lpd),
@@ -1102,9 +1214,22 @@ model_average <- function(..., weights = c("loo", "waic", "pbma", "pbma+"),
 
   fits <- lapply(models, fitted_fn)
   first_vals <- lapply(fits, function(f) if (is.list(f)) f[[1]] else f)
-  n <- length(first_vals[[1]])
-  avg <- numeric(n)
-  for (k in seq_along(models)) avg <- avg + w[k] * first_vals[[k]]
+  ref <- first_vals[[1L]]
+  avg <- 0 * ref
+  for (k in seq_along(models)) {
+    v <- first_vals[[k]]
+    if (NROW(v) != nrow(lpd) || !identical(dim(v), dim(ref))) {
+      stop("Fitted values must have matching dimensions with one row per observation.",
+           call. = FALSE)
+    }
+    if (is.matrix(ref) && !identical(colnames(v), colnames(ref))) {
+      if (is.null(colnames(v)) || !setequal(colnames(v), colnames(ref))) {
+        stop("Fitted matrices must have matching response columns.", call. = FALSE)
+      }
+      v <- v[, colnames(ref), drop = FALSE]
+    }
+    avg <- avg + w[k] * v
+  }
   list(averaged = avg, weights = w,
-       comparison = compare_models(..., criterion = crit))
+       comparison = comparison)
 }

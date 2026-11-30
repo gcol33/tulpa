@@ -34,8 +34,9 @@ precision \code{phi} is optimised against, so the penalised model is fit
 consistently across the outer \code{phi} search. Not supported with \code{spatial}
 (the spatial solver carries its own prior).}
 
-\item{phi_init}{Optional starting value for the precision. If \code{NULL},
-a method-of-moments warm start is used.}
+\item{phi_init}{Precision evaluated before the bounded Brent search and
+retained if its log marginal is higher. Defaults to a moment estimate
+within the bounds, or their geometric midpoint for a single response.}
 
 \item{phi_bounds}{Numeric length-2 vector with lower/upper bounds on
 \code{phi} for the outer optimisation. Default \code{c(0.1, 1e4)}.}

@@ -39,6 +39,32 @@ if (cran_fixture()) {
 untruncated <- c("poisson", "neg_binomial_2", "neg_binomial_1")
 truncated   <- c("truncated_poisson", "truncated_neg_binomial_2")
 
+test_that("zero-inflated Poisson moments retain rare count observations", {
+  expect_equal(zi_response_mean(40, 40, "poisson"), 1)
+  expect_equal(zi_variance(40, 40, "poisson") / exp(40), 1)
+  expect_equal(zi_variance(40, -100, "poisson") / exp(40), 1)
+})
+
+test_that("a trial vector defines the zero-inflated observation count", {
+  nt <- 1:4
+  scalar_ll <- vapply(nt, function(n) zi_loglik(0, 0, 0, "beta_binomial", n),
+                      numeric(1))
+  expect_equal(zi_loglik(0, 0, 0, "beta_binomial", nt), scalar_ll)
+  expect_length(zi_sample(0, 0, "beta_binomial", nt), length(nt))
+})
+
+test_that("zero likelihood derivatives survive underflow of both components", {
+  # At lambda = 800 and z = -800 both conditional responsibilities are 1/2.
+  expect_equal(as.numeric(zi_score_eta(log(800), -800, 0, "poisson")),
+               c(-400, 0.5))
+  expect_equal(as.numeric(zi_neg_hessian(log(800), -800, 0, "poisson")),
+               c(-159600, -0.25, -200))
+  load_cpp_fixture("family_terms_export_probes")
+  expect_equal(as.numeric(cpp_zi_mixture_curvature(0, 1L, log(800), -800,
+                                                   "poisson", 1)),
+               c(-159600, -200, -0.25))
+})
+
 
 test_that("the compiled zero-inflation refusal reports the gate's own set", {
   load_cpp_fixture("family_terms_export_probes")

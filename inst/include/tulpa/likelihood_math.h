@@ -32,9 +32,10 @@ template<int Family> TULPA_HD inline FusedRow fused_base_row(
     constexpr auto family = static_cast<FusedFamily>(Family);
     FusedRow r;
     if constexpr (family == FusedFamily::Gaussian) {
-        const double d = y-eta, precision = 1/(phi*phi);
-        r.value = -.5*(log_two_pi + 2*std::log(phi) + d*d*precision);
-        r.score = d*precision; r.weight = r.observed = precision;
+        const double z = normal_standardize(y, eta, phi);
+        r.value = normal_log_density_standardized(z, phi);
+        r.score = z / phi;
+        r.weight = r.observed = (1.0 / phi) / phi;
     } else if constexpr (family == FusedFamily::Binomial) {
         const double p = fused_logistic(eta);
         r.value = constant + y*eta-n*fused_softplus(eta);

@@ -83,10 +83,6 @@
     rt <- re[[m]]
     idx <- as.integer(rt$group_idx)
     ng  <- as.integer(rt$n_groups)
-    cols <- c(if (isTRUE(rt$has_intercept)) list(rep(1, n_obs)),
-              if (!is.null(rt$slope_matrix))
-                lapply(seq_len(ncol(rt$slope_matrix)),
-                       function(j) as.numeric(rt$slope_matrix[, j])))
     scalar <- .is_scalar_re_intercept(rt)
     if (!is.null(sigma_re) && !scalar) {
       stop(sprintf(paste0(
@@ -99,6 +95,8 @@
       if (!is.null(sigma_re)) blk$sigma_grid <- sigma_re[m]
       return(list(blk))
     }
+    Z <- .re_term_Z(rt, n_obs)
+    cols <- lapply(seq_len(ncol(Z)), function(j) as.numeric(Z[, j]))
     if (isTRUE(rt$correlated) && length(cols) > 1L) {
       return(list(list(type = "miid", obs_idx = idx, n_groups = ng,
                        n_fields = length(cols),

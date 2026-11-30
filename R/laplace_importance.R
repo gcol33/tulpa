@@ -25,13 +25,15 @@
   if (anyNA(log_w) || any(log_w == Inf)) {
     stop("Non-finite importance ratio in the likelihood estimator.", call. = FALSE)
   }
-  lse <- .tulpa_logsumexp(log_w)
-  if (!is.finite(lse)) {
+  peak <- max(log_w)
+  if (!is.finite(peak)) {
     out <- list(log_prob = -Inf, draw = rep(NA_real_, D), particle_ess = 0)
   } else {
-    selected <- sample.int(n_particles, 1L, prob = exp(log_w - lse))
-    out <- list(log_prob = lse - log(n_particles), draw = particles[, selected],
-                particle_ess = exp(2 * lse - .tulpa_logsumexp(2 * log_w)))
+    weights <- exp(log_w - peak)
+    total <- sum(weights)
+    selected <- sample.int(n_particles, 1L, prob = weights)
+    out <- list(log_prob = peak + log(total / n_particles), draw = particles[, selected],
+                particle_ess = total^2 / sum(weights^2))
   }
   if (isTRUE(proposal$keep_weights)) out$log_weights <- log_w
   out

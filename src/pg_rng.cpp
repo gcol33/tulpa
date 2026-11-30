@@ -51,15 +51,10 @@ static inline double a_coef(int n, double x) {
 double rinvgauss(double mu, double lambda) {
   double y = R::rnorm(0.0, 1.0);
   y = y * y;
-  double half_mu = 0.5 * mu;
-  double mu_y = mu * y;
-  double x = mu + half_mu * mu_y / lambda -
-             half_mu / lambda * std::sqrt(4.0 * lambda * mu_y + mu_y * mu_y);
-  double u = R::runif(0.0, 1.0);
-  if (u <= mu / (mu + x)) {
-    return x;
-  }
-  return mu * mu / x;
+  const double a = 0.5 * std::sqrt(mu) * std::sqrt(y) / std::sqrt(lambda);
+  const double root = 1.0 / (std::hypot(1.0, a) + a);
+  const double ratio = root * root;
+  return R::runif(0.0, 1.0) <= 1.0 / (1.0 + ratio) ? mu * ratio : mu / ratio;
 }
 
 // Inverse Gaussian for the J*(1,z) proposal body, truncated to (0, t).
@@ -154,41 +149,8 @@ double rpg1(double z) {
   return 0.25 * sample_jacobi_tilted(z);
 }
 
-// Sample from PG(b, z) for integer b.
-// Exact sum of b independent Devroye draws for small/moderate b; a Gaussian
-// moment-match PG(b, z) ~= N(b m1, b v1) for large b, where m1 and v1 are the
-// closed-form PG(1, z) mean and variance (the latter is the exact second
-// central moment used in tests). The CLT error is O(1/sqrt(b)).
-static const int RPG_NORMAL_THRESHOLD = 200;
-
+// The sum of b independent unit draws has the exact integer-shape law.
 double rpg_int(int b, double z) {
-  if (b <= 0) return 0.0;
-
-  if (b >= RPG_NORMAL_THRESHOLD) {
-    double az = std::abs(z);
-    double m1, v1;
-    if (az < 1e-6) {
-      m1 = 0.25;
-      v1 = 1.0 / 24.0;
-    } else {
-      double zh = 0.5 * az;
-      double th = std::tanh(zh);
-      m1 = th / (2.0 * az);
-      // var = (sinh(z) - z) / (4 z^3 cosh(z/2)^2), written as
-      //       tanh(z/2) / (2 z^3) - sech(z/2)^2 / (4 z^2)
-      // using sinh(z) = 2 sinh(z/2) cosh(z/2). Both terms stay finite as z
-      // grows -- cosh(z/2)^2 overflows to Inf and the second term goes to 0 --
-      // so the variance tends to its analytic limit 1 / (2 z^3) instead of
-      // becoming Inf/Inf and taking the draw to NaN.
-      double ch = std::cosh(zh);
-      v1 = th / (2.0 * az * az * az) - 1.0 / (4.0 * az * az * ch * ch);
-    }
-    double mean = b * m1;
-    double sd = std::sqrt(b * v1);
-    double draw = R::rnorm(mean, sd);
-    return draw > 0.0 ? draw : 0.0;
-  }
-
   double sum = 0.0;
   for (int i = 0; i < b; i++) {
     sum += rpg1(z);
@@ -197,7 +159,7 @@ double rpg_int(int b, double z) {
 }
 
 // Sample from PG(b, z) for real b > 0: the integer part is drawn by
-// rpg_int (Devroye / CLT), the fractional part by the truncated
+// rpg_int (Devroye), the fractional part by the truncated
 // sum-of-gammas representation (Polson, Scott & Windle 2013, eq. (6)):
 //   PG(b, z) = (1 / (2 pi^2)) * sum_{k >= 1} g_k / ((k - 1/2)^2 + z^2/(4 pi^2)),
 //   g_k ~ Gamma(b, 1) iid.

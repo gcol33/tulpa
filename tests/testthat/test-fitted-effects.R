@@ -31,12 +31,15 @@ test_that("population level is X beta + offset; conditional adds the field", {
   b <- coef(fit)
   expect_equal(log(fitted(fit, effects = "population")),
                as.numeric(b[1] + b[2] * s$d$x), tolerance = 1e-10)
-  # On the grid the conditional predictor is the weight-averaged per-cell eta.
+  # Reconstruct the conditional predictor from the fixed effects and the
+  # mean-shifted ICAR coordinate for each row's region.
   on <- fit$weights > 0
   w <- fit$weights[on] / sum(fit$weights[on])
-  expect_equal(log(fitted(fit)),
-               as.numeric(colSums(w * fit$fitted_eta[on, , drop = FALSE])),
-               tolerance = 1e-10)
+  field_cols <- length(b) + seq_len(nrow(s$W))
+  field <- fit$modes[on, field_cols, drop = FALSE] +
+    fit$grid_mean_shift[on, field_cols, drop = FALSE]
+  expect_equal(log(fitted(fit)), as.numeric(b[1] + b[2] * s$d$x +
+                 colSums(w * field)[as.integer(s$d$region)]), tolerance = 1e-10)
   for (e in c("conditional", "population")) {
     expect_equal(residuals(fit, type = "response", effects = e),
                  s$d$y - fitted(fit, effects = e), tolerance = 1e-10)

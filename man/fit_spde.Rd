@@ -34,7 +34,7 @@ fit_spde(
 
 \item{family}{Distribution family: \code{"binomial"}, \code{"poisson"},
 \code{"neg_binomial_2"}, or \code{"gaussian"} (continuous-field geostatistics, with
-\code{phi} the observation-noise standard deviation).}
+\code{phi} the residual variance on the Laplace path).}
 
 \item{n_trials}{Integer vector of trial sizes (binomial only).}
 
@@ -83,7 +83,8 @@ supported for a fractional-nu field.}
 verb): \code{"laplace"} (default) is the nested-Laplace integration over
 \verb{(range, sigma)} documented here; \code{"nuts"} delegates to \code{\link[=tulpa_nuts_spde]{tulpa_nuts_spde()}}
 for exact HMC over the field (and, unless both \code{range} and \code{sigma} are
-fixed, the Matern hyperparameters). \code{mode = "nuts"} does not support an
+fixed, the Matern hyperparameters). NUTS estimates dispersion for families
+that use it. Omit \code{phi} on this path. \code{mode = "nuts"} does not support an
 \code{offset} or a random-effect term, and its sampler knobs pass via \code{control}
 (see \code{\link[=tulpa_nuts_spde]{tulpa_nuts_spde()}}); it returns that sampler's draws object.}
 

@@ -64,13 +64,11 @@ tulpa_nuts_beta <- function(y, X,
   .device_session <- .device_start(control)
   on.exit(cpp_device_end(.device_session), add = TRUE)
   stopifnot(is.numeric(y), is.matrix(X), nrow(X) == length(y))
-  .assert_finite_model_inputs(NULL, y)
+  .assert_finite_model_inputs(X, y)
   .validate_family_support("beta", y)
   sigma_beta <- .beta_prior_ridge_sd(beta_prior, .tulpa_prior_sd("beta_nuts"))
-  if (!is.numeric(log_phi_prior_sd) || length(log_phi_prior_sd) != 1L ||
-      !is.finite(log_phi_prior_sd) || log_phi_prior_sd <= 0) {
-    stop("`log_phi_prior_sd` must be a positive scalar.", call. = FALSE)
-  }
+  .check_scalar(log_phi_prior_sd, "log_phi_prior_sd", positive = TRUE)
+  .check_scalar(log_phi_init, "log_phi_init")
   n_iter   <- control$n_iter %||% 2000L
   n_warmup <- control$n_warmup %||% 1000L
   .check_run_length(n_iter, n_warmup, "tulpa_nuts_beta",
@@ -84,8 +82,8 @@ tulpa_nuts_beta <- function(y, X,
     log_phi_init     = log_phi_init,
     n_iter           = as.integer(n_iter),
     n_warmup         = as.integer(n_warmup),
-    max_treedepth    = as.integer(control$max_treedepth %||% 10L),
-    adapt_delta      = control$adapt_delta %||% 0.8,
+    max_treedepth    = .check_count(control$max_treedepth %||% 10L, "control$max_treedepth"),
+    adapt_delta      = .check_unit_interval(control$adapt_delta %||% 0.8, "control$adapt_delta"),
     seed             = as.integer(control$seed %||% sample.int(.Machine$integer.max, 1L)),
     verbose          = isTRUE(control$verbose)
   )
@@ -95,6 +93,7 @@ tulpa_nuts_beta <- function(y, X,
 
   log_phi_draws <- res$draws[, "log_phi"]
   phi_draws     <- exp(log_phi_draws)
+  res$phi_draws <- phi_draws
   res$phi_summary <- c(
     mean   = mean(phi_draws),
     median = stats::median(phi_draws),

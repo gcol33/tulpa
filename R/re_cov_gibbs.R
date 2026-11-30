@@ -270,10 +270,10 @@ tulpa_re_cov_gibbs <- function(y, n_trials = NULL, X, re_terms,
   .device_session <- .device_start(control)
   on.exit(cpp_device_end(.device_session), add = TRUE)
   family    <- .canonical_family(family)
-  n_iter    <- as.integer(control$n_iter %||% 2000L)
-  warmup    <- as.integer(control$warmup %||% 1000L)
+  n_iter    <- control$n_iter %||% 2000L
+  warmup    <- control$warmup %||% 1000L
   .check_run_length(n_iter, warmup, "tulpa_re_cov_gibbs", counts = "post")
-  thin      <- as.integer(control$thin %||% 1L)
+  thin      <- .check_count(control$thin %||% 1L, "control$thin")
   seed      <- control$seed
   max_iter  <- as.integer(control$max_iter %||% 100L)
   tol       <- control$tol %||% 1e-8

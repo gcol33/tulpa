@@ -10,7 +10,7 @@
 #'   [spatial_spde_custom()].
 #' @param family Distribution family: `"binomial"`, `"poisson"`,
 #'   `"neg_binomial_2"`, or `"gaussian"` (continuous-field geostatistics, with
-#'   `phi` the observation-noise standard deviation).
+#'   `phi` the residual variance on the Laplace path).
 #' @param n_trials Integer vector of trial sizes (binomial only).
 #' @param range Spatial range parameter. If NULL, uses nested Laplace to
 #'   integrate over range and sigma.
@@ -36,7 +36,8 @@
 #'   verb): `"laplace"` (default) is the nested-Laplace integration over
 #'   `(range, sigma)` documented here; `"nuts"` delegates to [tulpa_nuts_spde()]
 #'   for exact HMC over the field (and, unless both `range` and `sigma` are
-#'   fixed, the Matern hyperparameters). `mode = "nuts"` does not support an
+#'   fixed, the Matern hyperparameters). NUTS estimates dispersion for families
+#'   that use it. Omit `phi` on this path. `mode = "nuts"` does not support an
 #'   `offset` or a random-effect term, and its sampler knobs pass via `control`
 #'   (see [tulpa_nuts_spde()]); it returns that sampler's draws object.
 #' @param hyperprior `"proper"` (default) or `"flat"`, the prior the nested
@@ -126,6 +127,10 @@ fit_spde <- function(y, X, spatial,
   }
   .check_spde_rows(spatial, length(y), "fit_spde()")
   if (mode == "nuts") {
+    if (!missing(phi) && family %in% c("gaussian", "gamma", "neg_binomial_2", "beta")) {
+      stop("SPDE NUTS samples dispersion and cannot condition on a fixed `phi`.",
+           call. = FALSE)
+    }
     # The inference method is an argument, not a parallel verb: delegate to the
     # NUTS engine (tulpa_nuts_spde). The Laplace-path-only structure (an offset,
     # a random-effect block) is unsupported there.
@@ -164,7 +169,9 @@ fit_spde <- function(y, X, spatial,
     }
   }
 
-  y <- as.numeric(y)
+  if (.family_reads_trials(family)) n_trials <- .normalize_n_trials(family, n_trials, length(y))
+  y <- .numeric_response(family, y)
+  .validate_family_support(family, y, n_trials = n_trials)
   n_obs <- length(y)
   X <- as.matrix(X)
   n_trials <- .validate_glm_design(y, X, n_trials, "fit_spde()",

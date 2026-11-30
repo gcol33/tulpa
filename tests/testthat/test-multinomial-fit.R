@@ -46,3 +46,20 @@ test_that("tulpa_multinomial: PD vcov, draws, and 2-level rejection", {
     tulpa_multinomial(y2 ~ x, data = data.frame(y2 = y2, x = x)),
     ">= 3 levels")
 })
+
+test_that("multinomial Laplace quantities use the returned coefficients", {
+  skip_on_cran()
+  d <- data.frame(y = factor(rep(c("a", "b", "c"), c(8, 3, 2))))
+  sd <- 2.5
+  f <- tulpa_multinomial(y ~ 1, d, beta_prior = list(sd = sd),
+                         control = list(max_iter = 1L, tol = 100, n_draws = 2L))
+  beta <- unname(coef(f))
+  p <- exp(c(beta, 0))
+  p <- p / sum(p)
+  p_nb <- p[1:2]
+  info <- nrow(d) * (diag(p_nb) - tcrossprod(p_nb)) + diag(1 / sd^2, 2L)
+  expect_equal(unname(vcov(f)), solve(info))
+  expected <- sum(log(p[as.integer(d$y)])) + sum(dnorm(beta, sd = sd, log = TRUE)) +
+    log(2 * pi) - sum(log(diag(chol(info))))
+  expect_equal(f$log_marginal, expected)
+})

@@ -470,15 +470,15 @@ tulpa_hyper_draws <- function(fit, cells = NULL, n = 1000, within = NULL) {
     w <- rep(1, nrow(tg))
   }
   if (is.null(cells)) {
-    n <- .nl_draws_check_n(n)
+    n <- .check_count(n, "n")
     ok <- is.finite(w) & w > 0
     cells <- .nl_mixture_cells(w[ok] / sum(w[ok]), which(ok), n)$row_cells
   } else {
-    cells <- as.integer(cells)
-    if (anyNA(cells) || any(cells < 1L) || any(cells > nrow(tg))) {
+    if (length(cells) && !.valid_one_based_indices(cells, nrow(tg))) {
       stop("`cells` must be 1-based outer-grid cell indices (1..",
            nrow(tg), ").", call. = FALSE)
     }
+    cells <- as.integer(cells)
   }
 
   if (!is.null(fit$outer_posterior)) return(.nl_outer_hyper_draws(fit, cells, within))

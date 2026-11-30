@@ -214,7 +214,7 @@ link_names <- function() names(.LINKS)
     },
     grad_mu     = function(y, mu, phi, n) (log(y) - mu) / phi,
     working_var = function(mu, phi, n) rep(phi, length(mu)),
-    resp_var    = function(mu, phi, n) (exp(phi) - 1) * exp(2 * mu + phi),
+    resp_var    = function(mu, phi, n) .lognormal_variance(mu, phi),
     resp_mean   = function(mu, phi, n) exp(mu + phi / 2),
     sample      = function(mu, phi, n) stats::rlnorm(length(mu), mu, sqrt(phi)),
     clamp       = .clamp_none

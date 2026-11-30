@@ -75,8 +75,7 @@
 .re_cov_block_layout <- function(re_terms, n_obs) {
   lapply(seq_along(re_terms), function(m) {
     rt <- re_terms[[m]]
-    nc <- as.integer(rt$n_coefs %||% 1L)
-    if (nc < 1L) stop("RE block has n_coefs < 1.", call. = FALSE)
+    nc <- .check_count(rt$n_coefs %||% 1L, "n_coefs")
     if (is.null(rt$n_groups)) {
       stop(sprintf("RE block %d must supply `n_groups`.", m), call. = FALSE)
     }
@@ -86,20 +85,17 @@
     base <- list(nc = nc, full = full,
                  k = as.integer(if (full) nc * (nc + 1L) / 2L else nc),
                  label = rt$label %||% rt$group_var %||% NA_character_,
-                 n_groups = as.integer(rt$n_groups))
+                 n_groups = .check_count(rt$n_groups, "n_groups"))
     if (is.null(rt$idx)) {
       # Covariance-only block (make_group path): no per-observation design.
       return(c(base, list(idx = NULL, Z = NULL)))
     }
-    if (nc > 1L && is.null(rt$Z)) {
-      stop(sprintf(paste0("RE block %d (n_coefs = %d) requires `Z` (the ",
-                          "n_obs x n_coefs RE design)."), m, nc),
-           call. = FALSE)
-    }
     # Design: a supplied Z (slopes, incl. a single `(0 + x | g)`) or the
     # intercept indicator when absent (a `(1 | g)` block).
-    Z <- if (is.null(rt$Z)) matrix(1, n_obs, nc) else as.matrix(rt$Z)
-    c(base, list(idx = as.integer(rt$idx), Z = Z))
+    nr <- n_obs %||% length(rt$idx)
+    idx <- .re_group_indices(rt$idx, nr, base$n_groups, "idx")
+    Z <- .re_slope_design(rt$Z, nr, nc, m) %||% matrix(1, nr, 1L)
+    c(base, list(idx = idx, Z = Z))
   })
 }
 
@@ -1389,5 +1385,6 @@ tulpa_re_cov_nested <- function(y, n_trials = NULL, X, re_terms,
     subspace_debias = fit$subspace_debias
   ), backend = "re_cov_nested", n_fixed = p_fix, fixed_names = beta_names,
      data = list(y = y, n_trials = n_trials, model_matrix = X,
-                 family = family, offset = offset, phi = phi, phi2 = phi2))
+                 family = family, offset = offset, phi = phi, phi2 = phi2,
+                 obs_weights = weights))
 }

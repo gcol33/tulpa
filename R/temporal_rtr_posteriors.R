@@ -571,6 +571,8 @@ temporal.tulpa_fit <- function(object, component = "all", summary = FALSE,
       time_levels = temp_info$time_levels,
       n_times = temp_info$n_times,
       n_groups = temp_info$n_groups,
+      group_levels = temp_info$group_levels,
+      group_var = temp_info$group_var,
       n_draws = if (is.list(temp_draws)) dim(temp_draws[[1]])[1] else dim(temp_draws)[1],
       type = temp_info$type,
       components = if (inherits(temp_info, "tulpa_temporal_multiscale"))
@@ -621,7 +623,7 @@ print.tulpa_temporal_posterior <- function(x, ...) {
 #' @rdname temporal
 #' @return `summary()` on a `tulpa_temporal_posterior` returns a
 #'   `tulpa_temporal_summary` data frame with one row per time point (per
-#'   component for multi-scale fits), holding the posterior mean, SD and
+#'   component for multi-scale fits, per group for grouped fields), holding the posterior mean, SD and
 #'   requested quantiles of the temporal effect.
 #' @export
 summary.tulpa_temporal_posterior <- function(object, probs = c(0.025, 0.5, 0.975), ...) {
@@ -640,11 +642,8 @@ summary.tulpa_temporal_posterior <- function(object, probs = c(0.025, 0.5, 0.975
         time_idx = seq_len(n_times),
         time = if (!is.null(object$time_levels) && n_times == length(object$time_levels))
           object$time_levels else seq_len(n_times),
-        mean = colMeans(draws),
-        sd = apply(draws, 2, sd),
-        t(apply(draws, 2, quantile, probs = probs))
+        .effect_draw_summary(draws, probs)
       )
-      names(summaries)[6:ncol(summaries)] <- paste0("q", probs * 100)
       rownames(summaries) <- NULL
       results[[comp]] <- summaries
     }
@@ -663,18 +662,24 @@ summary.tulpa_temporal_posterior <- function(object, probs = c(0.025, 0.5, 0.975
                                 object$mixture$w, probs = probs)
     }
     stats_tbl <- if (!is.null(mx)) {
-      data.frame(mean = mx$mean, sd = mx$sd, mx$quantiles)
+      qs <- mx$quantiles
+      if (length(probs)) colnames(qs) <- paste0("q", probs * 100)
+      data.frame(mean = mx$mean, sd = mx$sd, qs)
     } else {
-      data.frame(mean = colMeans(draws), sd = apply(draws, 2, sd),
-                 t(apply(draws, 2, quantile, probs = probs)))
+      .effect_draw_summary(draws, probs)
     }
 
-    result <- data.frame(
-      time_idx = seq_len(n_times),
-      time = if (!is.null(object$time_levels)) object$time_levels else seq_len(n_times),
-      stats_tbl
-    )
-    names(result)[5:ncol(result)] <- paste0("q", probs * 100)
+    units <- object$n_times %||% n_times
+    grouped <- (object$n_groups %||% 1L) > 1L && n_times == units * object$n_groups
+    time_idx <- if (grouped) rep(seq_len(units), object$n_groups) else seq_len(n_times)
+    time <- if (length(object$time_levels) == max(time_idx)) {
+      object$time_levels[time_idx]
+    } else time_idx
+    result <- data.frame(time_idx = time_idx, time = time)
+    if (grouped) {
+      result$group <- rep(object$group_levels %||% seq_len(object$n_groups), each = units)
+    }
+    result <- cbind(result, stats_tbl)
     rownames(result) <- NULL
   }
 
@@ -706,50 +711,65 @@ print.tulpa_temporal_summary <- function(x, ...) {
 #' @export
 plot.tulpa_temporal_posterior <- function(x, component = NULL, type = "ribbon", ...) {
 
-  # Get draws to plot
   if (is.list(x$draws) && !is.data.frame(x$draws)) {
-    if (is.null(component)) {
-      component <- names(x$draws)[1]
-    }
-    draws <- x$draws[[component]]
-    title <- paste("Temporal effect:", component)
-  } else {
-    draws <- x$draws
-    title <- paste("Temporal effect:", x$type)
+    component <- component %||% names(x$draws)[1L]
+    if (!component %in% names(x$draws)) stop("Unknown temporal component: ", component)
+    x$draws <- x$draws[[component]]
   }
+  stats <- summary(x, probs = c(0.025, 0.975))
+  .plot_temporal_effects(stats$time, stats, stats$group, x$group_var,
+                         paste("Temporal effect:", component %||% x$type),
+                         "Effect", type, ...)
+}
 
-  n_times <- ncol(draws)
-  times <- if (!is.null(x$time_levels) && n_times == length(x$time_levels)) {
-    as.numeric(x$time_levels)
-  } else {
-    seq_len(n_times)
-  }
-
-  # Compute summaries
-  means <- colMeans(draws)
-  lower <- apply(draws, 2, quantile, probs = 0.025)
-  upper <- apply(draws, 2, quantile, probs = 0.975)
+.plot_temporal_effects <- function(times, stats, groups, group_var, title, ylabel, type, ...) {
+  type <- match.arg(type, c("ribbon", "line"))
+  grouped <- !is.null(groups)
+  groups <- groups %||% rep("all", length(times))
+  labels <- as.character(times)
+  times <- suppressWarnings(as.numeric(labels))
+  labelled <- anyNA(times)
+  if (labelled) times <- match(labels, unique(labels))
+  means <- stats$mean
+  lower <- stats$q2.5
+  upper <- stats$q97.5
 
   # Use ggplot2 if available
   if (requireNamespace("ggplot2", quietly = TRUE)) {
     df <- data.frame(
       time = times,
+      group = factor(groups, levels = unique(groups)),
       mean = means,
       lower = lower,
       upper = upper
     )
 
-    p <- ggplot2::ggplot(df, ggplot2::aes(x = .data$time, y = .data$mean)) +
-      ggplot2::geom_ribbon(
-        ggplot2::aes(ymin = .data$lower, ymax = .data$upper),
-        alpha = 0.3, fill = "steelblue"
-      ) +
-      ggplot2::geom_line(color = "steelblue", linewidth = 1) +
+    aes_group <- if (grouped) {
+      ggplot2::aes(x = .data$time, y = .data$mean, group = .data$group,
+                   colour = .data$group, fill = .data$group)
+    } else {
+      ggplot2::aes(x = .data$time, y = .data$mean)
+    }
+    p <- ggplot2::ggplot(df, aes_group)
+    if (type == "ribbon") {
+      bounds <- ggplot2::aes(ymin = .data$lower, ymax = .data$upper)
+      p <- if (grouped) {
+        p + ggplot2::geom_ribbon(bounds, alpha = 0.2, colour = NA)
+      } else {
+        p + ggplot2::geom_ribbon(bounds, alpha = 0.3, fill = "steelblue")
+      }
+    }
+    p <- if (grouped) p + ggplot2::geom_line(linewidth = 1) else
+      p + ggplot2::geom_line(color = "steelblue", linewidth = 1)
+    if (labelled) p <- p + ggplot2::scale_x_continuous(breaks = unique(times),
+                                                       labels = unique(labels))
+    p <- p +
       ggplot2::geom_hline(yintercept = 0, linetype = "dashed", color = "gray50") +
       ggplot2::labs(
         title = title,
         x = "Time",
-        y = "Effect"
+        y = ylabel,
+        colour = group_var, fill = group_var
       ) +
       theme_tulpa()
 
@@ -757,17 +777,25 @@ plot.tulpa_temporal_posterior <- function(x, component = NULL, type = "ribbon", 
   }
 
   # Base R fallback
-  ylim <- range(c(lower, upper))
+  ylim <- if (type == "ribbon") range(c(lower, upper)) else range(means)
+  ug <- unique(groups)
+  cols <- if (grouped) grDevices::hcl.colors(length(ug)) else "steelblue"
 
-  plot(times, means, type = "l", col = "steelblue", lwd = 2,
-       ylim = ylim, xlab = "Time", ylab = "Effect",
-       main = title, ...)
-
-  polygon(c(times, rev(times)), c(lower, rev(upper)),
-          col = adjustcolor("steelblue", alpha.f = 0.3), border = NA)
-
+  dots <- list(...)
+  draw_labels <- labelled && is.null(dots$xaxt)
+  if (draw_labels) dots$xaxt <- "n"
+  do.call(graphics::plot, c(list(x = range(times), y = ylim, type = "n",
+                                xlab = "Time", ylab = ylabel, main = title), dots))
+  if (draw_labels) graphics::axis(1, at = unique(times), labels = unique(labels))
+  for (k in seq_along(ug)) {
+    r <- groups == ug[k]
+    if (type == "ribbon") {
+      polygon(c(times[r], rev(times[r])), c(lower[r], rev(upper[r])),
+              col = adjustcolor(cols[k], alpha.f = 0.3), border = NA)
+    }
+    lines(times[r], means[r], col = cols[k], lwd = 2)
+  }
   abline(h = 0, lty = 2, col = "gray50")
-  lines(times, means, col = "steelblue", lwd = 2)
 
   invisible(NULL)
 }

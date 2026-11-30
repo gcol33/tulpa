@@ -58,7 +58,8 @@ bayes_R2.tulpa_fit <- function(object, ndraws = NULL, summary = TRUE,
   n_trials <- proc$n_trials
   # Per replicate, so an integrated dispersion axis enters the residual
   # variance it belongs in (gcol33/tulpa#825).
-  phi <- .tulpa_phi_draws(object, proc, attr(eta, "cells"), nrow(eta))
+  phi <- .tulpa_phi_draws(object, proc, attr(eta, "cells"), nrow(eta),
+                          rows = attr(eta, "draw_rows"))
   fam <- proc$family
 
   r2 <- vapply(seq_len(nrow(eta)), function(s) {

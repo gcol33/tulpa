@@ -162,17 +162,12 @@ tulpa_tgmrf <- function(y, n_trials, X, block,
   .check_run_length(n_iter, warmup, "tulpa_tgmrf[mode = 'imh']")
 
   d <- block$theta_dim
-  N <- length(y)
-  obs_idx <- .tgmrf_obs_idx(block, N)
-
-  # --- 1. Pilot grid fit ----------------------------------------------------
-  pl <- .tgmrf_pilot(
-    y = y, n_trials = n_trials, X = X, block = block, obs_idx = obs_idx,
-    pilot_axis_points = pilot_axis_points,
-    re_idx = re_idx, n_re_groups = n_re_groups, sigma_re = sigma_re,
-    family = family, phi = phi,
-    max_iter = max_iter, tol = tol, n_threads = n_threads
-  )
+  setup <- .tgmrf_prepare_marginal(y, n_trials, X, block, re_idx, n_re_groups,
+                                   sigma_re, family, phi, pilot_axis_points,
+                                   max_iter, tol, n_threads)
+  pl <- setup$pilot
+  .lm <- setup$marginal
+  obs_idx <- setup$obs_idx
   pilot <- pl$fit
 
   # --- 2. Outer mode and curvature ------------------------------------------
@@ -181,18 +176,6 @@ tulpa_tgmrf <- function(y, n_trials, X, block,
   # unbounded posterior over theta. The proposal is centred on the mode the
   # outer mode-find reaches from the pilot argmax and scaled by the inverse
   # curvature there.
-  .lm <- .tgmrf_make_log_marginal(
-    y = y, n_trials = n_trials, X = X, block = block, obs_idx = obs_idx,
-    re_idx = re_idx, n_re_groups = n_re_groups, sigma_re = sigma_re,
-    family = family, phi = phi,
-    max_iter = max_iter, tol = tol, n_threads = n_threads
-  )
-  # Eager structural check at the feasible pilot argmax (non-swallowing): a
-  # failure here is a bug, not numerical infeasibility, so it surfaces.
-  if (!is.finite(.lm$raw(pl$theta_init))) {
-    stop("Pilot log_marginal at the grid argmax is not finite -- ",
-         "narrow `grid_span` or check the user `Q()`/`prior()`.", call. = FALSE)
-  }
   om <- .tgmrf_outer_mode(pl, .lm, block)
   theta_mode <- om$mode
   H_theta <- .spd_inverse(om$cov)

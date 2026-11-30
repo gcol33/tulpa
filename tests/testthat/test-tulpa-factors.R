@@ -96,8 +96,8 @@ test_that("tulpa(factors =) is the joint lf fit of its arms, row order kept", {
     control = list(n_threads = 1L, progress = FALSE, store_Q = TRUE))
   expect_equal(unname(fit$modes), unname(ref$modes), tolerance = 1e-10)
 
-  # Conditional fitted values: each row's own level and unit, in data order.
-  m <- ref$modes[1L, ]
+  # Each row's level and unit at the joint fit's posterior centre.
+  m <- tulpa:::.nested_grid_latent_means(ref)[1L, ]
   al <- ref$arm_layout
   K <- length(lev)
   L <- matrix(0, K, 2)

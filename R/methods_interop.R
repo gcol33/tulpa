@@ -176,10 +176,7 @@ as_draws_rvars.tulpa_fit <- function(x, n_draws = NULL, seed = NULL, ...) {
          "posterior -- or refit with a sampler (mode = \"exact\") or the nested ",
          "integrator for genuine draws.", call. = FALSE)
   }
-  n_draws <- as.integer(n_draws)
-  if (length(n_draws) != 1L || is.na(n_draws) || n_draws < 1L) {
-    stop("`n_draws` must be a single positive integer.", call. = FALSE)
-  }
+  n_draws <- .check_count(n_draws, "n_draws")
   mu <- stats::coef(x)
   V  <- stats::vcov(x)
   if (is.null(mu) || is.null(V)) {

@@ -731,14 +731,11 @@ tulpa_dispatch <- function(mode,
     for (nm in c("y", "n_trials", "model_matrix", "family", "offset", "phi", "phi2")) {
       fit[[nm]] <- fit[[nm]] %||% data[[nm]]
     }
-    # Was that `phi` estimated or conditioned on? Only `tulpa_eb()` set the
-    # field, so on every other door a consumer could not tell a fitted
-    # dispersion from the default (gcol33/tulpa#849). FALSE is the answer
-    # everywhere else, and it is set only for the families that read a
-    # dispersion at all -- elsewhere there is no quantity to have estimated.
+    # A sampler can identify estimated dispersion directly by its posterior
+    # draws. EB and integrated fits also mark it explicitly.
     if (is.null(fit$phi_estimated) &&
         .family_base(fit$family) %in% .PHI_FAMILIES) {
-      fit$phi_estimated <- FALSE
+      fit$phi_estimated <- length(fit[["phi_draws"]]) > 0L
     }
   }
 

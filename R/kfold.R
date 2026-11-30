@@ -21,15 +21,19 @@
 #' PSIS-LOO approximation, for when the Pareto k-hat gate flags LOO as
 #' unreliable.
 #'
-#' Fixed-effect / GLMM fits only: subsetting the observations breaks a spatial or
-#' temporal field, so those fits are rejected (use PSIS-LOO via
+#' Fixed-effect and GLMM fits only, including multinomial and ordinal regressions.
+#' Subsetting the observations breaks spatial, temporal and other latent fields,
+#' so those fits are rejected (use PSIS-LOO via
 #' [tulpa_criteria()]). A held-out row of a random-effect group the training
 #' rows saw is scored at that group's effect, and one of a group they did not
 #' see integrates a new effect over the term's covariance, as
 #' [posterior_predict()] does at new data. The held-out density is the
 #' training refit's own response process, at the dispersion each draw was taken
 #' at, and a `y | cens(lower, upper)` / `y | trunc(lb, ub)` response is scored
-#' through each held-out row's bounds.
+#' through each held-out row's bounds. An observation weight raises that
+#' row's likelihood to its weight before averaging over the posterior draws.
+#' Response expressions and bounds must evaluate to the same values after
+#' subsetting the training rows.
 #'
 #' @param object A `tulpa_fit` fitted through [tulpa()] (must carry `$call`).
 #' @param data The data frame the model was fit to.
@@ -60,33 +64,34 @@
 tulpa_kfold <- function(object, data, K = 10L, folds = NULL,
                         n_trials = NULL, seed = NULL) {
   su <- .cv_refit_setup(object, data, n_trials, "Refit-based K-fold")
-  cl <- su$cl; data <- su$data; n <- su$n
-  y <- su$y; nt <- su$nt; bounds <- su$bounds
+  n <- su$n
 
   .seed_scoped(seed)
   if (is.null(folds)) {
+    K <- .check_count(K, "K")
+    if (K < 2L || K > n) stop("`K` must be between 2 and nrow(data).", call. = FALSE)
     folds <- sample(rep(seq_len(K), length.out = n))
   } else {
     if (length(folds) != n) {
       stop("`folds` must have length nrow(data) (", n, ").", call. = FALSE)
     }
-    folds <- as.integer(folds)
+    if (!is.numeric(folds) || any(!is.finite(folds)) ||
+        any(folds != trunc(folds)) || length(unique(folds)) < 2L) {
+      stop("`folds` must contain at least two distinct integer fold IDs and no NA.",
+           call. = FALSE)
+    }
   }
   fold_ids <- sort(unique(folds))
   K <- length(fold_ids)
 
   refit_env <- parent.frame()
-  inject_trials <- .family_reads_trials(su$fam)
   pointwise <- rep(NA_real_, n)
 
   for (k in fold_ids) {
     test  <- which(folds == k)
     train <- which(folds != k)
-    fit_k <- .cv_refit(cl, data, train, nt, inject_trials, refit_env,
-                       paste0("K-fold refit on fold ", k),
-                       obs_w = object$obs_weights)
-    pointwise[test] <- .cv_heldout_lpd(fit_k, data, test, y, nt, bounds,
-                                       paste0("Fold ", k))
+    fit_k <- .cv_refit(su, train, refit_env, paste0("K-fold refit on fold ", k))
+    pointwise[test] <- .cv_heldout_lpd(fit_k, su, test, paste0("Fold ", k))
   }
 
   elpd <- sum(pointwise)
@@ -111,8 +116,8 @@ tulpa_kfold <- function(object, data, K = 10L, folds = NULL,
     stop("`object` must be a tulpa_fit.", call. = FALSE)
   }
   if (!is.null(object$spatial) || !is.null(object$temporal) ||
-      !is.null(object$temporal_field)) {
-    stop(what, " is not supported for spatial / temporal-field fits: ",
+      !is.null(object$temporal_field) || length(.field_latent_terms(object))) {
+    stop(what, " is not supported for spatial / temporal-field or other latent-field fits: ",
          "subsetting the observations breaks the field structure. Use ",
          "tulpa_criteria() (PSIS-LOO) for those.", call. = FALSE)
   }
@@ -127,27 +132,92 @@ tulpa_kfold <- function(object, data, K = 10L, folds = NULL,
 
   data <- as.data.frame(data)
   n    <- nrow(data)
-  env  <- environment(object$formula)
   parsed <- tulpa_parse_formula(object$formula)
-  y    <- eval(parsed$response_expr, envir = data, enclos = env)
+  bundle <- tulpa_build_model_data(parsed, data)
+  y <- bundle$y
+  pair_trials <- bundle$n_trials
+  n_trials <- .resolve_pair_trials(object$family, pair_trials, n_trials)
   if (length(y) != n) {
     stop("The response evaluated on `data` has length ", length(y),
          " but `data` has ", n, " rows.", call. = FALSE)
   }
-  bounds <- NULL
-  if (!is.null(parsed$response_bounds)) {
-    bounds <- .eval_response_bounds(parsed$response_bounds, data, env, n, y)
-    y <- bounds$y_kernel
+  # Stored draws, weights and trial counts are indexed by training row.
+  # Check the data before mixing any of those records with a refit.
+  X <- object[["model_matrix"]]
+  same_design <- function(x, z) {
+    identical(dim(x), dim(z)) && identical(colnames(x), colnames(z)) &&
+      .cv_same_response(x, z)
   }
+  stored_y <- object[["y"]]
+  bounds <- bundle$response_bounds
+  prior_bounds <- object[["response_bounds"]]
+  trials <- .cv_trials(object, n_trials, n)
+  if (is.numeric(stored_y) || is.factor(stored_y)) {
+    zi <- .zi_design(object$ziformula, data, n)
+    stored_re <- object[["re_design"]]
+    same_re <- function(i) {
+      term <- stored_re[[i]]
+      rebuilt <- bundle$re_terms[[i]]
+      identical(term$levels[term$group_idx], rebuilt$levels[rebuilt$group_idx]) &&
+        same_design(term$slope_matrix, rebuilt$slope_matrix)
+    }
+    rebuilt_X <- bundle$X
+    if (inherits(object, "tulpa_ordinal")) {
+      rebuilt_X <- rebuilt_X[, colnames(rebuilt_X) != "(Intercept)", drop = FALSE]
+    } else if (!is.null(X) && ncol(rebuilt_X) != ncol(X)) {
+      rebuilt_X <- .drop_aliased_fixed(rebuilt_X)
+    }
+    if ((!is.null(X) && !same_design(X, rebuilt_X)) ||
+        !.cv_same_response(object$offset %||% rep(0, n), bundle$offset %||% rep(0, n)) ||
+        !same_design(object$zi_model_matrix, zi) ||
+        (!is.null(stored_re) && (length(stored_re) != length(bundle$re_terms) ||
+         !all(vapply(seq_along(stored_re), same_re, logical(1)))))) {
+      stop(what, " needs the original predictors in training row order.",
+           call. = FALSE)
+    }
+  }
+  if ((!is.null(X) && !is.null(rownames(X)) &&
+       !identical(rownames(X), rownames(bundle$X))) ||
+      (!is.null(stored_y) && !.cv_same_response(stored_y, y)) ||
+      !.cv_same_bounds(prior_bounds, bounds)) {
+    stop(what, " needs the original observations in training row order.",
+         call. = FALSE)
+  }
+  if (!is.null(pair_trials) && !is.null(object$n_trials) &&
+      !.cv_same_response(trials, rep_len(object$n_trials, n))) {
+    stop(what, " needs the original trial counts in training row order.",
+         call. = FALSE)
+  }
+  if (!is.null(bounds)) y <- bounds$y_kernel
 
-  list(cl = object$call, data = data, n = n, fam = object$family, y = y,
-       nt = .cv_trials(object, n_trials, n), bounds = bounds)
+  # Refit the fitted formula and response process even if a symbol in the
+  # original call has been reassigned since fitting.
+  cl <- object$call
+  cl$formula <- object$formula
+  cl$family <- if (is.null(bounds)) object$family else "gaussian"
+  cl$ziformula <- object$ziformula
+  if (inherits(object, "tulpa_multinomial")) cl$baseline <- object$baseline
+  list(cl = cl, data = data, n = n, y = y, bounds = bounds, weights = object$obs_weights,
+       nt = trials, pair = !is.null(pair_trials),
+       reads_trials = .family_reads_trials(object$family))
+}
+
+.cv_same_response <- function(x, y) {
+  if (is.factor(x) || is.character(x) || is.factor(y) || is.character(y)) {
+    return(identical(as.character(x), as.character(y)))
+  }
+  identical(as.numeric(x), as.numeric(y))
+}
+
+.cv_same_bounds <- function(x, y) {
+  identical(x$kind, y$kind) &&
+    .cv_same_response(x$lower, y$lower) && .cv_same_response(x$upper, y$upper)
 }
 
 # Resolve the full-data trial counts for a refit-CV verb: the caller's
 # `n_trials`, else the trials stored on the fit, else 1 (Bernoulli).
 .cv_trials <- function(object, n_trials, n) {
-  nt <- if (!is.null(n_trials)) as.integer(n_trials)
+  nt <- if (!is.null(n_trials)) .normalize_n_trials(object$family, n_trials, n)
         else if (!is.null(object$n_trials)) as.integer(object$n_trials)
         else rep(1L, n)
   if (length(nt) == 1L) nt <- rep(nt, n)
@@ -163,26 +233,39 @@ tulpa_kfold <- function(object, data, K = 10L, folds = NULL,
 # `n_trials = <expr>` / `weights = <expr>` argument (which would evaluate to
 # the full-length vector) cannot misalign against the subset data.
 #
-# `inject_trials` is decided from the FAMILY (`.family_reads_trials()`), not
+# Whether to inject trials is decided from the FAMILY (`.family_reads_trials()`), not
 # from whether the fit carries a `$n_trials` field: every fit carries one since
 # gcol33/tulpa#781, so reading the field injected an `n_trials =` argument into
 # a poisson / gaussian refit, which tulpa() refuses (gcol33/tulpa#837). For a
 # binomial family the resolved counts default to 1 where the call supplied
 # none, so injecting them unconditionally restates what the call already meant.
-# A cbind(successes, failures) response never reaches here -- it evaluates to a
-# two-column matrix, which `.cv_refit_setup()`'s length check refuses.
-.cv_refit <- function(cl, data, train, nt, inject_trials, env, label,
-                      obs_w = NULL) {
-  ccl <- cl
-  ccl$data <- data[train, , drop = FALSE]
-  if (inject_trials) ccl$n_trials <- nt[train]
-  if (!is.null(obs_w)) ccl$weights <- obs_w[train]
-  tryCatch(eval(ccl, envir = env),
-           error = function(e) {
-             stop(label, " failed: ", conditionMessage(e), ". The stored ",
-                  "call's arguments must be resolvable in the calling scope.",
-                  call. = FALSE)
-           })
+# A cbind response carries its own denominators when the refit reads the formula.
+.cv_refit <- function(su, train, env, label) {
+  cl <- su$cl
+  cl$data <- su$data[train, , drop = FALSE]
+  if (su$reads_trials && !su$pair) cl$n_trials <- su$nt[train]
+  if (!is.null(su$weights)) cl$weights <- su$weights[train]
+  fit <- tryCatch(eval(cl, envir = env),
+                  error = function(e) {
+                    stop(label, " failed: ", conditionMessage(e), ". The stored ",
+                         "call's arguments must be resolvable in the calling scope.",
+                         call. = FALSE)
+                  })
+  bounds <- fit$response_bounds
+  y <- bounds$y_kernel %||% fit$y
+  nt <- rep_len(fit$n_trials %||% 1L, length(train))
+  if (!.cv_same_response(y, su$y[train]) ||
+      !.cv_same_bounds(bounds, .cv_subset_bounds(su$bounds, train)) ||
+      (su$reads_trials && !.cv_same_response(nt, su$nt[train]))) {
+    stop(label, ": response values, trial counts or bounds changed after subsetting ",
+         "the training rows. Supply row-wise values in the data.", call. = FALSE)
+  }
+  fit
+}
+
+.cv_subset_bounds <- function(bounds, rows) {
+  if (is.null(bounds)) return(NULL)
+  list(kind = bounds$kind, lower = bounds$lower[rows], upper = bounds$upper[rows])
 }
 
 # Exact held-out log predictive density log 1/S sum_s p(y_i | eta_i^(s)) at
@@ -197,27 +280,30 @@ tulpa_kfold <- function(object, data, K = 10L, folds = NULL,
 # where the refit integrated a dispersion axis), so nothing estimated on the
 # held-out rows enters their score. A bounded response is read through each
 # held-out row's own bounds.
-.cv_heldout_lpd <- function(fit_k, data, test, y, nt, bounds, label) {
-  eta <- tryCatch(
-    .tulpa_eta_draws(fit_k, newdata = data[test, , drop = FALSE],
-                     synth_seed = .DIAGNOSTIC_SEED$criteria),
+.cv_heldout_lpd <- function(fit_k, su, test, label) {
+  .seed_scoped(.DIAGNOSTIC_SEED$criteria)
+  ll <- tryCatch(
+    .cv_heldout_loglik(fit_k, su, test),
     error = function(e) stop(label, ": ", conditionMessage(e), call. = FALSE))
+  apply(ll, 2L, logmeanexp)
+}
+
+.cv_heldout_loglik <- function(fit_k, su, test) {
+  newdata <- su$data[test, , drop = FALSE]
+  y <- su$y[test]
+  if (inherits(fit_k, "tulpa_categorical")) {
+    X <- .categorical_design(fit_k, newdata)
+    return(.categorical_loglik(fit_k, fit_k$draws, X, y))
+  }
+  eta <- .tulpa_eta_draws(fit_k, newdata = newdata)
   logit_zi <- attr(eta, "logit_zi")
   proc <- .tulpa_response_process(fit_k, "held-out log predictive density")
-  phi  <- .tulpa_phi_draws(fit_k, proc, attr(eta, "cells"), nrow(eta))
-  bte  <- if (!is.null(bounds)) {
-    list(lower = bounds$lower[test], upper = bounds$upper[test])
-  }
-
-  yte <- y[test]; ntte <- nt[test]
-  ll <- vapply(seq_len(nrow(eta)), function(s) {
-    .response_loglik(eta[s, ], if (!is.null(logit_zi)) logit_zi[s, ], yte,
-                     proc$family, n_trials = ntte, phi = phi[s],
-                     phi2 = proc$phi2, bounds = bte)
-  }, numeric(length(test)))                    # [n_test x S]
-  if (is.null(dim(ll))) ll <- matrix(ll, nrow = length(test))
-
-  apply(ll, 1L, logmeanexp)
+  phi  <- .tulpa_phi_draws(fit_k, proc, attr(eta, "cells"), nrow(eta),
+                          rows = attr(eta, "draw_rows"))
+  proc$bounds <- .cv_subset_bounds(su$bounds, test)
+  proc$n_trials <- su$nt[test]
+  proc$obs_weights <- su$weights[test]
+  .response_loglik_matrix(eta, logit_zi, y, proc, phi)
 }
 
 #' Selective refit of high-Pareto-k observations (reloo)
@@ -231,8 +317,8 @@ tulpa_kfold <- function(object, data, K = 10L, folds = NULL,
 #' its backend's inference target and approximation error. All other observations keep their PSIS-LOO value,
 #' so the cost is one refit per flagged observation rather than per fold.
 #'
-#' The same restrictions as [tulpa_kfold()] apply: fixed-effect / GLMM fits
-#' only (subsetting breaks a spatial / temporal field), and a held-out row is
+#' The same restrictions as [tulpa_kfold()] apply. Refit CV supports fixed-effect
+#' and GLMM fits, including ordinal and multinomial regressions. A held-out row is
 #' scored at its group's effect as there.
 #'
 #' @param object A `tulpa_fit` fitted through [tulpa()] (must carry `$call`).
@@ -240,7 +326,8 @@ tulpa_kfold <- function(object, data, K = 10L, folds = NULL,
 #' @param k_threshold Pareto k-hat above which an observation is refit
 #'   (default 0.7, the standard PSIS reliability gate).
 #' @param n_trials Optional binomial denominators (length `nrow(data)`);
-#'   defaults to the trials stored on the fit, else 1.
+#'   must match the original fit's trials so the refits and baseline score
+#'   the same observations. Defaults to the stored trials, else 1.
 #' @param ndraws Number of posterior draws used for the PSIS-LOO baseline
 #'   (defaults to all stored draws, or 400 on the draw-free Laplace tier).
 #'
@@ -263,27 +350,34 @@ tulpa_kfold <- function(object, data, K = 10L, folds = NULL,
 #' @export
 tulpa_reloo <- function(object, data, k_threshold = .nl_diag("k_usable"),
                         n_trials = NULL, ndraws = NULL) {
+  if (!is.numeric(k_threshold) || length(k_threshold) != 1L || is.na(k_threshold)) {
+    stop("`k_threshold` must be one numeric value.", call. = FALSE)
+  }
   su <- .cv_refit_setup(object, data, n_trials, "reloo")
-  cl <- su$cl; data <- su$data; n <- su$n
-  y <- su$y; nt <- su$nt
+  n <- su$n
+  if (!is.null(object$n_trials) &&
+      !.cv_same_response(su$nt, rep_len(object$n_trials, n))) {
+    stop("reloo needs the original trial counts for its PSIS-LOO baseline.",
+         call. = FALSE)
+  }
 
   # PSIS-LOO baseline from the fit's own pointwise log-likelihood.
   ll  <- .tulpa_pointwise_loglik(object, ndraws = ndraws,
                                  caller = "tulpa_reloo()")
+  if (ncol(ll) != n) {
+    stop("reloo needs one row of data per pointwise likelihood contribution.",
+         call. = FALSE)
+  }
   cr  <- tulpa_criteria(ll, criteria = "loo", pointwise = TRUE)
   pointwise <- cr$pointwise$elpd_loo
   pareto_k  <- cr$pointwise$pareto_k
 
-  flagged <- which(is.finite(pareto_k) & pareto_k > k_threshold)
+  flagged <- which(pareto_k > k_threshold)
   refit_env <- parent.frame()
-  inject_trials <- .family_reads_trials(su$fam)
-
   for (i in flagged) {
-    fit_i <- .cv_refit(cl, data, setdiff(seq_len(n), i), nt, inject_trials,
-                       refit_env, paste0("reloo refit without observation ", i),
-                       obs_w = object$obs_weights)
-    pointwise[i] <- .cv_heldout_lpd(fit_i, data, i, y, nt, su$bounds,
-                                    paste0("Observation ", i))
+    fit_i <- .cv_refit(su, setdiff(seq_len(n), i), refit_env,
+                       paste0("reloo refit without observation ", i))
+    pointwise[i] <- .cv_heldout_lpd(fit_i, su, i, paste0("Observation ", i))
   }
 
   elpd <- sum(pointwise)

@@ -7,12 +7,10 @@ skip_on_cran_budget()
 
 test_that("Gauss-Hermite quadrature is accurate", {
   skip_on_cran_budget()
-  gh <- tulpa:::.gauss_hermite(20L)
-  expect_equal(sum(gh$w), sqrt(pi), tolerance = 1e-10)
-  # integral x^2 exp(-x^2) / integral exp(-x^2) = 1/2
-  expect_equal(sum(gh$w * gh$x^2) / sum(gh$w), 0.5, tolerance = 1e-10)
-  # odd moment is zero
-  expect_equal(sum(gh$w * gh$x^3), 0, tolerance = 1e-8)
+  gh <- tulpa_gauss_hermite(20L)
+  expect_equal(sum(gh$weights), 1, tolerance = 1e-10)
+  expect_equal(sum(gh$weights * gh$nodes^2), 1, tolerance = 1e-10)
+  expect_equal(sum(gh$weights * gh$nodes^3), 0, tolerance = 1e-8)
 })
 
 # gcol33/tulpa#882: the first column of cbind(successes, failures) was read as
@@ -42,6 +40,39 @@ test_that("EP refuses y > n_trials, a doubled denominator and NA rows", {
 })
 
 skip_on_cran()
+
+test_that("zero-design rows contribute their exact density to EP evidence", {
+  skip_on_cran()
+  d <- data.frame(x = c(0, 1, 2), o = c(1, 0, 0), y = c(3, 2, 1))
+  fit <- tulpa_ep(y ~ 0 + x + offset(o), d, family = "gaussian")
+  ref <- tulpa_ep(y ~ 0 + x + offset(o), d[-1, ], family = "gaussian")
+  expect_equal(coef(fit), coef(ref))
+  expect_equal(fit$log_marginal - ref$log_marginal, dnorm(3, 1, 1, log = TRUE))
+  expect_true(fit$converged)
+})
+
+test_that("a rejected negative-precision EP site cannot certify convergence", {
+  skip_on_cran()
+  expect_warning(fit <- tulpa_ep(y ~ 1, data.frame(y = 30), family = "t",
+                                 phi = 1, phi2 = 4), "unresolved sites")
+  expect_false(fit$converged)
+  expect_equal(fit$n_site_not_converged, 1)
+  expect_warning(front <- tulpa(y ~ 1, data.frame(y = 30), family = "t",
+                                phi = 1, phi2 = 4, mode = "ep"), "unresolved sites")
+  expect_warning(pointwise_loglik(front), "EP stopped")
+  expect_output(print(summary(front)), "EP stopped")
+})
+
+test_that("fixed-effect fitters reject unsupported models before fitting", {
+  d <- data.frame(y = 1:6, x = 2:7, g = rep(1:2, 3))
+  for (f in list(tulpa_ep, tulpa_gaussian)) {
+    expect_error(f(y ~ x + (1 | g), d), "fixed-effect models only")
+  }
+  d$y <- factor(d$y)
+  expect_error(tulpa_ep(y ~ x, d, family = "poisson"), "factor")
+  expect_error(tulpa_ep(x ~ 1, d, control = list(damping = 0)), "damping")
+  expect_error(tulpa_ep(x ~ 1, d, family = "gaussian", phi = 0), "phi")
+})
 
 test_that("EP is exact for a Gaussian likelihood (closed-form tilted moments)", {
   skip_on_cran()

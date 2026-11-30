@@ -1,4 +1,14 @@
 
+test_that("the beta precision search evaluates the caller's initial precision", {
+  y <- c(.2, .35, .6, .7)
+  X <- matrix(1, length(y), 1)
+  fit <- tulpa_laplace_beta(y, X, phi_init = 4, phi_bounds = c(2, 12))
+  initial <- tulpa_laplace(y, NULL, X, family = "beta", phi = 4)
+  expect_equal(unname(fit$phi_trace[1, ]), c(4, initial$log_marginal))
+  expect_gte(fit$log_marginal, initial$log_marginal - 1e-10)
+  expect_error(tulpa_laplace_beta(y, X, phi_init = 1, phi_bounds = c(2, 12)), "phi_init")
+})
+
 test_that("tulpa_laplace_beta matches betareg to high precision", {
   skip_if_not_installed("betareg")
   skip_on_cran()

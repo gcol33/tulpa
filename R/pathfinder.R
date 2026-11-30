@@ -40,7 +40,8 @@
 #'   * `means`: posterior means (= mode for a Gaussian fit).
 #'   * `mode`: the L-BFGS mode.
 #'   * `cov`: the proposal covariance (`solve(-hessian)`).
-#'   * `elbo`: Monte-Carlo estimate of `E_q[log p - log q]`.
+#'   * `elbo`: Monte-Carlo estimate of `E_q[log p - log q]`, equal to `-Inf`
+#'     if a Gaussian draw lands outside the target support.
 #'   * `n_iter`: L-BFGS iterations.
 #'   * `converged`: logical.
 #'   * `inference_mode`: `"structured"`.
@@ -142,12 +143,10 @@ pathfinder <- function(log_posterior,
   log_p_draws <- vapply(seq_len(n_draws),
                         function(i) log_posterior(draws[i, ]),
                         numeric(1L))
-  ok <- is.finite(log_p_draws)
-  if (sum(ok) < 2L) {
-    stop("Too few finite log_posterior evaluations on Pathfinder draws. ",
-         "Mode may be in a low-density region.", call. = FALSE)
+  if (anyNA(log_p_draws) || any(log_p_draws == Inf)) {
+    stop("Invalid log_posterior on Pathfinder draws.", call. = FALSE)
   }
-  elbo <- mean(log_p_draws[ok] - log_q_draws[ok])
+  elbo <- mean(log_p_draws - log_q_draws)
 
   if (verbose) {
     cat(sprintf("pathfinder: L-BFGS converged = %s in %d iter; ELBO = %.3f\n",

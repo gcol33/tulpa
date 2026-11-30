@@ -106,7 +106,7 @@ tulpa_posterior_draws.default <- function(fit, idx = NULL, n = 1000, ...) {
 #' @export
 tulpa_posterior_draws.tulpa_nested_laplace <- function(fit, idx = NULL,
                                                        n = 1000, ...) {
-    n <- .nl_draws_check_n(n)
+    n <- .check_count(n, "n")
     corrected <- .subspace_posterior_draws(fit, idx, n)
     if (!is.null(corrected)) return(corrected)
 
@@ -128,8 +128,7 @@ tulpa_posterior_draws.tulpa_nested_laplace <- function(fit, idx = NULL,
     if (is.null(idx)) {
         idx <- seq_len(p)
     } else {
-        idx <- as.integer(idx)
-        if (anyNA(idx) || any(idx < 1L) || any(idx > p)) {
+        if (!.valid_one_based_indices(idx, p)) {
             stop("`idx` must be 1-based indices into the fixed-effect block ",
                  "(1..", p, "). A single-block nested-Laplace fit retains the ",
                  "marginal fixed-effect block of each grid cell and releases ",
@@ -140,8 +139,10 @@ tulpa_posterior_draws.tulpa_nested_laplace <- function(fit, idx = NULL,
 
     H <- fit$grid_hessians
     keep <- mom$keep
+    distinct_idx <- unique(idx)
+    columns <- match(idx, distinct_idx)
     covs <- lapply(keep, function(g) {
-        V <- .nested_cell_fixed_cov(H[[g]], p)[idx, idx, drop = FALSE]
+        V <- .nested_cell_fixed_cov(H[[g]], p)[distinct_idx, distinct_idx, drop = FALSE]
         .nl_draw_chol(V)
     })
     bad <- vapply(covs, is.null, logical(1))
@@ -157,8 +158,9 @@ tulpa_posterior_draws.tulpa_nested_laplace <- function(fit, idx = NULL,
     out <- .nl_mixture_draw(
         w = mom$w, cell_id = keep, n = n, p = length(idx),
         draw_cell = function(i, n_i) {
-            Z <- matrix(stats::rnorm(n_i * length(idx)), n_i, length(idx))
-            Z %*% covs[[i]] + rep(mu[i, ], each = n_i)
+            R <- covs[[i]]
+            Z <- matrix(stats::rnorm(n_i * ncol(R)), n_i, ncol(R))
+            (Z %*% R)[, columns, drop = FALSE] + rep(mu[i, ], each = n_i)
         })
 
     nm <- fit$fixed_names %||% fit$param_names
@@ -185,21 +187,20 @@ tulpa_posterior_draws.tulpa_nested_laplace <- function(fit, idx = NULL,
 # pre-normalized component weights, `cell_id[i]` the fit's own grid-cell index of
 # component i (recorded per row so a caller can group draws by cell), `p` the
 # column count, and `draw_cell(i, n_i)` an n_i x p block of draws from component
-# i. Rows are allocated across components by one multinomial rather than one
-# categorical per draw, so a component's block is sampled in a single vectorized
-# call.
+# i. Batch each component's draws, then scatter them into their sampled rows.
 .nl_mixture_draw <- function(w, cell_id, n, p, draw_cell) {
-    al <- .nl_mixture_cells(w, cell_id, n)
-    out <- matrix(0.0, n, p)
-    pos <- 0L
-    for (i in seq_along(w)) {
-        n_i <- al$counts[i]
-        if (n_i == 0L) next
-        rows <- (pos + 1L):(pos + n_i)
-        out[rows, ] <- draw_cell(i, n_i)
-        pos <- pos + n_i
+    cells <- .nl_mixture_cells(w, cell_id, n)$row_cells
+    .nl_fill_draw_rows(cells, cell_id, p, draw_cell)
+}
+
+.nl_fill_draw_rows <- function(cells, cell_id, p, draw_cell) {
+    out <- matrix(0.0, length(cells), p)
+    groups <- split(seq_along(cells), factor(cells, levels = cell_id))
+    for (i in which(lengths(groups) > 0L)) {
+        rows <- groups[[i]]
+        out[rows, ] <- draw_cell(i, length(rows))
     }
-    attr(out, "cells") <- al$row_cells
+    attr(out, "cells") <- cells
     out
 }
 
@@ -208,11 +209,9 @@ tulpa_posterior_draws.tulpa_nested_laplace <- function(fit, idx = NULL,
 # allocated across cells by ONE rule: a caller that holds a row-to-cell vector
 # already gets its hyperparameters conditional on the same cells its latent
 # rows came from, and a caller that holds none allocates its own here rather
-# than writing a second categorical. Rows are filled component by component in
-# order, so the row-to-cell map is `rep(cell_id, counts)`.
+# than writing a second categorical. Each row has the same mixture law.
 .nl_mixture_cells <- function(w, cell_id, n) {
-    counts <- as.integer(stats::rmultinom(1L, size = n, prob = w))
-    list(counts = counts, row_cells = rep(cell_id, counts))
+    list(row_cells = cell_id[sample.int(length(w), n, replace = TRUE, prob = w)])
 }
 
 # Upper-triangular Cholesky factor R of a dense component covariance (so
@@ -222,13 +221,4 @@ tulpa_posterior_draws.tulpa_nested_laplace <- function(fit, idx = NULL,
 .nl_draw_chol <- function(V) {
     if (!all(is.finite(V))) return(NULL)
     tryCatch(chol(V), error = function(e) NULL)
-}
-
-# Shared `n` validation for the posterior-draw methods.
-.nl_draws_check_n <- function(n) {
-    n <- as.integer(n)
-    if (length(n) != 1L || is.na(n) || n < 1L) {
-        stop("`n` must be a single positive integer.", call. = FALSE)
-    }
-    n
 }

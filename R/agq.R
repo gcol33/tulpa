@@ -110,20 +110,10 @@ agq_fit <- function(y, X, group,
     stop(sprintf("nrow(X) (%d) must equal length(y) (%d).",
                  nrow(X), n_obs), call. = FALSE)
   }
-  if (length(group) != n_obs) {
-    stop(sprintf("length(group) (%d) must equal length(y) (%d).",
-                 length(group), n_obs), call. = FALSE)
-  }
-  group <- as.integer(group)
-  if (anyNA(group)) {
-    stop(sprintf(paste0(
-      "`group` has missing value(s) (first at row %d). tulpa does not drop ",
-      "incomplete cases; remove those rows or give them a group."),
-      which(is.na(group))[1L]), call. = FALSE)
-  }
-  if (any(group < 1L) || any(group > n_groups)) {
-    stop("`group` indices must lie in 1..n_groups.", call. = FALSE)
-  }
+  if (anyNA(group)) stop("`group` has missing value(s) (first at row ",
+                         which(is.na(group))[1L], ").", call. = FALSE)
+  n_groups <- .check_count(n_groups, "n_groups")
+  group <- .re_group_indices(group, n_obs, n_groups, "group")
   n_quad <- .check_n_quad(n_quad)
   # The scales reach log() and the oracle's density: a non-positive
   # `sigma_init` was "non-finite value supplied by optim", and a negative
@@ -298,8 +288,7 @@ tulpa_gauss_hermite <- function(n) gauss_hermite_prob(n)
 #' @return List with `nodes` and `weights` (each length `n`).
 #' @noRd
 gauss_hermite_prob <- function(n) {
-  n <- as.integer(n)
-  if (n < 1L) stop("n must be >= 1.", call. = FALSE)
+  n <- .check_count(n, "n")
   if (n == 1L) return(list(nodes = 0, weights = 1))
   # Probabilist's Hermite three-term recurrence:
   #   z H_n = H_{n+1} + n H_{n-1}

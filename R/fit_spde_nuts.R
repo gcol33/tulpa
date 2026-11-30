@@ -122,18 +122,20 @@ tulpa_nuts_spde <- function(y, X, spatial,
   .device_session <- .device_start(control)
   on.exit(cpp_device_end(.device_session), add = TRUE)
   family      <- match.arg(family)
+  .check_scalar(log_phi_prior_sd, "log_phi_prior_sd", positive = TRUE)
+  .check_scalar(log_phi_init, "log_phi_init")
   sigma_beta  <- .beta_prior_ridge_sd(beta_prior, .tulpa_prior_sd("spde_nuts"))
   # Perf / sampler knobs live in control (statistical args stay in the
   # signature).
   noncenter     <- isTRUE(control$noncenter %||% TRUE)
   mass_matrix   <- match.arg(control$mass_matrix %||% "auto",
                              c("auto", "diag", "dense", "block_diag"))
-  n_iter        <- as.integer(control$n_iter %||% 2000L)
-  n_warmup      <- as.integer(control$n_warmup %||% 1000L)
+  n_iter        <- control$n_iter %||% 2000L
+  n_warmup      <- control$n_warmup %||% 1000L
   .check_run_length(n_iter, n_warmup, "tulpa_nuts_spde",
                     warmup_name = "n_warmup")
-  max_treedepth <- as.integer(control$max_treedepth %||% 10L)
-  adapt_delta   <- control$adapt_delta %||% 0.8
+  max_treedepth <- .check_count(control$max_treedepth %||% 10L, "control$max_treedepth")
+  adapt_delta   <- .check_unit_interval(control$adapt_delta %||% 0.8, "control$adapt_delta")
   seed          <- control$seed
   verbose       <- isTRUE(control$verbose)
   if (!inherits(spatial, "tulpa_spatial") || !identical(spatial$type, "spde")) {
@@ -159,7 +161,7 @@ tulpa_nuts_spde <- function(y, X, spatial,
     frac_fixed_hyper <- TRUE
   }
 
-  y <- as.numeric(y)
+  y <- .numeric_response(family, y)
   N <- length(y)
   X <- as.matrix(X)
   if (nrow(X) != N) {
@@ -251,8 +253,9 @@ tulpa_nuts_spde <- function(y, X, spatial,
          "assemble any integer alpha.", call. = FALSE)
   }
 
-  if (is.null(n_trials)) n_trials <- rep(1L, N)
-  n_trials <- as.integer(n_trials)
+  if (family == "binomial") n_trials <- .normalize_n_trials(family, n_trials, N)
+  n_trials <- .validate_glm_design(y, X, n_trials, "tulpa_nuts_spde()")$n_trials
+  .validate_family_support(family, y, n_trials = n_trials)
 
   # Fractional fixed-hyper: assemble the rational precision Q and rational
   # observation map A_eff = A Pr at (range, sigma) on the non-orphan submesh, and
@@ -383,6 +386,7 @@ tulpa_nuts_spde <- function(y, X, spatial,
   # (gamma), size r (neg_binomial_2), precision (beta).
   if (family %in% c("gaussian", "gamma", "neg_binomial_2", "beta")) {
     phi_draws <- exp(res$draws[, "log_phi"])
+    res$phi_draws <- if (family == "gaussian") phi_draws^2 else phi_draws
     res$phi_summary <- c(
       mean   = mean(phi_draws),
       median = stats::median(phi_draws),
@@ -412,7 +416,5 @@ tulpa_nuts_spde <- function(y, X, spatial,
                param_names = colnames(res$draws),
                data = list(y = y, n_trials = n_trials, model_matrix = X,
                           family = family,
-                          phi = if (!is.null(res$phi_summary)) {
-                            unname(res$phi_summary["mean"])
-                          } else NULL))
+                          phi = if (!is.null(res$phi_draws)) mean(res$phi_draws)))
 }

@@ -18,41 +18,33 @@
 .SN_GAMMA_MAX <- ((4 - pi) / 2) * (2 / (pi - 2))^(3 / 2)
 
 
-# ----------------------------------------------------------------------------
-# Owen's T function via base R numerical quadrature.
-#
-#   T(h, a) = (1 / 2 pi) * integral_0^a exp(-h^2 (1 + x^2) / 2) / (1 + x^2) dx
-#
-# Vectorised over (h, a) by recycling. Integrand is smooth and decays
-# exponentially in h; stats::integrate() with rel.tol = 1e-10 gives ~12
-# digits across the SLA-relevant range. No `sn`-package dependency.
-# ----------------------------------------------------------------------------
-.owens_T <- function(h, a) {
-  n <- max(length(h), length(a))
-  h <- rep_len(as.numeric(h), n)
-  a <- rep_len(as.numeric(a), n)
-  out <- numeric(n)
-  for (i in seq_len(n)) {
-    hi <- h[i]; ai <- a[i]
-    if (!is.finite(hi) || !is.finite(ai) || ai == 0) {
-      out[i] <- 0
-      next
-    }
-    if (abs(hi) > 38) {
-      # exp(-h^2/2) underflows; T -> 0
-      out[i] <- 0
-      next
-    }
-    h2 <- hi * hi
-    integrand <- function(x) exp(-h2 * (1 + x * x) / 2) / (1 + x * x)
-    val <- tryCatch(
-      stats::integrate(integrand, 0, abs(ai), rel.tol = 1e-10,
-                       stop.on.error = FALSE)$value,
-      error = function(e) NA_real_
-    )
-    out[i] <- sign(ai) * val / (2 * pi)
+# For a positive shape the short tail is the angular integral between the
+# two rays bounding a bivariate normal wedge. Integrating its mass directly
+# avoids subtracting nearly equal normal and Owen's T probabilities.
+.sn_standard_cdf <- function(z, alpha) {
+  if (is.na(z)) return(z)
+  if (!is.finite(z) || alpha == 0) return(stats::pnorm(z))
+  width <- atan2(1, abs(alpha))
+  if (z == 0) return(atan2(1, alpha) / pi)
+  if (abs(z) <= 0.5 * sin(width)) {
+    # Integrate from zero where the CDF is known. The density is smooth on
+    # this short interval, even for a very large shape.
+    mass <- stats::integrate(function(t)
+      2 * stats::dnorm(z * t) * stats::pnorm((alpha * z) * t), 0, 1)$value
+    return(atan2(1, alpha) / pi + z * mass)
   }
-  out
+  peak <- -0.5 * (z / sin(width))^2
+  short <- if (peak < -746) 0 else {
+    integral <- stats::integrate(function(t)
+      exp(-0.5 * (z / sin(width * t))^2 - peak), 0, 1, rel.tol = 1e-11)$value
+    width / pi * exp(peak) * integral
+  }
+  if (alpha < 0) {
+    if (z < 0) 2 * stats::pnorm(z) - short else 1 - short
+  } else if (z < 0) short else {
+    # P(-z < Z < z) is the same as under a standard normal for any shape.
+    stats::pgamma(z^2 / 2, shape = 0.5) + short
+  }
 }
 
 
@@ -94,12 +86,9 @@ NULL
 #' @rdname skew_normal
 #' @export
 sn_match <- function(mu, sigma, gamma) {
-  if (!is.numeric(sigma) || length(sigma) != 1L || sigma <= 0) {
-    stop("`sigma` must be a single positive numeric.", call. = FALSE)
-  }
-  if (!is.numeric(gamma) || length(gamma) != 1L || !is.finite(gamma)) {
-    stop("`gamma` must be a single finite numeric.", call. = FALSE)
-  }
+  .check_scalar(mu, "mu")
+  .check_scalar(sigma, "sigma", positive = TRUE)
+  .check_scalar(gamma, "gamma")
   if (abs(gamma) >= .SN_GAMMA_MAX) {
     warning(
       "|gamma| = ", format(abs(gamma), digits = 5),
@@ -116,7 +105,9 @@ sn_match <- function(mu, sigma, gamma) {
   delta    <- sign(gamma) * sqrt(delta_sq)
   omega    <- sigma / sqrt(1 - 2 * delta_sq / pi)
   xi       <- mu - omega * delta * sqrt(2 / pi)
-  alpha    <- delta / sqrt(1 - delta_sq)
+  # Near the ceiling, subtracting rounded delta_sq from one loses the shape.
+  gap <- -expm1((2 / 3) * log1p((abs(gamma) - .SN_GAMMA_MAX) / .SN_GAMMA_MAX))
+  alpha <- delta / sqrt(c1 * gap / (abs_g23 + c1))
 
   list(xi = xi, omega = omega, alpha = alpha)
 }
@@ -130,74 +121,56 @@ sn_match <- function(mu, sigma, gamma) {
 sn_cdf <- function(q, sn) {
   .check_sn(sn)
   z <- (as.numeric(q) - sn$xi) / sn$omega
-  stats::pnorm(z) - 2 * .owens_T(z, sn$alpha)
+  vapply(z, .sn_standard_cdf, numeric(1), alpha = sn$alpha)
 }
 
 
 #' @rdname skew_normal
 #' @param p Numeric vector of probabilities in \eqn{[0, 1]}.
-#' @param tol Absolute tolerance on the CDF residual (default \code{1e-10}).
+#' @param tol Relative tolerance on the smaller tail probability (default \code{1e-10}).
 #' @param max_iter Maximum Newton iterations (default \code{60}).
 #' @export
 sn_quantile <- function(p, sn, tol = 1e-10, max_iter = 60L) {
   .check_sn(sn)
-  p <- as.numeric(p)
-  n <- length(p)
-  out <- numeric(n)
+  .check_scalar(tol, "tol", positive = TRUE)
+  max_iter <- .check_count(max_iter, "max_iter", min = 0L)
+  quantile_one <- function(prob) {
+    if (!is.finite(prob) || prob < 0 || prob > 1) return(NaN)
+    if (prob == 0) return(-Inf)
+    if (prob == 1) return(Inf)
+    if (sn$alpha == 0) return(stats::qnorm(prob, sn$xi, sn$omega))
 
-  for (i in seq_len(n)) {
-    pi_ <- p[i]
-    if (!is.finite(pi_) || pi_ < 0 || pi_ > 1) {
-      out[i] <- NaN
-      next
-    }
-    if (pi_ == 0) { out[i] <- -Inf; next }
-    if (pi_ == 1) { out[i] <-  Inf; next }
-
-    # Newton init from the matching normal quantile of equal mean/sd.
-    mu    <- sn$xi + sn$omega * (sn$alpha / sqrt(1 + sn$alpha^2)) * sqrt(2 / pi)
-    sigma <- sn$omega * sqrt(1 - 2 * (sn$alpha / sqrt(1 + sn$alpha^2))^2 / pi)
-    q <- mu + sigma * stats::qnorm(pi_)
-
-    converged <- FALSE
+    # Reflect upper tails so the residual retains the requested tail mass.
+    direction <- if (prob > 0.5) -1 else 1
+    target <- min(prob, 1 - prob)
+    shape <- direction * sn$alpha
+    # The absolute value of a standard skew-normal is half-normal.
+    bound <- 1 - stats::qnorm(log(target) - log(2), log.p = TRUE)
+    lo <- -bound
+    hi <- bound
+    z <- 0
+    residual <- function(x) .sn_standard_cdf(x, shape) - target
     for (iter in seq_len(max_iter)) {
-      z   <- (q - sn$xi) / sn$omega
-      F_q <- stats::pnorm(z) - 2 * .owens_T(z, sn$alpha)
-      f_q <- (2 / sn$omega) * stats::dnorm(z) * stats::pnorm(sn$alpha * z)
-      resid <- F_q - pi_
-      if (abs(resid) < tol) { converged <- TRUE; break }
-      if (f_q < .Machine$double.eps) break  # density underflow -> fall through
-      q <- q - resid / f_q
+      err <- residual(z)
+      if (abs(err) <= tol * target) return(sn$xi + direction * sn$omega * z)
+      if (err > 0) hi <- z else lo <- z
+      density <- 2 * stats::dnorm(z) * stats::pnorm(shape * z)
+      candidate <- z - err / density
+      z <- if (is.finite(candidate) && candidate > lo && candidate < hi)
+        candidate else (lo + hi) / 2
     }
-
-    if (!converged) {
-      # Bracket fallback: expand outward until sn_cdf brackets pi_.
-      lo <- mu - 12 * sigma
-      hi <- mu + 12 * sigma
-      F_lo <- sn_cdf(lo, sn); F_hi <- sn_cdf(hi, sn)
-      tries <- 0L
-      while (F_lo > pi_ && tries < 8L) { lo <- lo - 12 * sigma; F_lo <- sn_cdf(lo, sn); tries <- tries + 1L }
-      tries <- 0L
-      while (F_hi < pi_ && tries < 8L) { hi <- hi + 12 * sigma; F_hi <- sn_cdf(hi, sn); tries <- tries + 1L }
-      q <- tryCatch(
-        stats::uniroot(function(x) sn_cdf(x, sn) - pi_,
-                       lower = lo, upper = hi, tol = tol)$root,
-        error = function(e) NA_real_
-      )
-    }
-
-    out[i] <- q
+    z <- stats::uniroot(residual, c(lo, hi), tol = .Machine$double.xmin,
+                        maxiter = 1200L)$root
+    sn$xi + direction * sn$omega * z
   }
-  out
+  vapply(as.numeric(p), quantile_one, numeric(1))
 }
 
-
 .check_sn <- function(sn) {
-  if (!is.list(sn) ||
-      !all(c("xi", "omega", "alpha") %in% names(sn)) ||
-      !is.numeric(sn$xi) || !is.numeric(sn$omega) || !is.numeric(sn$alpha) ||
-      sn$omega <= 0) {
-    stop("`sn` must be a list with numeric scalars xi, omega (>0), alpha.",
+  if (!is.list(sn) || !all(c("xi", "omega", "alpha") %in% names(sn)) ||
+      !.is_scalar_num(sn$xi) || !.is_scalar_num(sn$omega) || sn$omega <= 0 ||
+      !.is_scalar_num(sn$alpha)) {
+    stop("`sn` must have finite numeric scalars xi, omega (>0), and alpha.",
          call. = FALSE)
   }
   invisible(TRUE)

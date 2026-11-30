@@ -31,8 +31,9 @@ grouped below by which layer they occupy.
 
 | Function | Purpose |
 |---|---|
-| `tulpa_family()`, `tulpa_gaussian()` | Family/link objects. |
-| `tulpa_build_model_data()` | Assemble the internal `ModelData` from a formula + data. |
+| `tulpa_family()`, `family_names()` | Define a model package's simulation family, or list the engine's built-in family names. |
+| `tulpa_gaussian()` | Fit a Gaussian linear model from a formula and data. |
+| `tulpa_build_model_data()` | Build design matrices and group indices from a parsed formula and data. |
 | `tulpa_simulate()` | Simulate from a specified hierarchical model. |
 
 ## Tier 2 -- nested approximation (Laplace family)
@@ -42,8 +43,8 @@ The typical hot path for Gaussian-latent workloads.
 | Function | Purpose |
 |---|---|
 | `tulpa_laplace()` | Conditional Laplace at a **supplied** prior / `Sigma`. Returns mode, Laplace log-marginal, optional Hessian. The inner solve everything else composes on. |
-| `tulpa_laplace_beta()` | Fixed-effect-only Laplace. |
-| `tulpa_nested_laplace()` | Outer grid over the hyperparameters of one latent prior block (spatial/temporal/GMRF), inner Laplace per cell, integrated marginals. `likelihood=` accepts a model-supplied `NestedLikelihood`. |
+| `tulpa_laplace_beta()` | Beta regression by conditional Laplace, optimizing the precision over a bounded interval. Accepts random effects on the Laplace path. |
+| `tulpa_nested_laplace()` | Single-response outer integration over one or more latent prior blocks, with an inner Laplace solve per cell. `likelihood=` accepts a model-supplied `NestedLikelihood`. |
 | `tulpa_nested_laplace_joint()` | Multi-arm joint nested-Laplace (shared field with `copy=` scaling, `(sigma, alpha)` + `phi` grids). |
 | `tulpa_re_cov_nested()` | **Nested-Laplace integration over a free random-effect covariance `Sigma`** (e.g. `(1 + x \| g)`). Log-Cholesky parameterization (general rank), grid centred+rotated at the marginal-likelihood mode, marginalized weighted quantiles of `sigma_i` / `rho_ij` / `Sigma_ij`. Corrects the plug-in-MAP summary bias. |
 | `tulpa_eb()` | **Empirical Bayes over a free random-effect covariance `Sigma`**: the mode of the same objective `tulpa_re_cov_nested()` integrates, with the fixed effects reported conditional on it. Cheaper, and the intervals are conditional on `Sigma_hat` rather than marginal over `Sigma`. |
@@ -51,11 +52,15 @@ The typical hot path for Gaussian-latent workloads.
 | `imh_laplace()` | IMH-Laplace: Laplace body + independence-MH bias correction. |
 | `agq_fit()` | Adaptive Gauss-Hermite quadrature fit. |
 | `tulpa_re_aghq()` | **Adaptive Gauss-Hermite refinement of a grouped RE covariance**: replaces each per-group Laplace integral with `n_quad`-point AGHQ. Three input forms select the oracle -- `make_site` (single-arm, per-row separable), `make_group` (general / multi-arm), or a prebuilt compiled `oracle` from a consumer package. |
+| `tulpa_re_em()`, `tulpa_re_cov_update()` | Fit grouped random effects by Laplace-EM and compute its covariance update from posterior second moments. |
+| `tulpa_latent_ascent()` | Fit a grouped model with a shared field and latent factors by block-coordinate ascent. |
+| `tulpa_joint_grid_batch()` | Fit several joint models in one batched grid solve. |
 | `tulpa_ep()` | Expectation Propagation for a fixed-effect GLM: one Gaussian site per observation, matching marginal moments (exact for a Gaussian likelihood). Reachable via `tulpa(mode = "ep")`. |
 | `tulpa_multinomial()`, `tulpa_ordinal()` | Nominal K-class logistic and ordered cumulative-logit regression via Laplace. |
 | `fit_spde()` | SPDE continuous-spatial fit. |
 | `fit_st_nested()` | Additive spatiotemporal GLM by nested Laplace. |
 | `tulpa_hyper_grid()` | Outer hyperparameter-grid integration driven by a user-supplied inner fit, for a block the shipped kernels do not cover. |
+| `tulpa_tgmrf(mode = "nuts")`, `tulpa_tgmrf(mode = "vi")` | Sample the Laplace hyperparameter marginal with optional PSIS correction, or approximate that marginal with Pathfinder. Both return Tier 2 fits. |
 
 (N-mixture / occupancy Laplace fitters such as `nmix_laplace()` live in the
 consumer package tulpaObs, not the engine.)
@@ -67,7 +72,7 @@ consumer package tulpaObs, not the engine.)
 | `tulpa_gibbs()` | Gibbs sampler. |
 | `tulpa_re_cov_gibbs()` | **Exact RE-covariance posterior**: Metropolis-within-Gibbs (MH on groups/`beta`, conjugate inverse-Wishart draw for `Sigma`). The debias counterpart to `tulpa_re_cov_nested()` for binary/low-count small groups. |
 | `tulpa_nuts_beta()`, `tulpa_nuts_spde()` | NUTS samplers. |
-| `tulpa_tgmrf(mode = "nuts" / "nuts_joint" / "imh")` | tgmrf samplers (NUTS / joint NUTS / IMH). The method is an argument, not a parallel verb. |
+| `tulpa_tgmrf(mode = "nuts_joint")`, `tulpa_tgmrf(mode = "imh")` | Joint NUTS or pseudo-marginal independence MH for the joint posterior. |
 | `mala()` | MALA sampler. |
 | `tulpa_integrator()`, `with_tulpa_integrator()` | Select the symplectic integrator HMC / NUTS leapfrogs with, globally or for one expression. |
 | `tulpa_cache_dir()`, `tulpa_cache_clear()` | Report and empty the `tgmrf_cpp()` compiled-block cache. |
@@ -76,7 +81,6 @@ consumer package tulpaObs, not the engine.)
 
 | Function | Purpose |
 |---|---|
-| `tulpa_tgmrf(mode = "vi")` | Variational inference for tgmrf blocks. |
 | `pathfinder()` | L-BFGS mode + Gaussian fit + ELBO scoring. |
 | `bridge_sampling()` | Marginal-likelihood estimation via bridge sampling. |
 
@@ -91,12 +95,16 @@ fields use `spatial()` (front door, above), the areal analogue of `spatial_svc()
 Temporal: `temporal_ar1()`, `temporal_ar2()`, `temporal_ar()` (general order
 `p`), `temporal_gp()`, `temporal_multiscale()`, `temporal_rw1()`,
 `temporal_rw2()`, `temporal_rtr()`, `temporal_tvc()`.
-Space-time / varying coefficients: `spatiotemporal()`, `spatiotemporal_gp()`,
-`svc()`, `tvc()`.
+Space-time / varying coefficients: `spatiotemporal()`, `svc()`, `tvc()`.
+`spatiotemporal_gp()` is reserved and raises an error. For an additive
+space-time GP, combine `spatial_gp()` with a temporal field.
 GMRF: `tgmrf()`, `tgmrf_cpp()`.
 Graph and neighbour construction: `adjacency()`, `check_adjacency()`,
 `node_index()` (cell identifiers to graph node indices),
 `compute_nngp_neighbors()`.
+`validate_gp()` and `validate_temporal_multiscale()` resolve specifications
+against data. `tulpa_car_precision_Q()` and `tulpa_spde_precision_Q()` build
+field precisions. `tulpa_spde_log_hyperprior()` evaluates the range and scale prior.
 Inline-bar plumbing, for a package building its own varying-coefficient door:
 `tulpa_is_spatial_bar()`, `tulpa_bar_field_specs()` (expand a bar into per-column
 field specs), `tulpa_bar_field_replicate()` (replicate an areal graph across the
@@ -129,7 +137,9 @@ LPML / PSIS-LOO), the single-criterion doors `dic()` and `cpo()`,
 `tulpa_kfold()`, `tulpa_reloo()`, `tulpa_psis()`, `tulpa_loglik()` (streaming
 pointwise log-likelihood), `bayes_R2()`, `tulpa_powerscale_sensitivity()`,
 `bridge_sampling()`.
-Posterior-predictive: `posterior_predict()`, `pp_check()`, `prior_predict()`.
+`pointwise_loglik()` returns the draw-by-observation matrix; `wbic()`
+computes the widely applicable Bayesian information criterion.
+Prediction: `posterior_linpred()`, `posterior_predict()`, `pp_check()`, `prior_predict()`.
 
 ## Reading a fit
 
@@ -146,6 +156,9 @@ a nonlinear derived quantity, which collapsing the grid to one Gaussian biases.
 Extracted structure: `VarCorr()` (RE variances and correlations), `ranef()`,
 `temporal()`, `spatiotemporal_effects()`, `smooth_effects()` (fitted covariate
 smooths), `latent_factors()`.
+`field_effects()` reports spatial effects by unit and `latent_effects()`
+reports latent effects by coordinate. `tulpa_fit_summary()` builds a fit
+summary around a coefficient table supplied by a model package.
 
 ## Diagnostics
 
@@ -156,7 +169,7 @@ approximation-reliability table for an i.i.d. one, `NULL` for a point fit.
 
 Convergence (native, no `posterior`/`coda` dep): `select_main_params()`,
 `check_diagnostics()`, `diagnostic_summary()`, `n_divergent()`,
-`geweke_test()`.
+`geweke_test()`, `energy_bfmi()` (energy diagnostic).
 Approximation reliability: the `diagnostics(fit)` table for an i.i.d. fit --
 the outer Pareto-k-hat, the inner skewness estimate `gamma_3`, the inner
 importance k-hat, and the combined whole-fit band.
@@ -231,6 +244,16 @@ package stamping an engine default onto a fit made it read as a user pin, which
 left the auto-recentring pass inert (gcol33/tulpa#293), so the mark is what any
 placement pass has to consult.
 
+| Task | Functions |
+|---|---|
+| Read fitted nodes, weights, support and hyperparameter draws | `tulpa_outer_grid()`, `tulpa_theta_matrix()`, `tulpa_hyper_grid_supports()`, `tulpa_hyper_draws()` |
+| Build or refine an integration grid | `tulpa_grid_axis()`, `auto_grid_place()`, `tulpa_joint_axis_specs_from_grid()`, `tulpa_ccd_outer_grid()`, `tulpa_hyper_slice_home()` |
+| Calculate quadrature weights and check the outer proposal | `tulpa_grid_log_quad()`, `tulpa_normalise_weights_safe()`, `tulpa_batched_pareto_k()` |
+| Evaluate and validate the copy-scale prior | `tulpa_hyper_copy_slab_density()`, `tulpa_hyper_check_copy_slab()` |
+| Extract per-cell and grid-integrated latent covariances | `tulpa_joint_inner_vcov_blocks()`, `tulpa_joint_inner_vcov_mixture()` |
+| Generate standard-normal quadrature nodes or Polya-Gamma draws | `tulpa_gauss_hermite()`, `tulpa_rpg()` |
+| Report progress from a fitting loop | `tulpa_iter_progress()` |
+
 ---
 
 # Part 2 -- C++ model-package API (`LinkingTo: tulpa`)
@@ -296,7 +319,7 @@ instead -- e.g. tulpaObs's marginalized single-season occupancy likelihood
 ## Per-tier entry headers
 
 `laplace_api.h`, `laplace_spec_api.h` (spec-driven conditional Laplace),
-`nested_laplace_api.h`, `joint_nested_laplace_api.h`, `nuts_api.h`, `vi_api.h`,
+`nested_laplace_api.h`, `nuts_api.h`, `vi_api.h`,
 `ess_api.h`, `smc_api.h`, `sghmc_api.h`, `mclmc_api.h`, `pg_api.h`,
 `sparse_solver_api.h`, `spde_api.h`, `tgmrf.h`. Latent-structure data structs:
 `gp_data.h`, `hsgp_data.h`, `st_data.h`, `svc_data.h`, `tvc_data.h`,

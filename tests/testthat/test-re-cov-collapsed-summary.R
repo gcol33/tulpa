@@ -1,3 +1,12 @@
+test_that("posterior spread survives a large common location", {
+  modes <- matrix(1e16 + c(0, 2), ncol = 1L)
+  weights <- c(0.5, 0.5)
+  expect_equal(.nl_wtd_mean_sd(modes[, 1], weights)$sd, 1)
+  draws <- structure(matrix(0), grid_mixture = list(
+    modes = modes, weights = weights, covs = list(matrix(4), matrix(4))))
+  expect_equal(.grid_mixture_moments(draws)$sd, sqrt(5))
+})
+
 # A slope SD the data hold weakly puts the log-Cholesky mode down a funnel
 # (log L22 near -10, curvature along it near zero), and a Gaussian laid there
 # reaches design nodes of zero weight and scales that overflow when squared. A

@@ -17,15 +17,23 @@ pg1_var_exact <- function(z) {
   (sinh(z) - z) / (4 * z^3 * cosh(z / 2)^2)
 }
 
+test_that("integer PG draws add independent unit shapes above the old cutoff", {
+  set.seed(742)
+  aggregate <- tulpa_rpg(c(199, 200, 219), c(0, -2, 5))
+  set.seed(742)
+  unit_sum <- mapply(function(b, z) sum(tulpa_rpg(rep(1L, b), rep(z, b))),
+                     c(199, 200, 219), c(0, -2, 5))
+  expect_equal(aggregate, unit_sum, tolerance = 1e-13)
+  for (bad in list(1.9, -1, NA_real_, Inf, 2^31, "1")) {
+    expect_error(tulpa_rpg(bad, 0), "integer shapes")
+  }
+  expect_error(tulpa_rpg(1, NA_real_), "finite tilts")
+})
+
 skip_on_cran_budget()
 
-test_that("the large-b normal branch stays finite where cosh(z/2)^2 overflows", {
+test_that("large integer shapes stay positive at extreme tilts", {
   skip_on_cran_budget()
-  # cosh(z/2)^2 overflows past |z| around 710. Written as
-  # tanh(z/2) / (2 z^3) - sech(z/2)^2 / (4 z^2) the second term goes to zero
-  # there, so the variance tends to its analytic limit 1 / (2 z^3) rather than
-  # becoming Inf / Inf; a NaN draw would have been reported as omega = 0 by the
-  # positivity clamp, silently dropping the observation from every conditional.
   set.seed(4242)
   b <- 500L
   for (z in c(200, 800, 1500)) {
@@ -68,7 +76,7 @@ test_that("cpp_rpg1 recovers the closed-form PG(1, z) mean and variance", {
   }
 })
 
-test_that("cpp_rpg recovers PG(b, z) mean for exact and approx paths", {
+test_that("cpp_rpg recovers PG(b, z) moments over small and large integer shapes", {
   skip_if_not_slow()
   set.seed(7)
 
@@ -85,7 +93,8 @@ test_that("cpp_rpg recovers PG(b, z) mean for exact and approx paths", {
               label = sprintf("b=%d z=%.2f mean", b, z))
   }
 
-  # Large b: Gaussian moment-match path (b >= 200 threshold).
+  # Each large-shape draw sums hundreds of independent unit draws.
+  N <- 10000L
   for (cfg in list(c(b = 500, z = 1), c(b = 1000, z = 3))) {
     b <- as.integer(cfg["b"]); z <- cfg["z"]
     x <- tulpa:::cpp_rpg(rep(b, N), rep(z, N))
@@ -93,9 +102,9 @@ test_that("cpp_rpg recovers PG(b, z) mean for exact and approx paths", {
     v_exact <- b * pg1_var_exact(z)
     se_mean <- sqrt(v_exact / N)
     expect_lt(abs(mean(x) - m_exact), 4 * se_mean,
-              label = sprintf("b=%d z=%.2f mean (approx path)", b, z))
-    # The CLT match should also recover the variance to a few percent.
+              label = sprintf("b=%d z=%.2f mean", b, z))
+    # The sampler should also recover the variance to a few percent.
     expect_lt(abs(var(x) - v_exact) / v_exact, 0.05,
-              label = sprintf("b=%d z=%.2f var (approx path)", b, z))
+              label = sprintf("b=%d z=%.2f var", b, z))
   }
 })

@@ -76,9 +76,8 @@
 #' already happened when the rank was formed. `sbc_draws()` is for a backend
 #' reporting no analytic marginal.
 #'
-#' The last three have ATOMS, so their PIT is randomized within the atom by
-#' [sbc()]; reading a rank against a continuous uniform is the classic silent
-#' SBC bug.
+#' [sbc()] randomizes the PIT within each atom, including Gaussian components
+#' with zero variance.
 #'
 #' @param mu,var,w Component means, variances (`>= 0`) and non-negative
 #'   weights, one of each per component. `w` defaults to equal weights and is
@@ -131,10 +130,12 @@ sbc_mixture <- function(mu, var, w = NULL) {
     stop("`", arg, "` must have one entry per element of `", of, "` (", n,
          "); got ", length(w), ".", call. = FALSE)
   }
-  if (sum(w) <= 0) {
+  scale <- max(w)
+  if (scale == 0) {
     stop("`", arg, "` must carry positive total mass.", call. = FALSE)
   }
-  as.numeric(w) / sum(w)
+  w <- as.numeric(w) / scale
+  w / sum(w)
 }
 
 # A single Gaussian: the one-component mixture, with its own constructor so a
@@ -184,12 +185,16 @@ sbc_rank <- function(rank, n_ref) {
 
 #' @rdname sbc_predictive
 #' @export
-sbc_draws <- function(x) list(kind = "draws", x = as.numeric(x))
+sbc_draws <- function(x) {
+  .sbc_check_numeric(x, "x")
+  list(kind = "draws", x = as.numeric(x))
+}
 
 # ---------------------------------------------------------------------------
 # 2. PIT
 #
-# DISCRETENESS. A mixture PIT is continuous: F is analytic, so u = F(theta) is
+# DISCRETENESS. With positive component variances the mixture is continuous:
+# F is analytic, so u = F(theta) is
 # exactly Uniform(0, 1) under correct inference and the uniform reference needs
 # no adjustment. A rank / draws / discrete PIT is not: the CDF has atoms, and
 # reading u = rank / n_ref against a continuous uniform is the classic silent
@@ -205,21 +210,29 @@ sbc_draws <- function(x) list(kind = "draws", x = as.numeric(x))
 # the fits are not perturbed by asking for the diagnostic.
 # ---------------------------------------------------------------------------
 
+.sbc_atom_pit <- function(support, weights, y, u) {
+  below <- sum(weights[support < y])
+  at <- sum(weights[support == y])
+  if (at > 0) below + u * at else below
+}
+
+# With S exchangeable replicates the observation occupies one of S+1 ranks.
+# Ties extend the interval across every rank the observation could occupy.
+.randomized_rank_pit <- function(below, tied, n_ref, u) {
+  (below + u * (1 + tied)) / (1 + n_ref)
+}
+
 sbc_pit <- function(dist, y, u = stats::runif(1)) {
   switch(dist$kind,
-    mixture  = sum(dist$w * stats::pnorm(y, dist$mu, sqrt(pmax(dist$var, 0)))),
-    discrete = {
-      k <- which.min(abs(dist$support - y))
-      if (abs(dist$support[k] - y) > 1e-8 * max(1, abs(y))) {
-        # Off the support the atom is empty, so there is nothing to randomize
-        # within and the CDF value is the whole answer.
-        sum(dist$probs[dist$support < y])
-      } else {
-        sum(dist$probs[seq_len(k - 1L)]) + u * dist$probs[k]
-      }
+    mixture = {
+      atom <- dist$var == 0
+      continuous <- sum(dist$w[!atom] * stats::pnorm(
+        y, dist$mu[!atom], sqrt(dist$var[!atom])))
+      continuous + .sbc_atom_pit(dist$mu[atom], dist$w[atom], y, u)
     },
-    rank  = (dist$rank + u) / (dist$n_ref + 1),
-    draws = (sum(dist$x < y) + u * (1 + sum(dist$x == y))) / (length(dist$x) + 1),
+    discrete = .sbc_atom_pit(dist$support, dist$probs, y, u),
+    rank  = .randomized_rank_pit(dist$rank, 0, dist$n_ref, u),
+    draws = .randomized_rank_pit(sum(dist$x < y), sum(dist$x == y), length(dist$x), u),
     stop("unhandled predictive kind ", dist$kind))
 }
 
@@ -243,8 +256,8 @@ sbc_fold <- function(u) 2 * abs(u - 0.5)
 #          - (1/2) sum_k sum_l w_k w_l A(mu_k - mu_l, s2_k + s2_l)
 #
 # (Grimit, Gneiting, Berrocal & Johnson 2006), so the nested tier's own mixture
-# is scored with no Monte Carlo. The same kernel form gives the discrete case in
-# one line. Both closed forms are held against numerical integration of the
+# is scored with no Monte Carlo. For a discrete distribution the CDF is
+# constant between support points. Both forms are held against integration of the
 # definition and against the Monte-Carlo kernel estimator in test-sbc-crps.R.
 # ---------------------------------------------------------------------------
 
@@ -262,6 +275,16 @@ sbc_fold <- function(u) 2 * abs(u - 0.5)
   out
 }
 
+# Integrate the squared CDF below y and squared survival function above y.
+# The support is sorted. Only differences of coordinates enter the score.
+.sbc_discrete_crps <- function(x, w, y) {
+  n <- length(x)
+  below <- cumsum(w)[-n]
+  above <- rev(cumsum(rev(w)))[-1L]
+  sum(diff(pmin(x, y)) * below^2, diff(pmax(x, y)) * above^2,
+      max(0, x[1L] - y), max(0, y - x[n]))
+}
+
 sbc_crps <- function(dist, y) {
   switch(dist$kind,
     mixture = {
@@ -271,16 +294,10 @@ sbc_crps <- function(dist, y) {
                                   outer(dist$var, dist$var, "+")))
       t1 - 0.5 * t2
     },
-    discrete = {
-      s <- dist$support; p <- dist$probs
-      sum(p * abs(s - y)) - 0.5 * sum(outer(p, p) * abs(outer(s, s, "-")))
-    },
+    discrete = .sbc_discrete_crps(dist$support, dist$probs, y),
     draws = {
-      x <- dist$x; n <- length(x)
-      # The kernel estimator, with the sorted-value identity for the second term
-      # so a length-n draw set costs O(n log n) rather than O(n^2).
-      xs <- sort(x)
-      mean(abs(x - y)) - sum((2 * seq_len(n) - n - 1) * xs) / n^2
+      n <- length(dist$x)
+      .sbc_discrete_crps(sort(dist$x), rep(1 / n, n), y)
     },
     rank = NA_real_,
     stop("unhandled predictive kind ", dist$kind))
@@ -595,6 +612,8 @@ sbc_crps_compare <- function(res, baseline) {
       if (!nrow(x)) return(NULL)
       m <- merge(b[, c("seed", "crps")], x[, c("seed", "crps")], by = "seed",
                  suffixes = c("_base", "_arm"))
+      m <- m[stats::complete.cases(m), , drop = FALSE]
+      if (!nrow(m)) return(NULL)
       dlt <- m$crps_arm - m$crps_base
       se <- stats::sd(dlt) / sqrt(length(dlt))
       nw <- sum(dlt > 0)

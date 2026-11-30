@@ -133,14 +133,14 @@ hyper_axis_spec <- function(name, grid, log_prior = NULL,
                             log_prior_coord = c("integration", "natural"),
                             extend = TRUE) {
   log_prior_coord <- match.arg(log_prior_coord)
-  if (!is.character(name) || length(name) != 1L || !nzchar(name)) {
+  if (!is.character(name) || length(name) != 1L || is.na(name) || !nzchar(name)) {
     stop("`name` must be a non-empty character string.", call. = FALSE)
   }
   if (length(extend) != 1L || is.na(suppressWarnings(as.logical(extend)))) {
     stop(sprintf("Axis '%s': `extend` must be a single TRUE or FALSE.", name),
          call. = FALSE)
   }
-  grid <- as.numeric(grid)
+  grid <- unique(as.numeric(grid))
   if (length(grid) < 1L || any(!is.finite(grid))) {
     stop(sprintf("Axis '%s': `grid` must be a non-empty numeric vector ",
                  name), "of finite values.", call. = FALSE)

@@ -563,6 +563,7 @@ tulpa_bar_field_replicate <- function(adjacency, node, by) {
   fit$backend <- backend
   fit$selection_reason <- selection_reason
   fit$formula <- formula
+  fit$design_spec <- bundle$design_spec
   fit$family <- family
   fit$call <- call
   fit$n_fixed <- layout$n_fixed

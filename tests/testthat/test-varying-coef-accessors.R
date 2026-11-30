@@ -48,6 +48,35 @@ plain_fixture <- function(n = 40L, seed = 2L) {
 
 skip_on_cran_budget()
 
+test_that("one requested quantile stays paired with its field unit", {
+  draws <- matrix(c(1, 3, 5, 2, 4, 6), 3)
+  obj <- structure(list(draws = draws, n_times = 2, n_groups = 1,
+                        time_levels = 1:2), class = "tulpa_temporal_posterior")
+  expect_equal(summary(obj, probs = 0.5)$q50, c(3, 4))
+  colnames(draws) <- c("factor[1,1]", "factor[2,1]")
+  fac <- structure(list(draws = draws,
+                        .internal = list(latent_info = list(type = "latent"))),
+                   class = "tulpa_fit")
+  expect_equal(latent_factors(fac, probs = 0.5)$q50, c(3, 4))
+  tv <- structure(list(draws = array(c(1, 3, 5), c(3, 1, 1)), n_tvc = 1L,
+                       term_names = "slope", time_levels = 1, n_times = 1L),
+                  class = "tulpa_tvc_posterior")
+  expect_equal(summary(tv, probs = 0.5)$q50, 3)
+})
+
+test_that("temporal plots respect line type, group identities and mixture summaries", {
+  skip_if_not_installed("ggplot2")
+  tmp <- structure(list(draws = matrix(0, 3, 4), n_times = 2L, n_groups = 2L,
+                        group_levels = c("A", "B"), time_levels = 1:2, type = "rw1",
+                        mixture = list(mu = matrix(1:4, 1), var = matrix(1, 1, 4),
+                                       w = 1)), class = "tulpa_temporal_posterior")
+  p <- plot(tmp, type = "line")
+  expect_equal(p$data$mean, as.numeric(1:4))
+  expect_equal(as.character(p$data$group), c("A", "A", "B", "B"))
+  expect_false(any(vapply(p$layers, function(l) inherits(l$geom, "GeomRibbon"), logical(1))))
+  expect_error(plot(tmp, type = "typo"), "ribbon")
+})
+
 
 test_that(".draws_by_prefix orders by index, not by column position", {
   skip_on_cran_budget()
@@ -180,11 +209,11 @@ test_that("temporal() reads a nested-Laplace fit's field as a grid mixture (gcol
   expect_identical(fit$backend, "nested_laplace")
 
   # The exact posterior this fit implies: the Gaussian mixture of each outer
-  # grid cell's field (mode, and the marginal variance the grid retains),
+  # grid cell's field (corrected mean and retained marginal variance),
   # weighted by the grid weights -- what `.nl_field_mixture_draws()` samples
   # from (gcol33/tulpa#904).
   p <- fit$n_fixed
-  field <- fit$modes[, (p + 1L):ncol(fit$modes), drop = FALSE]
+  field <- tulpa:::.nested_grid_latent_means(fit)[, (p + 1L):ncol(fit$modes), drop = FALSE]
   w <- fit$weights / sum(fit$weights)
   exact_mean <- as.numeric(crossprod(w, field))
   exact_sd <- sqrt(as.numeric(crossprod(w, fit$grid_field_var + field^2)) -

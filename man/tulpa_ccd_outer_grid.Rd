@@ -22,7 +22,8 @@ non-finite value where it is not defined.}
 \code{log_scale = TRUE} integrates \code{log(theta)}; \code{lower} / \code{upper} is the
 physical box; \code{start} the physical starting value of the mode-find.}
 
-\item{f0_mult}{Multiplier on the design radius \code{sqrt(k)}.}
+\item{f0_mult}{Multiplier on the design radius \code{sqrt(k)}. Must be at least
+one so all posterior integration weights are non-negative.}
 
 \item{diagnose_k}{Compute the outer PSIS k-hat.}
 

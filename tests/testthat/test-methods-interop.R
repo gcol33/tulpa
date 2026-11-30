@@ -148,8 +148,8 @@ test_that("n_draws is rejected or ignored where it does not apply", {
   skip_on_cran_budget()
   skip_if_not_installed("posterior")
   expect_warning(as_draws(sampler_fit(), n_draws = 10), "ignored")
-  expect_error(as_draws(approx_fit(), n_draws = 0), "positive integer")
-  expect_error(as_draws(approx_fit(), n_draws = -5), "positive integer")
+  expect_error(as_draws(approx_fit(), n_draws = 0), "whole number")
+  expect_error(as_draws(approx_fit(), n_draws = -5), "whole number")
 })
 
 

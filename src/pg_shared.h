@@ -320,25 +320,36 @@ inline PgNngpTopology pg_nngp_topology(const Rcpp::IntegerMatrix& nn_idx,
   top.parent_pos.assign(static_cast<size_t>(n_spatial) * nn, -1);
   top.parent_orig.assign(static_cast<size_t>(n_spatial) * nn, -1);
 
+  std::vector<int> seen(n_spatial, -1);
   for (int i = 0; i < n_spatial; i++) {
     const int o = nn_order[i];
     if (Rcpp::IntegerVector::is_na(o) || o < 0 || o >= n_spatial) {
       tulpa::stop("`nn_order[%d]` is %d; must be a 0-based location index in "
                  "[0, %d].", {i + 1, o, n_spatial - 1});
     }
+    if (seen[o] != -1) tulpa::stop("NNGP location order must be a permutation.");
+    seen[o] = i;
     top.orig[i] = o;
   }
 
+  std::fill(seen.begin(), seen.end(), -1);
   int n_child = 0;
   for (int i = 0; i < n_spatial; i++) {
     for (int t = 0; t < nn; t++) {
       const int pos1 = nn_idx(i, t);
-      if (Rcpp::IntegerVector::is_na(pos1) || pos1 <= 0) break;
+      if (Rcpp::IntegerVector::is_na(pos1) || pos1 <= 0) continue;
+      if (top.cnt[i] != t || !std::isfinite(nn_dist(i, t)) || nn_dist(i, t) < 0) {
+        tulpa::stop("NNGP parents must precede empty slots and have finite non-negative distances.");
+      }
       if (pos1 > n_spatial) {
         tulpa::stop("`nn_idx[%d, %d]` is %d; must be a 1-based ordered position "
                    "in [1, %d].", {i + 1, t + 1, pos1, n_spatial});
       }
       const int pos = pos1 - 1;
+      if (pos >= i || seen[pos] == i) {
+        tulpa::stop("NNGP parents must be distinct locations preceding the child.");
+      }
+      seen[pos] = i;
       top.parent_pos[static_cast<size_t>(i) * nn + t] = pos;
       top.parent_orig[static_cast<size_t>(i) * nn + t] = top.orig[pos];
       top.cnt[i]++;
@@ -1016,85 +1027,6 @@ inline void pg_draw_projected_gaussian(const double* projector, int n, const dou
   pg_draw_from_factor(factor, n, linear.data(), out, operation);
 }
 
-// ============================================================================
-// Shared per-iteration core for PG Gibbs spatial samplers
-// Steps 1-5 are identical across ICAR, BYM2, and RSR variants:
-//   1. Compute linear predictor (eta = X*beta + re + spatial)
-//   2. Sample omega ~ PG(n, eta)
-//   3. Update beta
-//   4. Recompute X_beta
-//   5. Update RE + sigma_re
-//
-// The caller must set spatial_contrib BEFORE calling this function.
-// After return, X_beta, re_contrib, and offset are updated.
-// ============================================================================
-inline void pg_gibbs_core_step(
-    int N, int p,
-    Rcpp::NumericVector& beta,
-    Rcpp::NumericVector& re,
-    PgScaleState& sigma_re,
-    Rcpp::NumericVector& omega,
-    Rcpp::NumericVector& eta,
-    Rcpp::NumericVector& X_beta,
-    Rcpp::NumericVector& re_contrib,
-    const Rcpp::NumericVector& spatial_contrib,
-    Rcpp::NumericVector& offset,
-    const Rcpp::NumericVector& kappa,
-    const Rcpp::IntegerVector& n_trials,
-    const Rcpp::NumericMatrix& X,
-    const Rcpp::IntegerVector& re_group,
-    int n_re_groups,
-    double prior_beta_sd,
-    double prior_sigma_re_scale,
-    int n_threads = 1
-) {
-    // Every per-observation region below goes through tulpa_parallel_for: at a
-    // team of one it runs a plain loop rather than entering libgomp, and these
-    // sit inside the Gibbs sweep, so the entry would be paid five times per
-    // iteration. Each row writes its own slots, so the routes are bit-identical.
-    const int team = tulpa_omp_team_size_req(n_threads, N);
-    // 1. Compute linear predictor
-    tulpa_parallel_for(team, N, [&](int i) {
-        X_beta[i] = 0.0;
-        for (int j = 0; j < p; j++) {
-            X_beta[i] += X(i, j) * beta[j];
-        }
-        re_contrib[i] = (n_re_groups > 0) ? re[re_group[i] - 1] : 0.0;
-        eta[i] = X_beta[i] + re_contrib[i] + spatial_contrib[i];
-    });
-
-    // 2. Sample omega ~ PG(n, eta) — NOT parallelized (R's RNG not thread-safe)
-    for (int i = 0; i < N; i++) {
-        omega[i] = rpg_int(n_trials[i], eta[i]);
-    }
-
-    // 3. Update beta
-    tulpa_parallel_for(team, N, [&](int i) {
-        offset[i] = re_contrib[i] + spatial_contrib[i];
-    });
-    beta = update_beta(kappa, omega, X, offset, prior_beta_sd);
-
-    // 4. Recompute X_beta
-    tulpa_parallel_for(team, N, [&](int i) {
-        X_beta[i] = 0.0;
-        for (int j = 0; j < p; j++) {
-            X_beta[i] += X(i, j) * beta[j];
-        }
-    });
-
-    // 5. Update random effects
-    if (n_re_groups > 0) {
-        tulpa_parallel_for(team, N, [&](int i) {
-            offset[i] = X_beta[i] + spatial_contrib[i];
-        });
-        re = update_re(kappa, omega, offset, re_group, n_re_groups, sigma_re.sigma);
-        pg_update_scale_halfcauchy(re, prior_sigma_re_scale, sigma_re);
-
-        tulpa_parallel_for(team, N, [&](int i) {
-            re_contrib[i] = re[re_group[i] - 1];
-        });
-    }
-}
 
 // ============================================================================
 // Common scaffolding for PG binomial Gibbs samplers
@@ -1121,7 +1053,7 @@ struct PgGibbsCommon {
   Rcpp::NumericVector beta, re;
   PgScaleState sigma_re;
 
-  // Per-observation working vectors (passed to pg_gibbs_core_step)
+  // Per-observation working vectors
   Rcpp::NumericVector omega, kappa, eta, X_beta, re_contrib, offset;
 
   // Draws for the always-present fields
@@ -1186,6 +1118,57 @@ struct PgGibbsCommon {
     }
   }
 
+  void core_step(const Rcpp::NumericVector& spatial_contrib,
+                 const Rcpp::IntegerVector& n_trials, const Rcpp::NumericMatrix& X,
+                 const Rcpp::IntegerVector& re_group, double prior_beta_sd,
+                 double prior_sigma_re_scale) {
+    // Every per-observation region below goes through tulpa_parallel_for: at a
+    // team of one it runs a plain loop rather than entering libgomp, and these
+    // sit inside the Gibbs sweep, so the entry would be paid five times per
+    // iteration. Each row writes its own slots, so the routes are bit-identical.
+    const int team = n_threads_team;
+    auto update_fixed_predictor = [&](int i) {
+        double value = 0.0;
+        for (int j = 0; j < p; j++) value += X(i, j) * beta[j];
+        X_beta[i] = value;
+    };
+    // 1. Compute linear predictor
+    tulpa_parallel_for(team, N, [&](int i) {
+        update_fixed_predictor(i);
+        re_contrib[i] = (n_re_groups > 0) ? re[re_group[i] - 1] : 0.0;
+        eta[i] = X_beta[i] + re_contrib[i] + spatial_contrib[i];
+    });
+
+    // 2. Sample omega ~ PG(n, eta) — NOT parallelized (R's RNG not thread-safe)
+    for (int i = 0; i < N; i++) {
+        omega[i] = rpg_int(n_trials[i], eta[i]);
+    }
+
+    // 3. Update beta
+    tulpa_parallel_for(team, N, [&](int i) {
+        offset[i] = re_contrib[i] + spatial_contrib[i];
+    });
+    beta = update_beta(kappa, omega, X, offset, prior_beta_sd);
+
+    // 4. Recompute X_beta
+    tulpa_parallel_for(team, N, [&](int i) {
+        update_fixed_predictor(i);
+    });
+
+    // 5. Update random effects
+    if (n_re_groups > 0) {
+        tulpa_parallel_for(team, N, [&](int i) {
+            offset[i] = X_beta[i] + spatial_contrib[i];
+        });
+        re = update_re(kappa, omega, offset, re_group, n_re_groups, sigma_re.sigma);
+        pg_update_scale_halfcauchy(re, prior_sigma_re_scale, sigma_re);
+
+        tulpa_parallel_for(team, N, [&](int i) {
+            re_contrib[i] = re[re_group[i] - 1];
+        });
+    }
+  }
+
   void require_intercept(const char* what) const {
     pg_require_intercept(has_intercept, what);
   }
@@ -1227,7 +1210,7 @@ struct PgGibbsCommon {
   // `field_contrib` is the per-observation structured contribution at the
   // state being saved (nullptr: none), the same one log_joint_common() reads.
   // The stored eta is rebuilt from it: the working `eta` is filled at the top
-  // of pg_gibbs_core_step(), before beta, the random effects and the field
+  // of core_step(), before beta, the random effects and the field
   // move, so it belongs to the previous draw.
   void save(int save_idx, const double* field_contrib) {
     if (save_idx < 0 || save_idx >= n_save) {
@@ -1408,11 +1391,26 @@ inline PgNngpScale pg_nngp_scale_init(int n_spatial, double sigma2, double phi,
                                       const Rcpp::IntegerVector& nn_order,
                                       int nn) {
   PgNngpScale sc;
-  sc.w.assign(n_spatial, 0.0);
+  if (!std::isfinite(sigma2) || sigma2 <= 0 || !std::isfinite(phi) || phi <= 0) {
+    tulpa::stop("NNGP initial variance and range must be positive and finite.");
+  }
   sc.sigma2 = sigma2;
   sc.phi = phi;
   sc.top = pg_nngp_topology(nn_idx, nn_dist, nn_order, n_spatial, nn);
+  sc.w.assign(n_spatial, 0.0);
   return sc;
+}
+
+inline void pg_check_nngp_locations(int N, int n_spatial, const Rcpp::NumericMatrix& coords) {
+  if (N != n_spatial) {
+    tulpa::stop("The NNGP Gibbs kernel maps observation i to location i, so it "
+               "needs one observation per location: got %d observation(s) for "
+               "%d location(s).", {N, n_spatial});
+  }
+  if (coords.nrow() != n_spatial) {
+    tulpa::stop("`coords` has %d row(s) but `n_spatial` is %d.",
+               {static_cast<int>(coords.nrow()), n_spatial});
+  }
 }
 
 // One NNGP scale's step inside a Polya-Gamma sweep with one observation per

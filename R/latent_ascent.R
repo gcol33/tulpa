@@ -1036,7 +1036,7 @@ tulpa_latent_ascent <- function(make_oracle, em_fit, offset_of,
 
   n_quad <- control[["n_quad"]]
   if (is.null(n_quad)) n_quad <- 5L
-  n_quad <- max(1L, as.integer(n_quad))
+  n_quad <- .check_n_quad(n_quad)
 
   # ---- field setup ----
   Ffield <- NULL; tau <- NULL; Q <- NULL

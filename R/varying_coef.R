@@ -1,3 +1,16 @@
+.varying_coef_terms <- function(terms) {
+  if (inherits(terms, "formula")) {
+    list(type = "formula", formula = terms)
+  } else if (is.numeric(terms)) {
+    list(type = "index", indices = as.integer(terms))
+  } else if (is.character(terms)) {
+    list(type = "names", names = terms)
+  } else {
+    stop("`terms` must be a formula, integer vector, or character vector",
+         call. = FALSE)
+  }
+}
+
 # Shared extractor for spatially- and temporally-varying coefficient
 # posteriors. svc() and tvc() differ only in the fit slot they read, the field
 # names inside it, the not-fitted message, and the posterior object they build;
@@ -199,16 +212,10 @@
   draws <- object$draws
 
   results <- lapply(seq_len(n_terms), function(j) {
-    term_draws <- draws[, , j]
+    term_draws <- .varying_term_draws(draws, j)
     lead <- lead_cols(j)
-    stats <- data.frame(
-      mean = colMeans(term_draws),
-      sd = apply(term_draws, 2, sd),
-      t(apply(term_draws, 2, quantile, probs = probs))
-    )
+    stats <- .effect_draw_summary(term_draws, probs)
     summaries <- cbind(lead, stats)
-    q_start <- ncol(lead) + 3L
-    names(summaries)[q_start:ncol(summaries)] <- paste0("q", probs * 100)
     rownames(summaries) <- NULL
     summaries
   })
@@ -221,6 +228,20 @@
     term_names = object$term_names,
     class = c(summary_class, "data.frame")
   )
+}
+
+.varying_term_draws <- function(draws, term) {
+  matrix(draws[, , term, drop = FALSE], nrow = dim(draws)[1L],
+         ncol = dim(draws)[2L])
+}
+
+.varying_plot_term <- function(term, term_names) {
+  if (is.character(term)) term <- match(term, term_names)
+  if (length(term) != 1L || !is.numeric(term) || !is.finite(term) ||
+      term != trunc(term) || term < 1L || term > length(term_names)) {
+    stop("Select one term by its name or 1-based index.", call. = FALSE)
+  }
+  term
 }
 
 # Shared print for the classed tables the posterior accessors and diagnostics

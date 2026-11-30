@@ -238,6 +238,19 @@ test_that("the joint arm reads a censored / truncated phi as a variance", {
     responses = list(y = list(y = y, X = X, family = "gaussian", phi = 0.25)),
     prior = list(), control = list(progress = FALSE))
   expect_equal(fit_at(0.25), g$log_marginal, tolerance = 1e-8)
+  arm <- list(y = y, X = X, family = "interval_gaussian", phi = 0.25,
+              lower = y, upper = y)
+  bounded <- function(a) tulpa_nested_laplace_joint(
+    list(y = a), prior = list(), control = list(progress = FALSE))
+  cens <- bounded(arm)
+  nd <- list(X = X[1:2, , drop = FALSE])
+  expect_equal(predict(cens, nd, type = "response", se.fit = TRUE),
+               predict(cens, nd, type = "link", se.fit = TRUE))
+  expect_equal(nrow(compare_models(cens, g)), 2L)
+  arm$upper[1] <- Inf
+  interval <- bounded(arm)
+  expect_error(compare_models(cens, interval), "same observations")
+  expect_error(compare_models(g, interval), "same observations")
 })
 
 test_that("coverage of beta and sigma at 30% censoring holds over seeds", {
@@ -260,4 +273,21 @@ test_that("coverage of beta and sigma at 30% censoring holds over seeds", {
   }, logical(2)))
   expect_gte(mean(cov[, "b1"]), 0.85)
   expect_gte(mean(cov[, "s"]), 0.85)
+})
+
+test_that("remote Gaussian truncation samples the conditional tail", {
+  set.seed(43)
+  n <- 4000
+  for (upper in c(40.1, Inf)) {
+    for (direction in c(-1, 1)) {
+      bounds <- sort(direction * c(40, upper))
+      y <- direction * tulpa:::.bound_sample(numeric(n), "truncated_gaussian",
+                        list(lower = bounds[1], upper = bounds[2]), 1)
+      expect_true(all(is.finite(y) & y > 40 & y < upper))
+      # P(Y > t | 40 < Y < upper), evaluated relative to P(Y > 40).
+      ratio <- function(t) exp(pnorm(-t, log.p = TRUE) - pnorm(-40, log.p = TRUE))
+      target <- (ratio(40.02) - ratio(upper)) / (1 - ratio(upper))
+      expect_lt(abs(mean(y > 40.02) - target), 0.035)
+    }
+  }
 })

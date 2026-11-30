@@ -41,6 +41,7 @@
   n   <- length(x)
   if (n < 2L) return(NA_real_)
   binwidth <- diff(x)
+  if (all(binwidth == 0)) return(0)
   px <- cumsum(wp / sum(wp)); px <- px[-n]
   qx <- cumsum(wq / sum(wq)); qx <- qx[-n]
   px_int <- sum(px * binwidth); qx_int <- sum(qx * binwidth)
@@ -50,7 +51,7 @@
                 na.rm = TRUE) + 0.5 / log(2) * (px_int - qx_int)
   bound <- px_int + qx_int
   if (!is.finite(bound) || bound <= 0) return(NA_real_)
-  sqrt((cjs_pq + cjs_qp) / bound)
+  sqrt(max(0, (cjs_pq + cjs_qp) / bound))
 }
 
 # Symmetric CJS distance between the base (uniform-weight) and power-scaled
@@ -58,15 +59,13 @@
 .cjs_dist_ps <- function(x, w_base, w_scaled) {
   a <- .cjs_identical(x, w_base, w_scaled)
   b <- .cjs_identical(-x, w_base, w_scaled)
+  if (is.na(a) && is.na(b)) return(NA_real_)
   max(a, b, na.rm = TRUE)
 }
 
 # PSIS-smoothed, normalized importance weights for log-ratios (alpha-1)*comp.
 .ps_smoothed_weights <- function(log_ratios) {
-  ps <- tulpa_psis(log_ratios)
-  lw <- ps$log_weights
-  w  <- exp(lw - max(lw))
-  w / sum(w)
+  exp(tulpa_psis(log_ratios)$log_weights)
 }
 
 # Draw from N(mu, Sigma) via Cholesky, returning an [n x p] matrix named by mu.
@@ -86,7 +85,7 @@
 
 # Fixed-effect posterior draws [S x p] with columns ordered by `bnm`, from the
 # same source .tulpa_eta_draws() reads: .fixed_coef_draws() -- a fit's genuine
-# draws when present (genuine = TRUE), otherwise a synthesized draw from the
+# draws and their row indices when present, otherwise a synthesized draw from the
 # (Laplace / Gaussian) fixed-effect posterior N(coef, vcov). Seeded so a
 # synthesized draw here is bit-for-bit the one .ps_component_loglik()'s own
 # .tulpa_eta_draws() call reproduces from the same seed.
@@ -98,7 +97,7 @@
     stop("Power-scaling needs the fixed-effect posterior: the fit exposes ",
          "neither draws nor a usable coef()/vcov().", call. = FALSE)
   }
-  list(B = cd$beta[, bnm, drop = FALSE], genuine = !is.null(.fixed_draws_mat(fit)))
+  list(B = cd$beta[, bnm, drop = FALSE], rows = cd$keep)
 }
 
 # Per-draw total log-likelihood the fit's own linear predictor carries: fixed
@@ -113,16 +112,13 @@
 
 # Per-draw fixed-effect Gaussian log-prior at prior = list(mean, sd).
 .ps_component_logprior <- function(B, prior) {
-  p  <- ncol(B)
-  mu <- rep_len(prior$mean %||% 0, p)
-  sd <- prior$sd
-  if (is.null(sd)) {
-    stop("Prior-component sensitivity needs the fixed-effect prior the fit ",
-         "used: pass `prior = list(mean =, sd =)`.", call. = FALSE)
+  pr <- .normalize_beta_prior(prior, ncol(B))
+  # An unpenalized coefficient (sd = Inf) has constant log prior.
+  lp <- numeric(nrow(B))
+  for (j in which(is.finite(pr$sd))) {
+    lp <- lp + stats::dnorm(B[, j], pr$mean[j], pr$sd[j], log = TRUE)
   }
-  sd <- rep_len(sd, p)
-  rowSums(vapply(seq_len(p), function(j)
-    stats::dnorm(B[, j], mu[j], sd[j], log = TRUE), numeric(nrow(B))))
+  lp
 }
 
 #' Power-scaling prior / likelihood sensitivity
@@ -147,8 +143,8 @@
 #' of the hyperparameter prior by the same reweighting; `NA` otherwise.
 #'
 #' @param fit A `tulpa_fit` fitted through [tulpa()] (fixed-effect / GLMM;
-#'   spatial / temporal-field fits and nested-Laplace outer-grid mixture fits,
-#'   e.g. a `latent()` block or a random-slope redirect, are rejected).
+#'   categorical fits, spatial / temporal-field fits and fits whose predictors
+#'   are resampled from a nested-Laplace outer grid are unsupported).
 #' @param prior The Gaussian fixed-effect prior the fit used, as
 #'   `list(mean =, sd =)` (scalars recycled). Required for the prior component;
 #'   omit to compute the likelihood component only.
@@ -183,11 +179,13 @@ tulpa_powerscale_sensitivity <- function(fit, prior = NULL,
   if (!is.null(fit$spatial) || !is.null(fit$temporal) ||
       !is.null(fit$temporal_field) || !is.null(fit$spatial_fields) ||
       !is.null(fit$temporal_fields) || !is.null(fit$field_eta_contrib) ||
-      identical(.tulpa_linpred_source(fit), "grid_mixture")) {
-    stop("Power-scaling sensitivity is not supported for spatial / ",
-         "temporal-field fits, or a nested-Laplace outer-grid mixture fit ",
-         "(e.g. a `latent()` block or a random-slope redirect).",
+      .tulpa_linpred_source(fit) %in% c("grid_mixture", "field_mixture")) {
+    stop("Power-scaling sensitivity is not supported for spatial or ",
+         "temporal-field fits, or predictors resampled from a nested-Laplace outer grid.",
          call. = FALSE)
+  }
+  if (inherits(fit, "tulpa_categorical")) {
+    stop("Power-scaling sensitivity is not supported for categorical fits.", call. = FALSE)
   }
   if (is.null(fit$formula)) {
     stop("Power-scaling sensitivity needs the fit's engine formula, which ",
@@ -198,22 +196,26 @@ tulpa_powerscale_sensitivity <- function(fit, prior = NULL,
     stop("Power-scaling sensitivity needs a single built-in family name; ",
          "this fit's family is not one.", call. = FALSE)
   }
+  .check_unit_interval(lower_alpha, "lower_alpha")
+  .check_scalar_in(upper_alpha, "upper_alpha", "Power-scaling", 1, Inf,
+                   "must exceed 1")
+  .check_scalar(threshold, "threshold")
+  if (threshold < 0) stop("`threshold` must be non-negative.", call. = FALSE)
   bnm <- names(stats::coef(fit))
   fd  <- .ps_fixed_draws(fit, bnm)
   B   <- fd$B
   S   <- nrow(B)
   w_base <- rep(1 / S, S)
 
-  la <- as.numeric(lower_alpha); ua <- as.numeric(upper_alpha)
   grad_for <- function(comp) {
-    wl <- .ps_smoothed_weights((la - 1) * comp)
-    wu <- .ps_smoothed_weights((ua - 1) * comp)
+    wl <- .ps_smoothed_weights((lower_alpha - 1) * comp)
+    wu <- .ps_smoothed_weights((upper_alpha - 1) * comp)
     vapply(seq_len(ncol(B)), function(j) {
       x  <- B[, j]
       dl <- .cjs_dist_ps(x, w_base, wl)
       du <- .cjs_dist_ps(x, w_base, wu)
       # Mean of the one-sided gradients (priorsense powerscale_divergence_gradients).
-      0.5 * (du / log2(ua) + (-1) * dl / log2(la))
+      0.5 * (du / log2(upper_alpha) - dl / log2(lower_alpha))
     }, numeric(1))
   }
 
@@ -233,9 +235,10 @@ tulpa_powerscale_sensitivity <- function(fit, prior = NULL,
   # synthesized-Gaussian fallback has no row alignment with them.
   hyper_lp <- fit$hyper_log_prior_draws
   hyper_s  <- rep(NA_real_, ncol(B))
-  if (!is.null(hyper_lp) && isTRUE(fd$genuine) && length(hyper_lp) == S &&
+  if (!is.null(hyper_lp) && !is.null(fd$rows) &&
+      length(hyper_lp) == (nrow(fit$draws) %||% nrow(fit$beta)) &&
       all(is.finite(hyper_lp))) {
-    hyper_s <- grad_for(hyper_lp)
+    hyper_s <- grad_for(hyper_lp[fd$rows])
   }
 
   diagnosis <- ifelse(

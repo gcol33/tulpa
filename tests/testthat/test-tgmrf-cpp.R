@@ -19,6 +19,33 @@
 # inst/examples/tgmrf_periodic_ar1.cpp exactly.
 skip_on_cran()
 
+test_that("rebuilding a compiled block preserves neighbouring cache entries", {
+  dir <- withr::local_tempdir()
+  src <- file.path(dir, "model.cpp")
+  neighbour <- file.path(dir, "model-other")
+  writeLines("// cache key fixture", src)
+  writeLines("unrelated", neighbour)
+  seen <- character()
+  local_mocked_bindings(sourceCpp = function(file, cacheDir, rebuild) {
+    seen <<- c(seen, cacheDir)
+    stop("compile intercepted")
+  }, .package = "Rcpp")
+  build <- function() tgmrf_cpp(src, id = "test", init = c(x = 1),
+                                cache_dir = dir, rebuild = TRUE)
+  expect_error(build(), "compile intercepted")
+  expect_identical(readLines(neighbour), "unrelated")
+  expect_error(build(), "compile intercepted")
+  writeLines("// different contents", src)
+  expect_error(build(), "compile intercepted")
+  expect_identical(seen[1], seen[2])
+  expect_false(identical(seen[2], seen[3]))
+  expect_error(tgmrf_cpp(src, "test", Inf), "finite")
+  local_mocked_bindings(tulpa_cache_dir = function(...) dir, .package = "tulpa")
+  expect_equal(tulpa_cache_clear(), 2L)
+  expect_true(file.exists(neighbour))
+  expect_true(file.exists(src))
+})
+
 make_periodic_ar1_r <- function(n, init,
                                 grid_span = NULL,
                                 theta_grid = NULL) {

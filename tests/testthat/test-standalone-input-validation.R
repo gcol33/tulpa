@@ -49,6 +49,11 @@ test_that("n_quad must be a whole number (tulpa_eb, re_cov_nested, agq_fit)", {
   skip_on_cran_budget()
   s <- .sv_glmm()
   msg <- "`n_quad` must be a single whole number >= 1; got 2.5"
+  d <- data.frame(y = s$y, x = s$X[, 2], g = factor(s$g))
+  for (mode in c("eb", "re_cov_nested")) {
+    expect_error(tulpa(y ~ x + (1 + x | g), d, family = "binomial",
+                       mode = mode, control = list(n_quad = 2.5)), msg)
+  }
   expect_error(tulpa_eb(s$y, NULL, s$X, s$rt, n_quad = 2.5), msg)
   expect_error(tulpa_re_cov_nested(s$y, NULL, s$X, s$rt, n_quad = 2.5), msg)
   expect_error(agq_fit(s$y, s$X, s$g, n_quad = 2.5), msg)

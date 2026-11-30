@@ -38,7 +38,7 @@ tulpa_laplace(
 
 \item{re_list}{List of RE specifications. Each element is a list with:
 \itemize{
-\item \code{idx}: integer vector of group indices (1-based)
+\item \code{idx}: integer vector of group indices (1-based, with 0 for no group)
 \item \code{n_groups}: number of groups
 \item \code{n_coefs}: coefficients per group (1 = intercept-only, >1 = random slopes)
 \item \code{sigma}: per-coefficient RE standard deviation(s), a diagonal covariance
@@ -73,7 +73,8 @@ on the fit was estimated or conditioned on.}
 \item{phi2}{Optional second dispersion: the Student-t degrees of freedom
 (\code{family = "t"}; default 4 when \code{NULL}). Non-spatial path only.}
 
-\item{spatial}{Optional spatial specification (tulpa_spatial object)}
+\item{spatial}{Optional spatial specification (tulpa_spatial object).
+Spatial solvers accept at most one random-intercept term alongside the field.}
 
 \item{weights}{Optional observation weights (numeric vector, length \code{length(y)}).
 Scales each observation's log-density, score and Fisher curvature by the

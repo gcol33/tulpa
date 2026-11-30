@@ -465,9 +465,9 @@ plot_pairs <- function(fit, pars = NULL, highlight_divergent = TRUE,
 #' Energy Bayesian Fraction of Missing Information (E-BFMI)
 #'
 #' Computes E-BFMI (Betancourt 2016) from the per-iteration Hamiltonian
-#' energies an HMC or NUTS sampler records: the variance of the energy
-#' transition between successive iterations over the variance of the marginal
-#' energy. Each chain is diffed separately, since a transition across a chain
+#' energies an HMC or NUTS sampler records. The sum of squared successive
+#' energy changes is divided by the number of draws and by the sample variance
+#' of the energies. Each chain is diffed separately, since a transition across a chain
 #' boundary compares unrelated trajectories, and the lowest chain value is
 #' reported: one badly exploring chain is enough to distrust a fit. Values
 #' below 0.3 indicate that momentum resampling moves the sampler too little
@@ -498,10 +498,11 @@ energy_bfmi <- function(energy, chain = NULL) {
   diffs <- lapply(by_chain, function(e) if (length(e) > 1L) diff(e) else numeric(0))
   per_chain <- vapply(seq_along(by_chain), function(i) {
     e <- by_chain[[i]]; ed <- diffs[[i]]
-    if (length(ed) < 1L || !is.finite(stats::var(e)) || stats::var(e) == 0) {
+    energy_var <- stats::var(e)
+    if (!is.finite(energy_var) || energy_var == 0) {
       return(NA_real_)
     }
-    stats::var(ed) / stats::var(e)
+    (sum(ed^2) / length(e)) / energy_var
   }, numeric(1))
   names(per_chain) <- names(by_chain)
   list(
@@ -520,7 +521,7 @@ energy_bfmi <- function(energy, chain = NULL) {
   if (is.null(energy) || length(energy) < 10) {
     return(list(value = NA_real_, energy_diff = numeric(0)))
   }
-  energy_bfmi(energy, fit$chain_id)
+  energy_bfmi(energy, .tulpa_chain_id(fit, length(energy)))
 }
 
 
@@ -539,15 +540,9 @@ energy_bfmi <- function(energy, chain = NULL) {
   div_idx <- .tulpa_divergent_idx(fit)
   if (is.null(div_idx) || length(div_idx) == 0L) return(np)
 
-  cid <- fit$chain_id
-  if (!is.null(cid) && length(cid) >= max(div_idx)) {
-    chain <- cid[div_idx]
-    iter  <- ave(seq_along(cid), cid, FUN = seq_along)[div_idx]
-  } else {
-    per   <- if (is.matrix(fit$draws)) nrow(fit$draws) %/% n_chain else n_iter
-    chain <- (div_idx - 1L) %/% per + 1L
-    iter  <- (div_idx - 1L) %% per + 1L
-  }
+  cid <- .tulpa_chain_id(fit, .tulpa_draw_count(fit))
+  chain <- cid[div_idx]
+  iter <- ave(seq_along(cid), cid, FUN = seq_along)[div_idx]
   hit <- chain >= 1L & chain <= n_chain & iter >= 1L & iter <= n_iter
   for (k in which(hit)) {
     np$Value[np$Chain == chain[k] & np$Iteration == iter[k]] <- 1
@@ -999,6 +994,10 @@ diagnostic_summary <- function(fit, quiet = FALSE) {
         status <- "WARN"
       }
     }
+    if (.tulpa_incomplete_mixing(diag)) {
+      recommendations <- c(recommendations, "Rhat or bulk-ESS unavailable for one or more parameters")
+      status <- "WARN"
+    }
   }
 
   # Check divergences (HMC only)
@@ -1007,7 +1006,7 @@ diagnostic_summary <- function(fit, quiet = FALSE) {
     result$n_divergent <- n_div
 
     # Calculate percentage
-    n_samples <- nrow(fit$draws) %||% 0
+    n_samples <- .tulpa_draw_count(fit)
     if (n_samples > 0) {
       result$divergent_pct <- 100 * n_div / n_samples
     }
@@ -1408,48 +1407,38 @@ plot_diagnostics <- function(fit, pars = NULL) {
     return(invisible(NULL))
   }
 
-  if (!requireNamespace("patchwork", quietly = TRUE)) {
-    message("plot_diagnostics() requires patchwork for layout.")
-    message("Install with: install.packages('patchwork')")
-    message("Using sequential plots instead...")
-
-    # Fall back to sequential plots
-    print(plot_rhat(fit))
-    print(plot_ess(fit))
-    return(invisible(NULL))
-  }
-
   # Create individual plots
   p_rhat <- plot_rhat(fit) + ggplot2::ggtitle("Rhat")
   p_ess <- plot_ess(fit) + ggplot2::ggtitle("ESS (bulk)")
 
-  # Trace plot for worst parameter
-  diag <- tryCatch(.tulpa_diagnostics(fit), error = function(e) NULL)
-  if (!is.null(diag)) {
-    main_pars <- select_main_params(diag$parameter)
-    diag <- diag[diag$parameter %in% main_pars, ]
-    # which.max() returns integer(0) when every rhat is NA (all-constant
-    # parameters), which would make worst_par length-0 and error at the `%in%`
-    # test below; fall back to the first draws column.
+  draws_array <- .tulpa_draws_array(fit)
+  available <- dimnames(draws_array)[[3L]]
+  if (is.null(pars)) {
+    diag <- tryCatch(.tulpa_diagnostics(fit), error = function(e) NULL)
+    if (!is.null(diag)) {
+      diag <- diag[diag$parameter %in% select_main_params(diag$parameter), , drop = FALSE]
+    }
     wi <- which.max(diag$rhat)
-    worst_par <- if (length(wi)) diag$parameter[wi] else colnames(fit$draws)[1]
-  } else {
-    worst_par <- colnames(fit$draws)[1]
+    pars <- if (length(wi)) diag$parameter[wi] else utils::head(available, 1L)
+  } else if (!is.character(pars) || !length(pars) || !all(pars %in% available)) {
+    stop("`pars` must name parameters present in the draws.", call. = FALSE)
   }
 
-  # Create trace plot
-  draws_array <- get_draws_array(fit)$draws
-  if (length(worst_par) && worst_par %in% dimnames(draws_array)[[3]]) {
-    trace_data <- data.frame(
-      iteration = seq_len(dim(draws_array)[1]),
-      value = draws_array[, 1, worst_par]
-    )
-
-    p_trace <- ggplot2::ggplot(trace_data, ggplot2::aes(x = .data$iteration, y = .data$value)) +
-      ggplot2::geom_line(color = tulpa_diag_colors$chain[1], alpha = 0.7) +
-      ggplot2::labs(title = paste("Trace:", worst_par), x = "Iteration", y = "Value") +
-      theme_tulpa() +
-      ggplot2::theme(plot.title = ggplot2::element_text(hjust = 0.5, face = "bold"))
+  if (length(pars)) {
+    pars <- unique(pars)
+    trace_data <- expand.grid(iteration = seq_len(dim(draws_array)[1L]),
+                              chain = factor(seq_len(dim(draws_array)[2L])),
+                              parameter = pars, KEEP.OUT.ATTRS = FALSE)
+    trace_data$value <- as.vector(draws_array[, , pars, drop = FALSE])
+    p_trace <- ggplot2::ggplot(trace_data, ggplot2::aes(
+      x = .data$iteration, y = .data$value, colour = .data$chain)) +
+      ggplot2::geom_line(alpha = 0.7) +
+      ggplot2::labs(title = paste("Trace:", paste(pars, collapse = ", ")),
+                    x = "Iteration", y = "Value", colour = "Chain") +
+      theme_tulpa()
+    if (length(pars) > 1L) {
+      p_trace <- p_trace + ggplot2::facet_wrap(~ parameter, scales = "free_y")
+    }
   } else {
     p_trace <- ggplot2::ggplot() +
       ggplot2::annotate("text", x = 0.5, y = 0.5, label = "No trace available") +
@@ -1457,7 +1446,7 @@ plot_diagnostics <- function(fit, pars = NULL) {
   }
 
   # Bottom right: Energy or ACF
-  if (fit$backend == "hmc" && !is.null(fit$energy)) {
+  if (identical(fit$backend, "hmc") && !is.null(fit$energy)) {
     p_br <- plot_energy(fit)
   } else {
     p_br <- plot_acf(fit, n_pars = 1)
@@ -1467,6 +1456,12 @@ plot_diagnostics <- function(fit, pars = NULL) {
   if (is.null(p_rhat)) p_rhat <- ggplot2::ggplot() + ggplot2::theme_void()
   if (is.null(p_ess)) p_ess <- ggplot2::ggplot() + ggplot2::theme_void()
   if (is.null(p_br)) p_br <- ggplot2::ggplot() + ggplot2::theme_void()
+
+  if (!requireNamespace("patchwork", quietly = TRUE)) {
+    message("Printing diagnostic panels separately. Install patchwork for a combined layout.")
+    for (panel in list(p_rhat, p_ess, p_trace, p_br)) print(panel)
+    return(invisible(NULL))
+  }
 
   # Combine with patchwork
   combined <- (p_rhat + p_ess) / (p_trace + p_br) +
@@ -1708,7 +1703,7 @@ n_divergent <- function(fit) {
 #' @param quiet Logical; if TRUE, suppress messages (default FALSE).
 #'
 #' @return Invisibly, `TRUE` if all checks pass, `FALSE` if any fail, or `NA`
-#'   for a non-chain (approximation) fit where Rhat/ESS do not apply.
+#'   when convergence cannot be assessed (including non-chain fits).
 #'
 #' @examples
 #' \donttest{
@@ -1738,13 +1733,6 @@ check_diagnostics <- function(fit, rhat_threshold = 1.01, ess_threshold = 400,
 
   issues <- character(0)
   diag <- tryCatch(.tulpa_diagnostics(fit), error = function(e) NULL)
-  if (is.null(diag)) {
-    # A chain fit too short to diagnose (< 4 draws/chain) yields no Rhat/ESS;
-    # do not fall through to a spurious "checks passed" on divergences alone.
-    if (!quiet) message("Insufficient draws to assess convergence ",
-                        "(need >= 4 draws per chain); Rhat/ESS not computed.")
-    return(invisible(NA))
-  }
   if (!is.null(diag)) {
     main_pars <- select_main_params(diag$parameter)
     diag <- diag[diag$parameter %in% main_pars, , drop = FALSE]
@@ -1766,6 +1754,10 @@ check_diagnostics <- function(fit, rhat_threshold = 1.01, ess_threshold = 400,
   }
 
   ok <- length(issues) == 0L
+  if (ok && .tulpa_incomplete_mixing(diag)) {
+    if (!quiet) message("Insufficient draws or undefined Rhat/bulk-ESS to assess convergence.")
+    return(invisible(NA))
+  }
   if (!quiet) {
     if (ok) {
       message("Convergence checks passed (Rhat, bulk-ESS, divergences).")

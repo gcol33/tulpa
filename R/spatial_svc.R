@@ -86,18 +86,7 @@ spatial_svc <- function(coords,
 
   coord_vars <- .parse_coord_spec(coords, "svc()")
 
-  # Parse terms specification
-  if (inherits(terms, "formula")) {
-    # Will be resolved against design matrix later
-    terms_spec <- list(type = "formula", formula = terms)
-  } else if (is.numeric(terms)) {
-    terms_spec <- list(type = "index", indices = as.integer(terms))
-  } else if (is.character(terms)) {
-    terms_spec <- list(type = "names", names = terms)
-  } else {
-    stop("`terms` must be a formula, integer vector, or character vector",
-         call. = FALSE)
-  }
+  terms_spec <- .varying_coef_terms(terms)
 
   # Validate nn (only relevant for NNGP)
   if (approx == "nngp") {
@@ -527,17 +516,9 @@ print.tulpa_svc_summary <- function(x, ...) {
 #' @export
 plot.tulpa_svc_posterior <- function(x, term = 1, type = "mean", ...) {
 
-  if (is.character(term)) {
-    term_idx <- match(term, x$term_names)
-    if (is.na(term_idx)) {
-      stop("Term not found: ", term, call. = FALSE)
-    }
-  } else {
-    term_idx <- term
-  }
-
+  term_idx <- .varying_plot_term(term, x$term_names)
   term_name <- x$term_names[term_idx]
-  draws <- x$draws[, , term_idx]
+  draws <- .varying_term_draws(x$draws, term_idx)
 
   # Compute summary to plot
   if (type == "mean") {
@@ -546,7 +527,7 @@ plot.tulpa_svc_posterior <- function(x, term = 1, type = "mean", ...) {
   } else if (type == "sd") {
     values <- apply(draws, 2, sd)
     title <- paste("SVC:", term_name, "(posterior SD)")
-  } else if (grepl("^q[0-9]+", type)) {
+  } else if (grepl("^q[0-9]+([.][0-9]+)?$", type)) {
     prob <- as.numeric(gsub("q", "", type)) / 100
     values <- apply(draws, 2, quantile, probs = prob)
     title <- paste0("SVC: ", term_name, " (", type, ")")

@@ -179,9 +179,8 @@ inline void mixture_eta_weights_double(
     const std::string& family, double phi, double phi2,
     double* grad, double* neg_hess
 ) {
-    const double pi = (logit_zi >= 0.0)
-        ? 1.0 / (1.0 + std::exp(-logit_zi))
-        : std::exp(logit_zi) / (1.0 + std::exp(logit_zi));
+    const double pi = pi_from_logit(logit_zi);
+    const double q = pi_from_logit(-logit_zi);
 
     if (y != 0.0) {
         const GradHess gh = grad_hess_for_family(y, n_trials, eta_count,
@@ -191,7 +190,7 @@ inline void mixture_eta_weights_double(
         neg_hess[0] = gh.neg_hess;
         neg_hess[1] = 0.0;
         neg_hess[2] = 0.0;
-        neg_hess[3] = pi * (1.0 - pi);
+        neg_hess[3] = pi * q;
         return;
     }
 
@@ -200,40 +199,28 @@ inline void mixture_eta_weights_double(
         // predictor carries no gradient or curvature here and the cross term
         // vanishes. Taken as a limit rather than through the -Inf density.
         grad[0]     = 0.0;
-        grad[1]     = 1.0 - pi;
+        grad[1]     = q;
         neg_hess[0] = 0.0;
         neg_hess[1] = 0.0;
         neg_hess[2] = 0.0;
-        neg_hess[3] = pi * (1.0 - pi);
+        neg_hess[3] = pi * q;
         return;
     }
 
-    // y == 0: differentiate log D, D = pi + (1 - pi) p0, through both
-    // predictors. s0 / w0 are the base score and observed curvature at y = 0 --
-    // observed, not the Newton working weight, because this branch
-    // differentiates the density itself rather than taking an expectation.
-    // A zero-truncated base gives p0 = 0 here, which zeroes D_eta, D_ee and
-    // D_ez and leaves the hurdle model, so s0 and w0 need only be finite.
-    const double p0 = std::exp(log_lik_for_family(0.0, n_trials, eta_count,
-                                                  family, phi, phi2));
+    // Given a zero, structural-to-count posterior log odds are z - log(p0).
+    const double lp0 = log_lik_for_family(0.0, n_trials, eta_count,
+                                          family, phi, phi2);
+    const double structural = pi_from_logit(logit_zi - lp0);
+    const double count = pi_from_logit(lp0 - logit_zi);
+    const double mix = structural * count;
     const GradHess gh0 = obs_grad_hess_for_family(0.0, n_trials, eta_count,
                                                   family, phi, phi2);
-    const double s0 = gh0.grad;
-    const double w0 = gh0.neg_hess;
+    grad[0] = count * gh0.grad;
+    grad[1] = structural * q * (-std::expm1(lp0));
 
-    const double D     = pi + (1.0 - pi) * p0;
-    const double D_eta = (1.0 - pi) * p0 * s0;
-    const double D_z   = pi * (1.0 - pi) * (1.0 - p0);
-    const double D_ee  = (1.0 - pi) * p0 * (s0 * s0 - w0);
-    const double D_zz  = (1.0 - p0) * pi * (1.0 - pi) * (1.0 - 2.0 * pi);
-    const double D_ez  = -pi * (1.0 - pi) * p0 * s0;
-
-    grad[0] = D_eta / D;
-    grad[1] = D_z / D;
-
-    const double nh_ee = -(D_ee / D - (D_eta / D) * (D_eta / D));
-    const double nh_zz = -(D_zz / D - (D_z / D) * (D_z / D));
-    const double nh_ez = -(D_ez / D - D_eta * D_z / (D * D));
+    const double nh_ee = count * gh0.neg_hess - (mix * gh0.grad) * gh0.grad;
+    const double nh_zz = pi * q - mix;
+    const double nh_ez = mix * gh0.grad;
 
     neg_hess[0] = nh_ee;
     neg_hess[1] = nh_ez;

@@ -24,6 +24,7 @@
   responses <- object$responses
   arm_names <- names(responses) %||% paste0("arm", seq_along(responses))
   k <- .joint_predict_arm(arm, arm_names)
+  if (type == "response") .joint_check_builtin_response(responses[[k]], "predict()")
   nd <- .joint_predict_newdata(newdata, as.matrix(responses[[k]]$X),
                                arm_names[k])
   n_new <- nrow(nd$X)
@@ -64,7 +65,7 @@
 
   family <- responses[[k]]$family %||% "gaussian"
   phi <- responses[[k]]$phi %||% 1.0
-  to_resp <- function(e) family_response_mean(e, family, phi = phi)
+  to_resp <- function(e) .response_mean(e, NULL, family, phi = phi)
   if (!se.fit) {
     eta <- as.numeric(crossprod(w[on] / sum(w[on]), mu[on, , drop = FALSE]))
     return(if (type == "response") to_resp(eta) else eta)
@@ -89,12 +90,12 @@
          "to predict with `arm` (", paste(arm_names, collapse = ", "), ").",
          call. = FALSE)
   }
-  k <- if (is.character(arm)) match(arm, arm_names) else as.integer(arm)
-  if (length(k) != 1L || is.na(k) || k < 1L || k > length(arm_names)) {
+  k <- if (is.character(arm)) match(arm, arm_names) else arm
+  if (length(k) != 1L || !.valid_one_based_indices(k, length(arm_names))) {
     stop("`arm` must name one of the fit's arms (",
          paste(arm_names, collapse = ", "), ") or index it.", call. = FALSE)
   }
-  k
+  as.integer(k)
 }
 
 # `newdata` for a joint fit: `X` (the arm's design at the new rows), and as the
@@ -114,6 +115,20 @@
   if (ncol(X) != ncol(X_fit)) {
     stop("`newdata$X` has ", ncol(X), " columns; arm '", arm_name, "' was ",
          "fitted with ", ncol(X_fit), ".", call. = FALSE)
+  }
+  fit_names <- colnames(X_fit)
+  new_names <- colnames(X)
+  if (length(fit_names) && length(new_names) &&
+      all(nzchar(fit_names)) && all(nzchar(new_names)) &&
+      !identical(fit_names, new_names)) {
+    if (anyDuplicated(fit_names) || anyDuplicated(new_names) ||
+        !setequal(fit_names, new_names)) {
+      stop("`newdata$X` must have the fitted arm's design columns.", call. = FALSE)
+    }
+    X <- X[, fit_names, drop = FALSE]
+  }
+  if (!is.numeric(X) || any(!is.finite(X))) {
+    stop("`newdata$X` must be a finite numeric design matrix.", call. = FALSE)
   }
   storage.mode(X) <- "double"
   n <- nrow(X)
@@ -135,11 +150,13 @@
   }
   re_idx <- newdata$re_idx
   if (!is.null(re_idx)) {
-    re_idx <- as.integer(re_idx)
-    if (length(re_idx) != n) {
-      stop("`newdata$re_idx` must have one entry per row (", n, ").",
+    known <- re_idx[!is.na(re_idx)]
+    if (length(re_idx) != n || (length(known) &&
+        !.valid_one_based_indices(known, .Machine$integer.max, allow_zero = TRUE))) {
+      stop("`newdata$re_idx` must have one non-negative integer or NA per row (", n, ").",
            call. = FALSE)
     }
+    re_idx <- as.integer(re_idx)
   }
   list(X = X, n = n, coords = coords, offset = offset, re_idx = re_idx,
        index = newdata$index, weight = newdata$weight, basis = newdata$basis,
@@ -210,6 +227,9 @@
     }
   }
   a$X <- nd$X
+  # These rows have predictors only. The raw responses belong to the fitted
+  # groups and their lengths need not match the prediction design.
+  a$beta_y <- NULL
   a$predict_rows <- TRUE
   if (!is.null(nd$offset) || length(a$offset)) {
     a$offset <- nd$offset %||% rep(0, n)
@@ -266,12 +286,12 @@
          "row's unit in `newdata$index` (a list with one integer vector per ",
          "block, by position, `b", b, "` or the block's name).", call. = FALSE)
   }
-  v <- as.integer(v)
-  if (length(v) != n || anyNA(v)) {
+  if (length(v) != n || !.valid_one_based_indices(v, .Machine$integer.max,
+                                                  allow_zero = TRUE)) {
     stop("`newdata$index` for ", label, " must hold ", n, " units, one per ",
          "row, none missing.", call. = FALSE)
   }
-  v
+  as.integer(v)
 }
 
 # A per-row entry of block `b` given in `newdata` (`field` one of `weight`,

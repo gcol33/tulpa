@@ -488,7 +488,7 @@
   if (!identical(record$method, "exact") || !isTRUE(record$outer$applied)) return(NULL)
   D <- ncol(record$cell_modes)
   idx <- idx %||% seq_len(D)
-  if (!is.numeric(idx) || anyNA(idx) || any(idx < 1L | idx > D | idx != floor(idx))) {
+  if (!.valid_one_based_indices(idx, D)) {
     stop("`idx` must index the corrected latent vector.", call. = FALSE)
   }
   ds <- .subspace_joint_draws(record$cell_draws, record$cell_modes, fit$weights, n)

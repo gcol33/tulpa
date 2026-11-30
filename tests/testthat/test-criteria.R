@@ -17,6 +17,15 @@ test_that("group must match n_obs", {
 
 test_that("tulpa_loglik requires dimensions for a generator", {
   expect_error(tulpa_loglik(function(cols) NULL), "n_obs")
+  expect_error(tulpa_loglik(identity, 1.5, 4), "n_obs")
+  expect_error(tulpa_loglik(identity, 3, 2^31), "n_draws")
+  block <- function(cols) matrix(-1, 2L, length(cols))
+  expect_error(tulpa_loglik(block, 3.5, 2), "n_obs")
+  short <- tulpa_loglik(block, 3, 4)
+  expect_error(tulpa_criteria(short, "waic"), "4 rows and 3 columns")
+  expect_error(wbic(short), "4 rows and 3 columns")
+  valid <- tulpa_loglik(block, 3, 2)
+  expect_equal(tulpa_criteria(valid, "waic", chunk_size = 2)$elpd_waic, -3)
 })
 
 test_that("tulpa_pit is uniform under a correct continuous model", {
@@ -35,6 +44,22 @@ test_that("tulpa_pit(log_lik =) needs the log-lik and cdf shapes to agree", {
   expect_error(tulpa_pit(Fu, log_lik = ll), "numbers of observations")
   expect_error(tulpa_pit(matrix(stats::runif(10 * 5), 10, 5), log_lik = ll),
                "draws \\(rows\\)")
+  for (likelihood in list(NULL, ll)) {
+    expect_error(tulpa_pit(matrix(0.8, 20, 5), matrix(0.2, 21, 5),
+                           log_lik = likelihood), "same number of draws")
+  }
+})
+
+test_that("aggregate criteria require comparable observed data", {
+  fit <- structure(list(y = c(1, 0, 1), N = 3L, log_evidence = -2,
+                        tempered_draws = list(log_lik = matrix(-1, 5, 3)),
+                        tempered_beta = 1 / log(3)), class = "tulpa_fit")
+  other <- fit
+  other$y <- rev(1:3)
+  for (criterion in c("wbic", "loglik")) {
+    expect_error(compare_models(fit, other, criterion = criterion), "same observations")
+    expect_equal(nrow(compare_models(fit, fit, criterion = criterion)), 2L)
+  }
 })
 
 skip_on_cran_budget()
@@ -248,4 +273,127 @@ test_that("model_average pseudo-BMA weights reproduce loo::pseudobma_weights", {
     suppressWarnings(loo::loo(d2$ll, r_eff = NA))$pointwise[, "elpd_loo"])
   ref <- as.numeric(loo::pseudobma_weights(lpd, BB = FALSE))
   expect_equal(unname(avg$weights), ref, tolerance = 1e-6)
+})
+
+test_that("WAIC variance survives a large constant in each log density", {
+  ll <- matrix(-1e8 + c(-1, 0, 1), ncol = 1L)
+  expect_equal(tulpa_criteria(ll, criteria = "waic")$p_waic, var(ll[, 1]))
+})
+
+test_that("comparison rejects different observation sets and row orders", {
+  skip_on_cran()
+  d <- data.frame(y = 1:12)
+  fit <- function(data) tulpa(y ~ 1, data, phi = 1, mode = "laplace")
+  full <- fit(d)
+  expect_error(compare_models(full, fit(d[1:6, , drop = FALSE])), "same observations")
+  expect_error(compare_models(full, fit(d[12:1, , drop = FALSE])), "same observations")
+})
+
+test_that("weighted scores remove a whole row including its weight", {
+  skip_on_cran()
+  d <- data.frame(y = c(1, 0, 1, 0, 20))
+  w <- c(1, 2, 1, 2, 0)
+  f <- tulpa(y ~ 1, d, weights = w, phi = 1, mode = "laplace")
+  unweighted <- f
+  unweighted$obs_weights <- NULL
+  ll <- pointwise_loglik(f)
+  expect_equal(ll, sweep(pointwise_loglik(unweighted), 2, w, "*"))
+  cv <- tulpa_kfold(f, d, folds = c(1, 2, 3, 1, 2))
+  expect_equal(cv$pointwise[5L], 0)
+})
+
+test_that("rare outcomes retain their log probabilities at extreme predictors", {
+  skip_on_cran()
+  d <- data.frame(y = c(1, 0, 0, 1), off = c(-100, 0, 0, 0))
+  for (fam in c("poisson", "binomial")) {
+    m <- tulpa(y ~ 1 + offset(off), d, family = fam, mode = "laplace",
+               beta_prior = list(mean = 0, sd = .001))
+    e <- posterior_linpred(m, seed = 285603L)[, 1]
+    ref <- if (fam == "poisson") e - exp(e) else plogis(e, log.p = TRUE)
+    expect_equal(as.numeric(pointwise_loglik(m)[, 1]), as.numeric(ref))
+  }
+})
+
+test_that("model averaging matches multinomial probabilities by class", {
+  skip_on_cran()
+  d <- data.frame(y = factor(rep(letters[1:3], c(12, 7, 5))))
+  a <- tulpa(y ~ 1, d, family = "multinomial", control = list(seed = 1))
+  b <- tulpa(y ~ 1, d, family = "multinomial", baseline = "a", control = list(seed = 2))
+  m <- model_average(a, b, weights = "waic")
+  expect_equal(m$averaged, fitted(a) * m$weights[1] + fitted(b)[, a$classes] * m$weights[2])
+})
+
+test_that("model comparisons reject ambiguous model names", {
+  a <- list(n_params = 1)
+  expect_error(compare_models(a = a, a = a, criterion = "loglik"), "unique model names")
+  expect_error(model_average(model2 = a, a), "unique model names")
+  expect_error(compare_models(), "at least one")
+})
+
+test_that("stacking retains a model that predicts a minority of rows well", {
+  fit <- function(score, prediction) structure(list(
+    draws = list(log_lik = matrix(rep(score, each = 4), nrow = 4)),
+    fitted = rep(prediction, length(score))), class = "tulpa_fit")
+  score <- rep(c(0, -8), c(98, 2))
+  a <- fit(score, 0)
+  b <- fit(-8 - score, 1)
+  # Solve the two-component mixture score equation for b's weight.
+  expected <- (0.02 - 0.98 * exp(-8)) / (1 - exp(-8))
+  for (method in c("waic", "loo")) {
+    for (models in list(list(a = a, b = b), list(b = b, a = a))) {
+      avg <- do.call(model_average, c(models, list(weights = method,
+        fitted_fn = function(f) f$fitted)))
+      expect_equal(avg$weights[["b"]], expected, tolerance = 1e-5)
+      expect_equal(as.numeric(avg$averaged), rep(expected, 100), tolerance = 1e-5)
+    }
+  }
+})
+
+test_that("model differences survive a large shared observation score", {
+  fit <- function(last, shared = -1e18) structure(list(
+    draws = list(log_lik = matrix(rep(c(shared, last), each = 4), nrow = 4))),
+    class = "tulpa_fit")
+  a <- fit(-2)
+  b <- fit(-1)
+  cmp <- compare_models(a = a, b = b)
+  expect_equal(cmp$model, c("b", "a"))
+  expect_equal(cmp$delta, c(0, -1))
+  for (method in c("pbma", "pbma+")) {
+    avg <- function(x, y) {
+      set.seed(29)
+      model_average(a = x, b = y, weights = method,
+                    fitted_fn = function(f) c(0, 0))$weights
+    }
+    expect_equal(avg(a, b), avg(fit(-2, 0), fit(-1, 0)))
+  }
+  ll <- cbind(rep(-1e18, 4), c(-2, -1, -1, -2))
+  loo <- tulpa_criteria(ll, "loo", pointwise = TRUE)
+  expect_equal(loo$p_loo, sum(loo$pointwise$p_loo))
+  expect_gt(loo$p_loo, 0)
+  ll <- matrix(c(0, 0, -128, -128), ncol = 1)
+  expect_equal(tulpa_criteria(ll - 1e18, "loo")$p_loo,
+               tulpa_criteria(ll, "loo")$p_loo)
+  ps <- tulpa_psis(rep(1e18, 4))
+  expect_equal(exp(ps$log_weights), rep(0.25, 4))
+  expect_equal(ps$is_ess, 4)
+})
+
+test_that("stacking can combine models with complementary zero densities", {
+  fit <- function(score) structure(list(
+    draws = list(log_lik = matrix(rep(score, each = 4), nrow = 4))),
+    class = "tulpa_fit")
+  a <- fit(c(0, 0, -Inf))
+  b <- fit(c(-Inf, -Inf, 0))
+  values <- function(f) rep(1, 3)
+  expect_equal(unname(model_average(a, b, fitted_fn = values)$weights),
+               c(2/3, 1/3), tolerance = 1e-5)
+  expect_error(model_average(a, b, weights = "pbma", fitted_fn = values),
+               "finite total score")
+  expect_error(model_average(a, a, fitted_fn = values), "zero predictive density")
+})
+test_that("streamed criteria validate chunk sizes and group IDs", {
+  ll <- matrix(-1, 3L, 2L)
+  expect_error(tulpa_criteria(ll, chunk_size = 1.5), "chunk_size")
+  expect_error(tulpa_criteria(ll, group = c("a", NA)), "every observation")
+  expect_error(tulpa_criteria(ll[, FALSE]), "at least one observation")
 })

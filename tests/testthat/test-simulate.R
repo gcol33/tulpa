@@ -10,6 +10,32 @@ make_gaussian_family <- function() {
   )
 }
 
+test_that("prior and fixed-parameter simulations include the formula offset", {
+  d <- data.frame(x = 1:4, off = log(c(1, 2, 5, 10)))
+  fam <- make_gaussian_family()
+  form <- y ~ x + offset(off)
+  th <- list(beta = c(-1, 2), u = list(), extras = list(sigma_y = 1))
+  s <- tulpa_simulate(form, fam, d, theta = th)
+  expect_equal(s$linpred[[1]]$y, -1 + 2*d$x + d$off)
+  s <- prior_predict(form, fam, d, n_draws = 2, seed = 24)
+  for (i in 1:2) {
+    b <- s$theta[[i]]$beta$y
+    expect_equal(s$linpred[[i]]$y, b[1] + b[2]*d$x + d$off)
+  }
+})
+
+test_that("a fitted model simulates a transformed row in the training basis", {
+  skip_on_cran()
+  d <- data.frame(x = 1:20, off = seq(-1, 1, length.out = 20))
+  d$y <- d$x + cos(d$x)
+  form <- y ~ poly(x, 2) + offset(off)
+  fit <- tulpa(form, d, phi = 1, mode = "laplace")
+  fam <- make_gaussian_family()
+  one <- tulpa_simulate(form, fam, d[8, ], theta = fit, seed = 72)
+  all <- tulpa_simulate(form, fam, d, theta = fit, seed = 72)
+  expect_equal(one$linpred[[1]]$y, all$linpred[[1]]$y[8])
+})
+
 set.seed(7)
 df <- data.frame(
   y = rep(0, 25),

@@ -23,7 +23,10 @@
 # list(y = factor, X = model matrix).
 #' @keywords internal
 .categorical_model_frame <- function(formula, data, fitter, ordered) {
-  mf <- stats::model.frame(formula, data, na.action = stats::na.pass)
+  mf <- .fixed_model_frame(formula, data, fitter)
+  if (!is.null(stats::model.offset(mf))) {
+    stop(fitter, "(): offset() is unsupported for categorical responses.", call. = FALSE)
+  }
   y  <- stats::model.response(mf)
   if (!is.factor(y)) y <- factor(y, ordered = ordered)
   X  <- stats::model.matrix(stats::terms(mf), mf)
@@ -37,7 +40,7 @@
       fitter, paste0("'", levels(y)[counts == 0L], "'", collapse = ", ")),
       call. = FALSE)
   }
-  list(y = y, X = X)
+  list(y = y, X = X, design_spec = .design_spec(mf, X))
 }
 
 # Covariate design at the training data or rebuilt at `newdata`, restricted to
@@ -77,13 +80,17 @@
   list(eta = block(0L))
 }
 
+.categorical_eta <- function(A, theta) {
+  eta <- vapply(A, function(a) as.numeric(a %*% theta), numeric(nrow(A[[1L]])))
+  matrix(eta, nrow(A[[1L]]))
+}
+
 # N x K class probabilities at one parameter vector `theta`.
 #' @keywords internal
 .categorical_probs <- function(object, A, theta) {
-  eta <- vapply(A, function(a) as.numeric(a %*% theta), numeric(nrow(A[[1L]])))
-  eta <- matrix(eta, nrow(A[[1L]]))
+  eta <- .categorical_eta(A, theta)
   if (inherits(object, "tulpa_multinomial")) {
-    Pm <- .multinomial_class_probs(eta)
+    Pm <- exp(.multinomial_class_log_probs(eta))
     colnames(Pm) <- object$classes
     return(Pm)
   }
@@ -95,15 +102,27 @@
 }
 
 # Pointwise log-likelihood [nrow(theta) x N]: log P(y_i = observed class) at
-# each row of the parameter matrix `theta`, at the training design.
+# each row of the parameter matrix `theta`. Match response labels to the fit's
+# class order, which may differ from the response's factor level order.
 #' @keywords internal
-.categorical_loglik <- function(object, theta) {
-  A   <- .categorical_link_design(object, object$model_matrix)
-  N   <- nrow(object$model_matrix)
-  obs <- cbind(seq_len(N), as.integer(object$y))
+.categorical_loglik <- function(object, theta, X = object$model_matrix, y = object$y) {
+  A   <- .categorical_link_design(object, X)
+  N   <- nrow(X)
+  cls <- match(as.character(y), .categorical_levels(object))
+  if (anyNA(cls)) {
+    stop("Cannot score a response class absent from the fitted model.", call. = FALSE)
+  }
+  obs <- cbind(seq_len(N), cls)
   ll  <- matrix(0, nrow(theta), N)
   for (s in seq_len(nrow(theta))) {
-    ll[s, ] <- log(.categorical_probs(object, A, theta[s, ])[obs])
+    if (inherits(object, "tulpa_ordinal")) {
+      eta <- as.numeric(A[[1L]] %*% theta[s, ])
+      cuts <- utils::tail(theta[s, ], object$n_classes - 1L)
+      ll[s, ] <- .ordinal_log_mass(eta, cuts, cls, .ordinal_link_cdf(object$link))
+    } else {
+      eta <- .categorical_eta(A, theta[s, ])
+      ll[s, ] <- .multinomial_class_log_probs(eta)[obs]
+    }
   }
   ll
 }
@@ -237,6 +256,7 @@ posterior_predict.tulpa_categorical <- function(object, newdata = NULL,
   X <- .categorical_design(object, newdata)
   A <- .categorical_link_design(object, X)
   D <- object$draws
+  if (!is.null(ndraws)) ndraws <- .check_count(ndraws, "ndraws")
   if (!is.null(ndraws) && ndraws < nrow(D)) {
     D <- D[sample.int(nrow(D), ndraws), , drop = FALSE]
   }

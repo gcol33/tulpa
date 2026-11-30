@@ -474,8 +474,9 @@ tulpa_spde_precision_Q <- function(spatial, kappa, tau_spde) {
 #' tulpa_car_precision_Q(A, rho = 0.9)   # proper CAR
 #' @export
 tulpa_car_precision_Q <- function(adjacency, rho = 1, tau = 1) {
-  W   <- as(Matrix::Matrix(as.matrix(adjacency), sparse = TRUE),
-            "CsparseMatrix")
+  .check_scalar(rho, "rho")
+  .check_scalar(tau, "tau", positive = TRUE)
+  W <- as(.validate_adjacency_arg(adjacency), "CsparseMatrix")
   deg <- Matrix::rowSums(W)
   Matrix::forceSymmetric(tau * (Matrix::Diagonal(nrow(W), deg) - rho * W))
 }
@@ -495,7 +496,7 @@ tulpa_car_precision_Q <- function(adjacency, rho = 1, tau = 1) {
                                         tau, rho,
                                         re_idx = NULL, n_re_groups = 0L,
                                         sigma_re = 1.0, y) {
-  n_units <- nrow(as.matrix(spatial$adjacency))
+  n_units <- nrow(spatial$adjacency)
 
   .marginal_H_beta_field(
     mode, X, family, phi, n_trials, weights, offset,
@@ -586,7 +587,7 @@ tulpa_car_precision_Q <- function(adjacency, rho = 1, tau = 1) {
                                   n_trials, weights = NULL, offset = NULL,
                                   re_idx = NULL, n_re_groups = 0L,
                                   sigma_re = 1.0, y) {
-  n_units <- nrow(as.matrix(spatial$adjacency))
+  n_units <- nrow(spatial$adjacency)
 
   .marginal_H_beta_field(
     mode, X, family, phi, n_trials, weights, offset,
@@ -615,7 +616,7 @@ tulpa_car_precision_Q <- function(adjacency, rho = 1, tau = 1) {
                                   sigma_spatial = 1.0, rho = 0.5,
                                   re_idx = NULL, n_re_groups = 0L,
                                   sigma_re = 1.0, y) {
-  n_units      <- nrow(as.matrix(spatial$adjacency))
+  n_units      <- nrow(spatial$adjacency)
   scale_factor <- spatial$scale_factor %||% 1.0
 
   d_phi   <- sigma_spatial * sqrt(rho + 1e-10) * scale_factor

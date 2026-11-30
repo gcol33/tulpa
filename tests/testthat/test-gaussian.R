@@ -8,6 +8,27 @@ test_that("tulpa_gaussian refuses the retired fixed-step knobs", {
 })
 
 skip_on_cran()
+test_that("Gaussian offset fits preserve the observation and draw scales", {
+  skip_on_cran()
+  set.seed(12)
+  d <- data.frame(x = rnorm(40), o = rep(c(0, 3), 20))
+  d$y <- 2 + d$x + d$o + rnorm(40)
+  ctl <- list(iter = 120, warmup = 60, seed = 42)
+  fit <- tulpa_gaussian(y ~ scale(x) + offset(o), d, control = ctl)
+  ref <- tulpa_gaussian(I(y - o) ~ scale(x), d, control = ctl)
+  expect_identical(fit$draws, ref$draws)
+  expect_named(coef(fit), c("(Intercept)", "scale(x)"))
+  expect_equal(unname(predict(fit, newdata = d[3, , drop = FALSE])),
+               unname(predict(fit)[3]))
+  eta <- sweep(fit$draws[, 1:2] %*% t(fit$model_matrix), 2, d$o, "+")
+  sd <- exp(fit$draws[, "log_sigma"])
+  ll <- dnorm(rep(d$y, each = nrow(eta)), eta, sd, log = TRUE)
+  expect_equal(as.numeric(pointwise_loglik(fit)), as.numeric(ll))
+  expect_true(fit$phi_estimated)
+  expect_equal(VarCorr(fit)$sd, mean(sd))
+  expect_identical(VarCorr(fit)$source, "sampled")
+})
+
 test_that("tulpa_gaussian fits a simple linear model", {
   skip_on_cran()
   set.seed(123)

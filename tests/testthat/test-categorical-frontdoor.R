@@ -96,3 +96,14 @@ test_that("a categorical mode-find that stops early says so", {
   expect_identical(f$convergence$kind, "mode")
   expect_silent(tulpa(y ~ x, dm, family = "multinomial"))
 })
+
+test_that("categorical fits reject unsupported offsets and zero-inflation", {
+  d <- data.frame(y = ordered(rep(letters[1:3], 6)), z = 1:18)
+  for (family in c("ordinal", "multinomial")) {
+    expect_error(tulpa(y ~ offset(z), d, family = family), "offset")
+    expect_error(tulpa(y ~ 1, d, family = family, ziformula = ~ z), "ziformula")
+    expect_error(tulpa(y ~ (1 | z), d, family = family), "fixed-effect models only")
+  }
+  expect_error(tulpa_ordinal(y ~ (1 | z), d), "fixed-effect models only")
+  expect_error(tulpa_multinomial(y ~ (1 | z), d), "fixed-effect models only")
+})

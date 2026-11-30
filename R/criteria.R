@@ -42,8 +42,18 @@ tulpa_loglik <- function(x, n_obs = NULL, n_draws = NULL) {
       stop("`n_obs` and `n_draws` are required when `x` is a column-block ",
            "generator.", call. = FALSE)
     }
+    n_obs <- .check_count(n_obs, "n_obs")
+    n_draws <- .check_count(n_draws, "n_draws")
+    get <- function(cols) {
+      block <- x(cols)
+      if (!is.numeric(block) || !identical(dim(block), c(n_draws, length(cols)))) {
+        stop("The log-likelihood generator must return a numeric matrix with ",
+             n_draws, " rows and ", length(cols), " columns.", call. = FALSE)
+      }
+      block
+    }
     return(structure(
-      list(get = x, n_obs = as.integer(n_obs), n_draws = as.integer(n_draws),
+      list(get = get, n_obs = n_obs, n_draws = n_draws,
            materialized = FALSE),
       class = "tulpa_loglik"
     ))
@@ -60,19 +70,11 @@ tulpa_loglik <- function(x, n_obs = NULL, n_draws = NULL) {
   )
 }
 
-# Column-wise log-sum-exp of an [S x m] block: returns length-m vector of
-# log(sum_s exp(B[s, j])), numerically stabilized by the column max.
-.criteria_col_lse <- function(B) {
-  m <- apply(B, 2L, max)
-  m[!is.finite(m)] <- 0
-  m + log(colSums(exp(B - rep(m, each = nrow(B)))))
-}
-
 # Column variances of an [S x m] block (unbiased, divisor S - 1), vectorized.
 .criteria_col_var <- function(B) {
   S <- nrow(B)
-  cs <- colSums(B)
-  (colSums(B * B) - cs * cs / S) / (S - 1)
+  centered <- sweep(B, 2L, colMeans(B), "-")
+  colSums(centered^2) / (S - 1)
 }
 
 #' Model criteria from a pointwise log-likelihood
@@ -162,6 +164,7 @@ tulpa_criteria <- function(log_lik,
     stop("Need at least 2 draws for model criteria; got ", S, ".",
          call. = FALSE)
   }
+  if (N < 1L) stop("Need at least one observation for model criteria.", call. = FALSE)
 
   want_waic <- "waic" %in% criteria
   want_loo  <- any(c("loo", "cpo", "lpml") %in% criteria)
@@ -171,8 +174,10 @@ tulpa_criteria <- function(log_lik,
 
   if (is.null(chunk_size)) {
     chunk_size <- if (ll$materialized) N else max(1L, floor(4e6 / S))
+  } else {
+    chunk_size <- .check_count(chunk_size, "chunk_size")
   }
-  chunk_size <- as.integer(min(max(1L, chunk_size), N))
+  chunk_size <- min(chunk_size, N)
 
   # Optional leave-one-group-out folding (LOGO-CV). A column of `log_lik` is the
   # LOO unit; `group` collapses columns into folds by summing the per-draw
@@ -192,6 +197,7 @@ tulpa_criteria <- function(log_lik,
       stop("`group` must have length n_obs = ", N, "; got ", length(group),
            ".", call. = FALSE)
     }
+    if (anyNA(group)) stop("`group` must give every observation a group.", call. = FALSE)
     gf      <- factor(group)
     g_id    <- as.integer(gf)
     glabels <- levels(gf)
@@ -211,6 +217,7 @@ tulpa_criteria <- function(log_lik,
   lppd_i  <- if (need_lppd) numeric(n_fold) else NULL
   pwaic_i <- if (want_waic) numeric(n_fold) else NULL
   eloo_i  <- if (want_loo)  numeric(n_fold) else NULL
+  ploo_i  <- if (want_loo)  rep(NA_real_, n_fold) else NULL
   pk_i    <- if (want_loo)  rep(NA_real_, n_fold) else NULL
   draw_ll_sum <- if (want_dic) numeric(S) else NULL
 
@@ -218,9 +225,17 @@ tulpa_criteria <- function(log_lik,
   for (st in starts) {
     cols <- st:min(st + chunk_size - 1L, n_fold)
     B <- red$get(cols)                      # [S x length(cols)]
-    if (need_lppd) lppd_i[cols] <- .criteria_col_lse(B) - log(S)
-    if (want_waic) pwaic_i[cols] <- .criteria_col_var(B)
     if (want_dic)  draw_ll_sum <- draw_ll_sum + rowSums(B)
+    if (need_lppd) {
+      # A common additive log density cancels from the weights, variances and
+      # effective parameter counts. Restore it only to the reported scores.
+      shift <- apply(B, 2L, max)
+      shift[!is.finite(shift)] <- 0
+      B <- sweep(B, 2L, shift, "-")
+      local_lppd <- log(colMeans(exp(B)))
+      lppd_i[cols] <- shift + local_lppd
+    }
+    if (want_waic) pwaic_i[cols] <- .criteria_col_var(B)
     if (want_loo) {
       for (jj in seq_along(cols)) {
         col <- B[, jj]
@@ -230,7 +245,9 @@ tulpa_criteria <- function(log_lik,
         }
         ps  <- tulpa_psis(-col)             # IS weights w_s ~ 1 / p(y | theta_s)
         lw  <- ps$log_weights               # normalized, log-sum-exp == 0
-        eloo_i[cols[jj]] <- .tulpa_logsumexp(lw + col)
+        local_loo <- .tulpa_logsumexp(lw + col)
+        eloo_i[cols[jj]] <- shift[jj] + local_loo
+        ploo_i[cols[jj]] <- local_lppd[jj] - local_loo
         pk_i[cols[jj]] <- ps$pareto_k
       }
     }
@@ -254,7 +271,7 @@ tulpa_criteria <- function(log_lik,
 
   if (want_loo) {
     out$elpd_loo <- sum(eloo_i)
-    out$p_loo <- sum(lppd_i) - out$elpd_loo
+    out$p_loo <- sum(ploo_i)
     out$looic <- -2 * out$elpd_loo
     out$se_elpd_loo <- sqrt(n_fold * stats::var(eloo_i))
     out$se_looic <- 2 * out$se_elpd_loo
@@ -292,7 +309,7 @@ tulpa_criteria <- function(log_lik,
     }
     if (want_loo) {
       pw$elpd_loo <- eloo_i
-      pw$p_loo <- lppd_i - eloo_i
+      pw$p_loo <- ploo_i
       pw$pareto_k <- pk_i
       pw$cpo <- exp(eloo_i)
     }
@@ -400,6 +417,15 @@ tulpa_pit <- function(cdf, cdf_lower = NULL, jitter = TRUE, log_lik = NULL,
   # the same index order, so results are unchanged under a fixed seed.
   as_mat <- function(z) if (is.matrix(z)) z else matrix(as.numeric(z), 1L)
   cdfm <- as_mat(cdf)
+  clm <- if (is.null(cdf_lower)) cdfm else as_mat(cdf_lower)
+  if (ncol(clm) != ncol(cdfm)) {
+    stop("`cdf_lower` and `cdf` imply different numbers of observations.",
+         call. = FALSE)
+  }
+  if (nrow(clm) != nrow(cdfm)) {
+    stop("`cdf_lower` and `cdf` must have the same number of draws (rows).",
+         call. = FALSE)
+  }
 
   if (!is.null(log_lik)) {
     llm <- as_mat(log_lik)
@@ -411,11 +437,6 @@ tulpa_pit <- function(cdf, cdf_lower = NULL, jitter = TRUE, log_lik = NULL,
       stop("`log_lik` and `cdf` imply different numbers of observations.",
            call. = FALSE)
     }
-    clm <- if (is.null(cdf_lower)) cdfm else as_mat(cdf_lower)
-    if (ncol(clm) != ncol(cdfm)) {
-      stop("`cdf_lower` and `cdf` imply different numbers of observations.",
-           call. = FALSE)
-    }
     tail_len <- .psis_tail_len(nrow(llm), tail_points)
     pit <- cpp_psis_loo_pit(llm, clm, cdfm, as.integer(tail_len),
                              as.integer(n_threads))
@@ -425,16 +446,7 @@ tulpa_pit <- function(cdf, cdf_lower = NULL, jitter = TRUE, log_lik = NULL,
     return(pit)
   }
 
-  if (!is.null(cdf_lower)) {
-    clm <- as_mat(cdf_lower)
-    if (ncol(clm) != ncol(cdfm)) {
-      stop("`cdf_lower` and `cdf` imply different numbers of observations.",
-           call. = FALSE)
-    }
-    cpp_tulpa_pit(cdfm, clm, TRUE, isTRUE(jitter))
-  } else {
-    cpp_tulpa_pit(cdfm, matrix(0, 0L, 0L), FALSE, isTRUE(jitter))
-  }
+  cpp_tulpa_pit(cdfm, clm, !is.null(cdf_lower), isTRUE(jitter))
 }
 
 
@@ -468,9 +480,14 @@ tulpa_pit <- function(cdf, cdf_lower = NULL, jitter = TRUE, log_lik = NULL,
 #' nested-Laplace fit, or Gaussian draws at the fixed-effect mode and
 #' covariance). The draws are pinned to a fixed internal seed, so repeated
 #' calls return the same numbers and leave the session RNG untouched.
-#' `dic()` plugs in the posterior mean of the linear predictor, so its
-#' `p_dic` counts effective parameters in the linear predictor's
-#' parameterization; where the fit stored its `log_lik` and carries no linear
+#' For observation weights, each column is the row's log density multiplied
+#' by its weight. Leaving out a row removes its entire weighted contribution.
+#' A grouped beta arm contributes one column per group, summing the log
+#' densities of its individual responses at their shared predictor.
+#' Rows masked during fitting contribute zero log likelihood.
+#' `dic()` evaluates the density at the posterior means of the linear
+#' predictor and the dispersion on the family's response-parameter scale.
+#' Where the fit stored its `log_lik` and carries no linear
 #' predictor draws, the DIC fields are `NA` and `dbar` is still reported.
 #' A fit with no pointwise log-likelihood (no stored response, a family that is
 #' not one built-in family name, or a linear predictor the fit cannot
@@ -492,6 +509,8 @@ tulpa_pit <- function(cdf, cdf_lower = NULL, jitter = TRUE, log_lik = NULL,
 #'   number subsamples the stored ones. Read by the `tulpa_fit` method of
 #'   `pointwise_loglik()`, which is the door the criteria below reach the
 #'   matrix through.
+#' @param r_eff Optional relative effective sample sizes for [loo::loo()].
+#'   Defaults to a per-observation estimate on chains and 1 on independent draws.
 #' @param ... For `dic()` and `cpo()`, passed to [tulpa_criteria()] (e.g.
 #'   `group`, `chunk_size`). For `waic()` and `loo()`, passed to \pkg{loo}'s
 #'   matrix methods (e.g. `cores`, `save_psis`).
@@ -587,9 +606,10 @@ waic.tulpa_fit <- function(x, ...) {
 
 #' @rdname criteria_doors
 #' @exportS3Method loo::loo
-loo.tulpa_fit <- function(x, ...) {
+loo.tulpa_fit <- function(x, ..., r_eff = NULL) {
   ll <- .tulpa_pointwise_loglik(x, caller = "loo()")
-  loo::loo(ll, r_eff = .tulpa_loglik_r_eff(x, ll), ...)
+  if (is.null(r_eff)) r_eff <- .tulpa_loglik_r_eff(x, ll)
+  loo::loo(ll, r_eff = r_eff, ...)
 }
 
 #' Widely applicable Bayesian information criterion (WBIC)
@@ -742,14 +762,17 @@ print.tulpa_wbic <- function(x, digits = 2, ...) {
 .warn_unconverged_criterion <- function(object, caller) {
   cv <- if (is.list(object)) object[["convergence"]]
   if (!is.list(cv) || !isFALSE(cv$ok)) return(invisible(NULL))
-  warning(structure(class = c("tulpa_unconverged_criterion", "warning",
-                              "condition"), list(
-    message = sprintf(paste0(
+  detail <- .approx_convergence_message(cv)
+  if (!is.null(detail)) {
+    msg <- paste0(caller, ": ", detail, " Predictive scores may be unreliable.")
+  } else {
+    msg <- sprintf(paste0(
       "%s: the fit's chain has not converged (max Rhat %.2f, min bulk-ESS ",
-      "%.0f), so its draws are not posterior draws and the criterion does ",
-      "not estimate the predictive density. Refit with a longer run before ",
-      "comparing."), caller, cv$rhat_max, cv$ess_bulk_min),
-    call = NULL)))
+      "%.0f). Refit with a longer run before comparing predictive scores."),
+      caller, cv$rhat_max, cv$ess_bulk_min)
+  }
+  warning(structure(class = c("tulpa_unconverged_criterion", "warning",
+                              "condition"), list(message = msg, call = NULL)))
   invisible(NULL)
 }
 
@@ -773,12 +796,20 @@ print.tulpa_wbic <- function(x, digits = 2, ...) {
                  why), call. = FALSE)
   }
   if (!is.list(object)) refuse("it is not a fitted-model object")
+  if (!is.null(ndraws)) ndraws <- .check_count(ndraws, "ndraws")
+  subset_draws <- function(mat) {
+    if (is.null(ndraws) || ndraws >= nrow(mat)) return(mat)
+    .seed_scoped(.DIAGNOSTIC_SEED$criteria)
+    mat[sample.int(nrow(mat), ndraws), , drop = FALSE]
+  }
 
   draws <- object[["draws"]]
   if (is.list(draws) && !is.data.frame(draws)) {
     proc <- Filter(Negate(is.null), draws[c("log_lik_num", "log_lik_denom")])
     ll <- draws[["log_lik"]] %||% (if (length(proc)) Reduce(`+`, proc))
-    if (!is.null(ll)) return(list(loglik = as.matrix(ll), loglik_at_mean = NULL))
+    if (!is.null(ll)) {
+      return(list(loglik = subset_draws(as.matrix(ll)), loglik_at_mean = NULL))
+    }
   }
 
   # The response and the family, resolved the one way the predictive readers
@@ -794,11 +825,7 @@ print.tulpa_wbic <- function(x, digits = 2, ...) {
     # The class probabilities are a function of the parameter vector through
     # linear predictors (and, ordinal, the cutpoints), so the posterior-mean
     # predictors are those of the posterior-mean parameter vector.
-    theta <- object[["draws"]]
-    if (!is.null(ndraws) && ndraws < nrow(theta)) {
-      .seed_scoped(.DIAGNOSTIC_SEED$criteria)
-      theta <- theta[sample.int(nrow(theta), ndraws), , drop = FALSE]
-    }
+    theta <- subset_draws(object[["draws"]])
     return(list(
       loglik = .categorical_loglik(object, theta),
       loglik_at_mean = as.numeric(
@@ -808,8 +835,8 @@ print.tulpa_wbic <- function(x, digits = 2, ...) {
     refuse(paste0("its family is not a single built-in family name, so there ",
                   "is no engine density to evaluate at the draws"))
   }
-  eta <- tryCatch(.tulpa_eta_draws(object, ndraws = ndraws,
-                                   synth_seed = .DIAGNOSTIC_SEED$criteria),
+  .seed_scoped(.DIAGNOSTIC_SEED$criteria)
+  eta <- tryCatch(.tulpa_eta_draws(object, ndraws = ndraws),
                   error = identity)
   if (inherits(eta, "error")) {
     refuse(paste0("its linear-predictor draws could not be formed (",
@@ -819,7 +846,9 @@ print.tulpa_wbic <- function(x, digits = 2, ...) {
     refuse(sprintf(paste0("its linear predictor has %d columns for %d ",
                           "responses"), ncol(eta), length(y)))
   }
-  ll <- tryCatch(.tulpa_eta_loglik(object, eta), error = identity)
+  phi <- .tulpa_phi_draws(object, proc, attr(eta, "cells"), nrow(eta),
+                          rows = attr(eta, "draw_rows"))
+  ll <- tryCatch(.tulpa_eta_loglik(object, eta, phi = phi), error = identity)
   if (inherits(ll, "error")) {
     refuse(paste0("the '", family, "' density could not be evaluated (",
                   conditionMessage(ll), ")"))
@@ -827,7 +856,8 @@ print.tulpa_wbic <- function(x, digits = 2, ...) {
   zi <- attr(eta, "logit_zi")
   at_mean <- .tulpa_eta_loglik(
     object, matrix(colMeans(eta), 1L),
-    logit_zi = if (!is.null(zi)) matrix(colMeans(zi), 1L))
+    logit_zi = if (!is.null(zi)) matrix(colMeans(zi), 1L),
+    phi = mean(phi))
   list(loglik = ll, loglik_at_mean = as.numeric(at_mean))
 }
 
@@ -843,22 +873,80 @@ print.tulpa_wbic <- function(x, digits = 2, ...) {
 # zero-inflated fit `logit_zi` is the structural-zero logit drawn with `eta`
 # (the "logit_zi" attribute .tulpa_eta_draws() attaches), and the density is the
 # mixture's.
-.tulpa_eta_loglik <- function(object, eta, logit_zi = attr(eta, "logit_zi")) {
+.tulpa_eta_loglik <- function(object, eta, logit_zi = attr(eta, "logit_zi"),
+                              phi = NULL) {
   S <- nrow(eta)
   n <- ncol(eta)
   proc <- .tulpa_response_process(object, "pointwise log-likelihood")
-  Y  <- matrix(as.numeric(proc$y), S, n, byrow = TRUE)
-  NT <- matrix(as.numeric(proc$n_trials %||% 1), S, n, byrow = TRUE)
   # The same per-replicate dispersion posterior_predict() samples at, so a fit
   # that integrated a dispersion axis scores its draws under the value each one
   # was drawn at rather than under one scalar (gcol33/tulpa#825). A fit with no
   # such axis gets its scalar back and the density is evaluated unchanged.
-  phi <- .tulpa_phi_draws(object, proc, attr(eta, "cells"), S)
-  PHI <- if (length(unique(phi)) == 1L) phi[1L] else matrix(phi, S, n)
-  ll <- .response_loglik(eta, logit_zi, Y, proc$family, n_trials = NT,
-                         phi = PHI, phi2 = proc$phi2, bounds = proc$bounds)
-  dim(ll) <- dim(eta)
-  ll
+  if (is.null(phi)) {
+    phi <- .tulpa_phi_draws(object, proc, attr(eta, "cells"), S,
+                            rows = attr(eta, "draw_rows"))
+  }
+  arm <- .tulpa_single_arm(object)$spec
+  # A nested kernel masks an NA response. Formula censoring supplies a
+  # finite kernel response for informative intervals even when y is NA.
+  kernel_y <- arm$y %||% proc$bounds$y_kernel %||% proc$y
+  if (is.null(arm$beta_y)) {
+    return(.response_loglik_matrix(eta, logit_zi, kernel_y, proc, phi))
+  }
+
+  # Each column is a whole group's likelihood at its shared predictor.
+  # Batch draws with the same precision through the fitted beta density.
+  ll <- matrix(0, S, n)
+  batches <- split(seq_len(S), match(phi, unique(phi)))
+  for (i in which(!is.na(kernel_y))) {
+    y <- arm$beta_y[[i]]
+    for (rows in batches) {
+      e <- matrix(rep(eta[rows, i], each = length(y)), nrow = length(y))
+      ll[rows, i] <- cpp_family_loglik_batch(y, 1L, e, "beta", phi[rows[1L]])
+    }
+  }
+  .weighted_loglik(ll, proc$obs_weights)
+}
+
+# Apply the same density and missing-response mask when scoring fitted or
+# held-out rows. Each posterior draw has its own dispersion.
+.response_loglik_matrix <- function(eta, logit_zi, y, proc, phi) {
+  S <- nrow(eta)
+  n <- ncol(eta)
+  active <- which(!is.na(y))
+  if (!length(active)) return(matrix(0, S, n, dimnames = dimnames(eta)))
+  all_observed <- length(active) == n
+  predictor <- if (all_observed) eta else eta[, active, drop = FALSE]
+  if (!all_observed && !is.null(logit_zi)) {
+    logit_zi <- logit_zi[, active, drop = FALSE]
+  }
+  nt <- if (.family_reads_trials(proc$family) && !is.null(proc$n_trials)) {
+    matrix(rep_len(proc$n_trials, n)[active], S, length(active), byrow = TRUE)
+  }
+  bounds <- if (!is.null(proc$bounds)) {
+    list(lower = proc$bounds$lower[active], upper = proc$bounds$upper[active])
+  }
+  dispersion <- if (length(unique(phi)) == 1L) phi[1L] else matrix(phi, S, length(active))
+  ll <- .response_loglik(
+    predictor, logit_zi, matrix(as.numeric(y[active]), S, length(active), byrow = TRUE),
+    proc$family, n_trials = nt, phi = dispersion, phi2 = proc$phi2, bounds = bounds)
+  # Some family functions return vectors while others preserve input attributes.
+  attributes(ll) <- list(dim = dim(predictor), dimnames = dimnames(predictor))
+  if (!all_observed) {
+    scored <- ll
+    ll <- matrix(0, S, n, dimnames = dimnames(eta))
+    ll[, active] <- scored
+  }
+  .weighted_loglik(ll, proc$obs_weights)
+}
+
+# Rows are posterior draws; each column is the entire likelihood contribution
+# removed by a leave-one-row-out refit, including its frequency/power weight.
+.weighted_loglik <- function(ll, weights) {
+  if (is.null(weights)) return(ll)
+  stopifnot(length(weights) == ncol(ll))
+  ll[, weights == 0] <- 0
+  sweep(ll, 2L, weights, "*")
 }
 
 # Relative effective sample sizes for PSIS-LOO. Rows of the pointwise matrix
@@ -866,5 +954,10 @@ print.tulpa_wbic <- function(x, digits = 2, ...) {
 # an MCMC chain fit they are read per chain; independent draws have r_eff = 1.
 .tulpa_loglik_r_eff <- function(fit, ll) {
   if (!.tulpa_is_chain(fit) || is.null(.fit_draws(fit))) return(1)
-  loo::relative_eff(exp(ll), chain_id = .tulpa_chain_id(fit, nrow(ll)))
+  # ESS is invariant to positive scaling within an observation. Center on
+  # the log scale before exponentiation to preserve very small densities.
+  hi <- apply(ll, 2L, max)
+  hi[!is.finite(hi)] <- 0
+  lik <- exp(sweep(ll, 2L, hi, "-"))
+  loo::relative_eff(lik, chain_id = .tulpa_chain_id(fit, nrow(ll)))
 }

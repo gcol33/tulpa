@@ -254,6 +254,9 @@
   }
   jk <- fit$joint_fit$draws_kind
   if (!is.null(jk)) return(jk)
+  # Saved callback-grid fits predate the explicit provenance tag.
+  if (length(fit[["hyper_specs"]]) && isTRUE(fit[["design"]] %in% c("grid", "ccd")) &&
+      !is.null(fit[["combine"]])) return("iid")
   NA_character_
 }
 
@@ -275,6 +278,15 @@
 .TULPA_FIT_RHAT_MAX <- 1.05
 .TULPA_FIT_ESS_MIN  <- 100
 
+.tulpa_diag_extreme <- function(v, f) {
+  v <- v[is.finite(v)]
+  if (length(v)) f(v) else NA_real_
+}
+
+.tulpa_incomplete_mixing <- function(diag) {
+  is.null(diag) || any(!is.finite(diag$rhat) | !is.finite(diag$ess_bulk))
+}
+
 # Check a fitted chain against that floor. Records the verdict on the fit
 # (`$convergence`, which print() reads) and warns naming the offending
 # parameters. A fit that is not a chain, or is too short to diagnose, passes
@@ -291,11 +303,11 @@
   bad_r <- is.finite(diag$rhat) & diag$rhat > .TULPA_FIT_RHAT_MAX
   bad_e <- is.finite(diag$ess_bulk) & diag$ess_bulk < .TULPA_FIT_ESS_MIN
   fit$convergence <- list(
-    ok = !any(bad_r | bad_e),
-    rhat_max = suppressWarnings(max(diag$rhat, na.rm = TRUE)),
-    ess_bulk_min = suppressWarnings(min(diag$ess_bulk, na.rm = TRUE)),
+    ok = if (any(bad_r | bad_e)) FALSE else if (.tulpa_incomplete_mixing(diag)) NA else TRUE,
+    rhat_max = .tulpa_diag_extreme(diag$rhat, max),
+    ess_bulk_min = .tulpa_diag_extreme(diag$ess_bulk, min),
     parameters = diag$parameter[bad_r | bad_e])
-  if (fit$convergence$ok) return(fit)
+  if (!isFALSE(fit$convergence$ok)) return(fit)
   worst <- diag[bad_r | bad_e, , drop = FALSE]
   worst <- worst[order(worst$ess_bulk), , drop = FALSE]
   shown <- utils::head(worst, 5L)
@@ -332,14 +344,28 @@
   n_iter <- fit$n_iter
   n_iter <- if (is.numeric(n_iter) && length(n_iter) == 1L) as.integer(n_iter)
   fit$convergence <- list(ok = FALSE, kind = "mode", n_iter = n_iter)
-  warning(sprintf(paste0(
-    "%s: the '%s' mode-find stopped before converging%s. Its estimates and ",
-    "intervals are not yet the mode and curvature of the posterior. Raise ",
-    "control$max_iter, or look for a separated or weakly identified term."),
-    caller, fit$backend %||% "optimizer",
-    if (is.null(n_iter)) "" else sprintf(" (after %d iterations)", n_iter)),
-    call. = FALSE)
+  if (identical(fit$backend, "ep")) {
+    fit$convergence <- list(ok = FALSE, kind = "ep", n_sweeps = fit$n_sweeps,
+                            unresolved = fit$n_site_not_converged,
+                            floored = fit$n_site_floored)
+  }
+  warning(caller, ": ", .approx_convergence_message(fit$convergence), call. = FALSE)
   fit
+}
+
+.approx_convergence_message <- function(cv) {
+  if (identical(cv$kind, "ep")) {
+    return(sprintf("EP stopped after %d sweeps with %d unresolved sites and %d floored site variances. %s",
+                   cv$n_sweeps, cv$unresolved, cv$floored,
+                   if (cv$unresolved || cv$floored) "Check the site approximation."
+                   else "Increase control$max_sweeps."))
+  }
+  if (identical(cv$kind, "mode")) {
+    iter <- if (length(cv$n_iter)) sprintf(" after %d iterations", cv$n_iter) else ""
+    return(paste0("the mode-find stopped before converging", iter,
+                  ". Check the optimizer's iteration limit and model identifiability."))
+  }
+  NULL
 }
 
 # The one-line statement of an unconverged fit, for print() and diagnostics():
@@ -349,11 +375,8 @@
 .tulpa_not_converged_line <- function(fit) {
   cv <- if (is.list(fit)) fit$convergence
   if (!is.list(cv) || !identical(cv$ok, FALSE)) return(NULL)
-  if (identical(cv$kind, "mode")) {
-    return(paste("the mode-find stopped before converging; these estimates are",
-                 "not yet the posterior mode."))
-  }
-  "chain not converged; these estimates are not yet the posterior."
+  .approx_convergence_message(cv) %||%
+    "chain not converged; these estimates are not yet the posterior."
 }
 
 # Shared explanation for why chain diagnostics are withheld on a non-chain fit.
@@ -481,6 +504,12 @@ posterior_sample <- function(fit) {
   draws
 }
 
+.tulpa_draw_count <- function(fit) {
+  draws <- .fit_draws(fit)
+  d <- dim(draws)
+  if (length(d) == 3L) prod(d[1:2]) else NROW(draws)
+}
+
 # Exact first two moments of a Gaussian mixture a draw matrix was sampled from.
 #
 # A sampler that draws i.i.d. from a known outer-grid mixture stamps it on its
@@ -508,18 +537,19 @@ posterior_sample <- function(fit) {
   vars <- if (!is.null(gm$vars)) {
     as.matrix(gm$vars)
   } else if (!is.null(gm$covs) && length(gm$covs) == nrow(modes)) {
-    t(vapply(gm$covs, function(C) {
+    diagonals <- vapply(gm$covs, function(C) {
       d <- if (is.null(C)) rep(0, p) else diag(as.matrix(C))[seq_len(p)]
       if (all(is.finite(d))) d else rep(0, p)
-    }, numeric(p)))
+    }, numeric(p))
+    t(matrix(diagonals, nrow = p))
   } else return(NULL)
   if (!identical(dim(vars), dim(modes))) return(NULL)
   on <- w > 0
   wk <- w[on]
   mk <- modes[on, , drop = FALSE]
-  m  <- colSums(wk * mk)
-  v  <- colSums(wk * (vars[on, , drop = FALSE] + mk^2)) - m^2
-  list(mean = m, sd = sqrt(pmax(v, 0)))
+  location <- .nl_weighted_center(mk, wk)
+  v <- colSums(wk * (vars[on, , drop = FALSE] + location$centered^2))
+  list(mean = setNames(location$mean, colnames(modes)), sd = sqrt(pmax(v, 0)))
 }
 
 # Per-column posterior moments a fit carries EXACTLY for its draw matrix, as
@@ -635,6 +665,10 @@ mcmc_draws <- function(fit) {
 # `chain_id` row map when it covers every row, else contiguous chain-major
 # blocks of an `n_chains` count that divides the rows, else one chain.
 .tulpa_chain_id <- function(fit, n_rows) {
+  d <- dim(.fit_draws(fit))
+  if (length(d) == 3L && prod(d[1:2]) == n_rows) {
+    return(rep(seq_len(d[2L]), each = d[1L]))
+  }
   cid <- fit[["chain_id"]]
   nch <- fit[["n_chains"]] %||% 1L
   if (!is.null(cid) && length(cid) == n_rows) {
@@ -724,22 +758,24 @@ get_draws_array <- function(fit) list(draws = tulpa_draws_array(fit))
                                     measures = c("rhat", "ess_bulk", "ess_tail"),
                                     probs = c(0.05, 0.95)) {
   chain_list <- .tulpa_chain_list(fit)
-  if (is.null(chain_list) || nrow(chain_list[[1L]]) < 4L) return(NULL)
+  if (!length(chain_list)) return(NULL)
+  n <- min(vapply(chain_list, nrow, integer(1)))
+  if (n < 4L) return(NULL)
 
   p  <- ncol(chain_list[[1L]])
   nm <- .tulpa_draw_names(colnames(chain_list[[1L]]), fit, p)
   keep <- if (is.null(pars)) seq_len(p) else which(nm %in% pars)
   if (length(keep) == 0L) return(NULL)
 
-  n     <- nrow(chain_list[[1L]])
+  rows <- seq_len(n)
   cols  <- .tulpa_measure_cols(measures, probs)
   out   <- matrix(NA_real_, nrow = length(keep), ncol = length(cols),
                   dimnames = list(NULL, cols))
   for (i in seq_along(keep)) {
     j <- keep[i]
-    sims <- vapply(chain_list, function(cd) cd[, j], numeric(n))
+    sims <- vapply(chain_list, function(cd) cd[rows, j], numeric(n))
     if (is.null(dim(sims))) sims <- matrix(sims, ncol = length(chain_list))
-    if (stats::sd(c(sims)) == 0) next                  # constant: leave NA
+    if (any(!is.finite(sims)) || all(sims == sims[1L])) next
     vals <- tryCatch(.tulpa_measure_eval(sims, measures, probs),
                      error = function(e) NULL)
     if (!is.null(vals)) out[i, names(vals)] <- vals

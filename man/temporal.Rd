@@ -57,7 +57,7 @@ A \code{tulpa_temporal_posterior} object
 
 \code{summary()} on a \code{tulpa_temporal_posterior} returns a
 \code{tulpa_temporal_summary} data frame with one row per time point (per
-component for multi-scale fits), holding the posterior mean, SD and
+component for multi-scale fits, per group for grouped fields), holding the posterior mean, SD and
 requested quantiles of the temporal effect.
 }
 \description{

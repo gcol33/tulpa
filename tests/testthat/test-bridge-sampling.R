@@ -16,12 +16,14 @@ test_that("bridge_sampling errors on non-function log_posterior", {
 })
 
 
-test_that("logmeanexp / logsumexp_pair are numerically stable", {
+test_that("logmeanexp / .logspace_add are numerically stable", {
+  expect_identical(.logspace_add(Inf, Inf), Inf)
+  expect_equal(.logspace_add(0, -40) / exp(-40), 1)
   # Internal helpers — overflow safety check.
   expect_equal(tulpa:::logmeanexp(c(1000, 1001, 1002)),
                1001 + log(mean(exp(c(-1, 0, 1)))),
                tolerance = 1e-12)
-  expect_equal(tulpa:::logsumexp_pair(1000, 1001),
+  expect_equal(tulpa:::.logspace_add(1000, 1001),
                1001 + log(1 + exp(-1)),
                tolerance = 1e-12)
 })
@@ -110,4 +112,14 @@ test_that("bridge_sampling tolerates non-finite log-posterior on some draws", {
   expect_true(bs$converged)
   log_marg_true <- dnorm(y, 0, sqrt(11), log = TRUE)
   expect_lt(abs(bs$log_marginal - log_marg_true), 0.05)
+})
+
+test_that("zero-density bridge proposals remain in the proposal population", {
+  skip_on_cran()
+  set.seed(31)
+  draws <- matrix(runif(20000L), ncol = 2L)
+  logp <- function(x) if (all(x >= 0 & x <= 1)) 0 else -Inf
+  bs <- bridge_sampling(draws, logp)
+  expect_true(bs$converged)
+  expect_lt(abs(bs$log_marginal), 0.03)
 })

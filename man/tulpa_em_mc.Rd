@@ -40,7 +40,8 @@ Identical to the contract used by \code{\link[=tulpa_em_laplace]{tulpa_em_laplac
 block is a list with required fields \code{y}, \code{X}, \code{family}, and
 optional \code{n_trials}, \code{offset}, \code{phi}, \code{re_list}, \code{spatial},
 \code{weights}. See \code{?tulpa_em_laplace} for the full spec. A submodel has to
-keep one latent layout (the length of its mode vector) across draws.}
+keep one latent layout (the length of its mode vector) across draws.
+Every draw and iteration must carry the same set of submodels.}
 
 \item{n_mc}{Initial number of Monte-Carlo draws per iteration
 (default \code{10L}).}

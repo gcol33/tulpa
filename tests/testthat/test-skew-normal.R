@@ -1,3 +1,17 @@
+test_that("skew-normal tails match independent analytic probabilities", {
+  sn <- list(xi = 0, omega = 1, alpha = 1)
+  # At shape one the density is the derivative of Phi(z)^2.
+  p <- c(1e-150, 1e-18, 1e-7, 0.5)
+  q <- qnorm(sqrt(p))
+  expect_equal(sn_cdf(q, sn) / p, rep(1, length(p)), tolerance = 1e-10)
+  expect_equal(sn_quantile(p, sn), q, tolerance = 1e-10)
+  sn$alpha <- 1e8
+  expect_equal(sn_cdf(0, sn) * pi / atan2(1, 1e8), 1)
+  expect_length(sn_cdf(numeric(0), sn), 0)
+  expect_error(sn_match(NA_real_, 1, 0), "mu")
+  expect_error(sn_match(1, Inf, 0), "sigma")
+})
+
 
 test_that("sn_match returns NULL past skew-normal ceiling", {
   expect_warning(out <- sn_match(0, 1, 0.998), "ceiling")

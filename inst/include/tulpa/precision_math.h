@@ -8,6 +8,15 @@ namespace tulpa { namespace math {
 
 constexpr double log_two_pi = 1.837877066409345483560659472811;
 
+TULPA_HD inline double normal_standardize(double y, double mu, double sd) {
+    const double residual = y - mu;
+    return std::isfinite(residual) ? residual / sd : y / sd - mu / sd;
+}
+
+TULPA_HD inline double normal_log_density_standardized(double z, double sd) {
+    return -0.5 * log_two_pi - std::log(sd) - (0.5 * z) * z;
+}
+
 namespace detail {
 
 struct PrecisionPolynomial {

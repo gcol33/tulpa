@@ -86,14 +86,7 @@ build_glmm_logpost <- function(bundle, family, sigma_re = NULL,
   block_len <- integer(K)
   for (k in seq_len(K)) {
     rt <- re[[k]]
-    cols <- list()
-    if (isTRUE(rt$has_intercept)) cols[[length(cols) + 1L]] <- rep(1, n_obs)
-    if (!is.null(rt$slope_matrix)) {
-      for (j in seq_len(ncol(rt$slope_matrix))) {
-        cols[[length(cols) + 1L]] <- rt$slope_matrix[, j]
-      }
-    }
-    L[[k]]    <- do.call(cbind, cols)
+    L[[k]]    <- .re_term_Z(rt, n_obs)
     gidx[[k]] <- rt$group_idx
     ngrp[k]   <- rt$n_groups
     ncoef[k]  <- rt$n_coefs

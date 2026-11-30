@@ -42,6 +42,70 @@
   expect_equal(unname(r$jt_mode), unname(r$lap_mode), tolerance = 1e-6)
 }
 
+test_that("joint count arms validate denominators and response support before fitting", {
+  arm <- list(y = c(0, 1), family = "binomial", X = matrix(1, 2, 1))
+  fit <- function(...) tulpa_nested_laplace_joint(
+    list(y = utils::modifyList(arm, list(...))), prior = list())
+  expect_error(fit(n_trials = c(1.9, 2)), "integer counts")
+  expect_error(fit(y = c(0, 2)), "exceed their denominator")
+  expect_error(fit(n_trials = c(1, NA)), "non-missing")
+})
+
+test_that("joint arms validate row maps before conversion to integers", {
+  arm <- list(y = 1:3, X = matrix(1, 3, 1), family = "gaussian")
+  fit <- function(...) tulpa_nested_laplace_joint(
+    list(y = utils::modifyList(arm, list(...))), prior = list())
+  expect_error(fit(n_re_groups = 1.5), "n_re_groups")
+  expect_error(fit(n_re_groups = 2, re_idx = c(1, 1.5, 2)), "re_idx")
+  expect_error(fit(n_re_groups = 1, re_idx = c(0, 1, 2)), "re_idx")
+  expect_error(fit(n_re_groups = 1, sigma_re = 0), "sigma_re")
+  expect_error(fit(offset = c(0, 1)), "offset")
+  expect_error(fit(coupled = TRUE, cell_obs_map = c(1, 1.5, 2)), "cell_obs_map")
+  block <- list(type = "iid", n_units = 2L, obs_idx = list(c(1, 1.9, 2)),
+                sigma_grid = 1)
+  expect_error(tulpa_nested_laplace_joint(list(y = arm), prior = list(block)), "obs_idx")
+})
+
+test_that("masked observations contribute zero to pointwise scores", {
+  arm <- list(y = c(1, NA_real_, 2), X = matrix(1, 3, 1), family = "gaussian")
+  f <- tulpa_nested_laplace_joint(list(y = arm), prior = list(),
+                                  control = list(progress = FALSE))
+  ll <- pointwise_loglik(f, ndraws = 6)
+  expect_equal(as.numeric(ll[, 2]), numeric(6))
+  expect_true(all(is.finite(ll)))
+})
+
+test_that("direct joint scores retain grouped responses and observation weights", {
+  skip_on_cran()
+  groups <- list(c(.1, .3), c(.5, .7), c(.4, .6))
+  arm <- list(y = vapply(groups, mean, numeric(1)), beta_y = groups,
+              n_trials = lengths(groups), X = matrix(1, 3, 1), family = "beta",
+              phi = 8, weights = c(0, 1, 2))
+  fit <- function(a) tulpa_nested_laplace_joint(list(y = a), prior = list(),
+                                                control = list(progress = FALSE))
+  f <- fit(arm)
+  nd <- list(X = matrix(1, 1, 1))
+  expect_equal(predict(f, nd, type = "response"), plogis(predict(f, nd)))
+  ll <- pointwise_loglik(f, ndraws = 9)
+  eta <- posterior_linpred(f, ndraws = 9, seed = .DIAGNOSTIC_SEED$criteria)
+  for (i in seq_along(groups)) {
+    mu <- plogis(eta[, i])
+    ref <- Reduce(`+`, lapply(groups[[i]], dbeta, shape1 = 8 * mu,
+                              shape2 = 8 * (1 - mu), log = TRUE))
+    expect_equal(as.numeric(ll[, i]), arm$weights[i] * ref)
+  }
+  other <- arm
+  other$weights[1] <- 1
+  expect_error(compare_models(f, fit(other)), "matching trials and observation weights")
+  other <- arm
+  other$beta_y[[1]] <- c(.15, .25)
+  expect_error(compare_models(f, fit(other)), "same observations")
+  # A consumer can replace the density while retaining its arm's family label.
+  f$responses$y$likelihood <- new("externalptr")
+  expect_error(posterior_predict(f), "model-specific method")
+  expect_error(predict(f, list(X = arm$X), type = "response"), "model-specific method")
+})
+
 test_that("weighted poisson: the joint arm matches the conditional Laplace", {
   skip_if_fast()
   d <- .jw_data()

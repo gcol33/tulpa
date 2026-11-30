@@ -61,9 +61,8 @@ entry in the simulator's \code{theta}, since the comparison against the truth
 already happened when the rank was formed. \code{sbc_draws()} is for a backend
 reporting no analytic marginal.
 
-The last three have ATOMS, so their PIT is randomized within the atom by
-\code{\link[=sbc]{sbc()}}; reading a rank against a continuous uniform is the classic silent
-SBC bug.
+\code{\link[=sbc]{sbc()}} randomizes the PIT within each atom, including Gaussian components
+with zero variance.
 }
 \examples{
 sbc_normal(0.3, 0.1)

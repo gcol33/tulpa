@@ -34,7 +34,7 @@ takes the fit's own \verb{temporal =} spec.}
 \item{tau_grid}{Optional outer-grid nodes for the interaction precision
 \eqn{\tau}; the default is the engine's intrinsic-field precision axis.}
 
-\item{shared}{Not used.}
+\item{shared}{Leave at \code{NULL} or \code{TRUE}. The interaction is shared.}
 }
 \value{
 A \code{tulpa_spatiotemporal} spec.

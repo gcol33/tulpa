@@ -41,6 +41,12 @@ test_that("pseudo-marginal MH retains its auxiliary state on rejection", {
   expect_equal(fit$log_prob, rep(0, 4L))
 })
 
+test_that("a common log-density offset preserves particle ESS", {
+  proposal <- list(mean = 0, transform = identity, log_determinant = 0)
+  fit <- tulpa:::.tgmrf_is_estimate(proposal, 8L, function(W) rep(-1e20, ncol(W)))
+  expect_equal(fit$particle_ess, 8)
+})
+
 test_that("zero likelihood estimates preserve particle-row alignment", {
   set.seed(1174)
   proposal <- list(mean = c(0, 0), precision = Matrix::Diagonal(2))

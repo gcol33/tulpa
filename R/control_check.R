@@ -49,8 +49,7 @@
                               warmup_name = "warmup") {
   counts <- match.arg(counts)
   is_count <- function(v) {
-    is.numeric(v) && length(v) == 1L && !is.na(v) && is.finite(v) &&
-      v == round(v)
+    .is_scalar_num(v) && v == round(v) && abs(v) <= .Machine$integer.max
   }
   if (!is_count(n_iter) || !is_count(warmup)) {
     stop(sprintf("%s(): `%s` and `%s` must each be a single whole number.",

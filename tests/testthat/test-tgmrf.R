@@ -1,3 +1,12 @@
+test_that("custom latent block arguments cannot silently change the model", {
+  expect_error(tgmrf(function(theta) Matrix::Diagonal(3),
+                     function(theta) 0, c(a = 1), obs_idx = c(1, 2.5)), "obs_idx")
+  expect_error(tgmrf_cpp("unused.cpp", "field", c(a = 1), mu = identity),
+               "TULPA_REGISTER_TGMRF")
+  expect_error(spatiotemporal(shared = FALSE), "shared")
+  expect_identical(spatiotemporal(shared = TRUE), spatiotemporal())
+})
+
 # ---------------------------------------------------------------------------
 # tgmrf() — user-defined GMRF latent block (P1: constructor + formula hook)
 #

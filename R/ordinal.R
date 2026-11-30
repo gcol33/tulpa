@@ -20,9 +20,24 @@
 # Class probabilities [n x K] of the cumulative-link model at location `eta`
 # and ordered cutpoints `cuts`: P(y = j) = F(c_j - eta) - F(c_{j-1} - eta),
 # with c_0 = -Inf and c_K = Inf.
+# Evaluate the interval mass on the log scale. Reflect positive intervals
+# into the lower tail for both symmetric links to avoid subtracting two CDFs
+# rounded to one.
+.ordinal_log_mass <- function(eta, cuts, cls, pfun) {
+  bounds <- c(-Inf, cuts, Inf)
+  lo <- bounds[cls] - eta
+  hi <- bounds[cls + 1L] - eta
+  reflect <- lo > 0
+  log_hi <- pfun(ifelse(reflect, -lo, hi), log.p = TRUE)
+  log_lo <- pfun(ifelse(reflect, -hi, lo), log.p = TRUE)
+  log_hi + log(-expm1(log_lo - log_hi))
+}
+
 .ordinal_class_probs <- function(eta, cuts, pfun) {
-  Fmat <- pfun(outer(-eta, cuts, "+"))            # [n x K1], F_{ij} = F(c_j - eta_i)
-  cbind(Fmat, 1) - cbind(0, Fmat)
+  k <- length(cuts) + 1L
+  matrix(exp(.ordinal_log_mass(rep(eta, k), cuts,
+                               rep(seq_len(k), each = length(eta)), pfun)),
+         nrow = length(eta), ncol = k)
 }
 
 # Negative log-posterior in the unconstrained (beta, gamma) parameterization.
@@ -33,10 +48,8 @@
   gam  <- par[(p + 1L):(p + K1)]
   cuts <- cumsum(c(gam[1L], exp(gam[-1L])))       # ordered cutpoints
   eta  <- as.numeric(X %*% beta)
-  n    <- length(eta)
-  pobs <- .ordinal_class_probs(eta, cuts, pfun)[cbind(seq_len(n), cls)]
-  pobs <- pmax(pobs, 1e-12)
-  -(sum(log(pobs)) - 0.5 * tau_b * sum(beta^2) - 0.5 * tau_c * sum(gam^2))
+  ll <- .ordinal_log_mass(eta, cuts, cls, pfun)
+  -sum(ll) + 0.5 * tau_b * sum(beta^2) + 0.5 * tau_c * sum(gam^2)
 }
 
 #' Ordinal (ordered K-class) cumulative-logit regression via Laplace
@@ -92,8 +105,8 @@ tulpa_ordinal <- function(formula, data, link = c("logit", "probit"),
   beta_prior_sd <- .beta_prior_ridge_sd(beta_prior, .tulpa_prior_sd("ordinal"))
   pfun <- .ordinal_link_cdf(link)
   qfun <- if (link == "probit") stats::qnorm else stats::qlogis
-  max_iter <- as.integer(control$max_iter %||% 200L)
-  n_draws  <- as.integer(control$n_draws %||% 2000L)
+  max_iter <- .check_count(control$max_iter %||% 200L, "control$max_iter")
+  n_draws  <- .check_count(control$n_draws %||% 2000L, "control$n_draws")
 
   cm <- .categorical_model_frame(formula, data, "tulpa_ordinal", ordered = TRUE)
   y  <- cm$y
@@ -111,6 +124,10 @@ tulpa_ordinal <- function(formula, data, link = c("logit", "probit"),
   p   <- ncol(X)
 
   tau_b <- 1 / beta_prior_sd^2
+  if (!is.numeric(cut_prior_sd) || length(cut_prior_sd) != 1L ||
+      !is.finite(cut_prior_sd) || cut_prior_sd <= 0) {
+    stop("`cut_prior_sd` must be a positive finite standard deviation.", call. = FALSE)
+  }
   tau_c <- 1 / cut_prior_sd^2
 
   # Init: zero effects, evenly spread cutpoints on the link scale.
@@ -133,8 +150,9 @@ tulpa_ordinal <- function(formula, data, link = c("logit", "probit"),
   H <- opt$hessian
   ch <- tryCatch(chol(H), error = function(e) chol(H + diag(1e-6, nrow(H))))
   logdetH <- 2 * sum(log(diag(ch)))
-  dim_b <- length(par)
-  log_marginal <- -opt$value + 0.5 * dim_b * log(2 * pi) - 0.5 * logdetH
+  # The Gaussian prior normalizers cancel the Laplace (2*pi) factor.
+  log_marginal <- -opt$value - p * log(beta_prior_sd) -
+    K1 * log(cut_prior_sd) - 0.5 * logdetH
 
   V <- chol2inv(ch)
   pn <- c(colnames(X), names(cuts))
@@ -158,7 +176,7 @@ tulpa_ordinal <- function(formula, data, link = c("logit", "probit"),
     log_marginal = log_marginal, converged = opt$convergence == 0,
     levels = levels(y), n_classes = K, link = link,
     family = if (link == "probit") "ordinal_probit" else "ordinal",
-    formula = formula, model_matrix = X, y = y, N = length(y),
+    formula = formula, design_spec = cm$design_spec, model_matrix = X, y = y, N = length(y),
     backend = "ordinal_laplace",
     inference_tier = 2L, inference_mode = "structured", draws_kind = "iid"
   )

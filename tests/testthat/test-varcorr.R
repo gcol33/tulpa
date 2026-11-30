@@ -30,6 +30,18 @@ test_that("a fit with no random effects returns an empty table", {
 
 skip_on_cran_budget()
 
+test_that("VarCorr keeps identifiable correlations and the residual SD", {
+  layout <- list(list(n_coefs = 3L, group_var = "g"))
+  fit <- structure(list(family = "gaussian", phi = 4, re_layout = layout,
+                        Sigma = diag(c(4, 1, 0))), class = "tulpa_fit")
+  fit$Sigma[1, 2] <- fit$Sigma[2, 1] <- 1
+  corr <- attr(attr(VarCorr(fit), "cov")[[1]], "correlation")
+  expect_equal(corr[1, 2], 0.5)
+  expect_true(all(is.na(corr[3, ])))
+  fit$Sigma <- NULL
+  expect_equal(VarCorr(fit)$sd, 2)
+})
+
 
 test_that("a conditioning fit is labelled conditioned, not estimated", {
   skip_on_cran_budget()

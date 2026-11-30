@@ -21,7 +21,8 @@ tulpa_reloo(
 (default 0.7, the standard PSIS reliability gate).}
 
 \item{n_trials}{Optional binomial denominators (length \code{nrow(data)});
-defaults to the trials stored on the fit, else 1.}
+must match the original fit's trials so the refits and baseline score
+the same observations. Defaults to the stored trials, else 1.}
 
 \item{ndraws}{Number of posterior draws used for the PSIS-LOO baseline
 (defaults to all stored draws, or 400 on the draw-free Laplace tier).}
@@ -41,8 +42,8 @@ log predictive density from that fit's posterior draws. The refit retains
 its backend's inference target and approximation error. All other observations keep their PSIS-LOO value,
 so the cost is one refit per flagged observation rather than per fold.
 
-The same restrictions as \code{\link[=tulpa_kfold]{tulpa_kfold()}} apply: fixed-effect / GLMM fits
-only (subsetting breaks a spatial / temporal field), and a held-out row is
+The same restrictions as \code{\link[=tulpa_kfold]{tulpa_kfold()}} apply. Refit CV supports fixed-effect
+and GLMM fits, including ordinal and multinomial regressions. A held-out row is
 scored at its group's effect as there.
 }
 \examples{

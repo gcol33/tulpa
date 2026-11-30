@@ -163,7 +163,7 @@ test_that("a non-centred iid block and an arm's random intercepts are read at th
   b <- stats::rnorm(G, 0, 0.6)
   h <- sample(8L, N, TRUE)
   arm <- list(y = stats::rpois(N, exp(0.3 + 0.5 * x + b[grp])),
-              X = cbind(1, x), family = "poisson", re_idx = h, n_re_groups = 8L,
+              X = cbind(intercept = 1, x = x), family = "poisson", re_idx = h, n_re_groups = 8L,
               sigma_re = 0.5)
   fi <- suppressWarnings(tulpa_nested_laplace_joint(
     responses = list(a = arm),
@@ -172,8 +172,14 @@ test_that("a non-centred iid block and an arm's random intercepts are read at th
   Xn <- cbind(1, c(0, 1, -1))
   gn <- c(2L, 9L, 15L)
   hn <- c(1L, NA, 8L)
+  colnames(Xn) <- c("intercept", "x")
+  nd <- list(X = Xn[, 2:1], index = list(gn), re_idx = hn)
   pr <- predict(fi, newdata = list(X = Xn, index = list(gn), re_idx = hn),
                 se.fit = TRUE)
+  expect_equal(predict(fi, newdata = nd, se.fit = TRUE), pr)
+  expect_error(predict(fi, newdata = nd, arm = 1.5), "arm")
+  nd$index <- list(gn + 0.2)
+  expect_error(predict(fi, newdata = nd), "index")
   n_x <- ncol(fi$modes)
   lay <- fi$arm_layout
   st <- lay$block_start[1L]

@@ -14,8 +14,8 @@ tulpa_powerscale_sensitivity(
 }
 \arguments{
 \item{fit}{A \code{tulpa_fit} fitted through \code{\link[=tulpa]{tulpa()}} (fixed-effect / GLMM;
-spatial / temporal-field fits and nested-Laplace outer-grid mixture fits,
-e.g. a \code{latent()} block or a random-slope redirect, are rejected).}
+categorical fits, spatial / temporal-field fits and fits whose predictors
+are resampled from a nested-Laplace outer grid are unsupported).}
 
 \item{prior}{The Gaussian fixed-effect prior the fit used, as
 \code{list(mean =, sd =)} (scalars recycled). Required for the prior component;

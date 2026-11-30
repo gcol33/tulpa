@@ -28,6 +28,7 @@
 #include <vector>
 #include <cmath>
 #include "hmc_sampler.h"
+#include "hmc_chain_stack.h"
 #include "spde_matern_map.h"
 #include "spde_qbuilder.h"
 #include "spde_nc_apply.h"
@@ -483,15 +484,6 @@ Rcpp::List cpp_tulpa_fit_spde_nuts(
         std::vector<double>{}
     );
 
-    int n_sample = result.n_sample;
-    Rcpp::NumericMatrix draws(n_sample, n_params);
-    for (int s = 0; s < n_sample; s++) {
-        const double* row = result.sample_row(s);
-        for (int j = 0; j < n_params; j++) {
-            draws(s, j) = row[j];
-        }
-    }
-
     // Column names. In non-centered modes (joint OR fixed-hyper) the
     // SPDE block is z; in the centered legacy mode it is w directly. The
     // transformed field lives in a separate w_draws matrix below.
@@ -510,41 +502,16 @@ Rcpp::List cpp_tulpa_fit_spde_nuts(
         col_names[layout.log_tau_spde_idx]   = "log_tau";
     }
     col_names[layout.extra_offset] = "log_phi";
-    Rcpp::colnames(draws) = col_names;
+    Rcpp::List out = tulpa_hmc::single_chain_output(result, col_names);
+    out["p"] = p;
+    out["n_mesh"] = n_mesh;
+    out["kappa"] = kappa;
+    out["tau_spde"] = tau_spde;
+    out["family"] = family;
+    out["joint_hypers"] = joint_hypers;
 
-    Rcpp::NumericVector means(n_params, 0.0);
-    for (int s = 0; s < n_sample; s++) {
-        for (int j = 0; j < n_params; j++) {
-            means[j] += draws(s, j) / n_sample;
-        }
-    }
-    means.names() = col_names;
-
-    // Joint-mode post-processing: transform z -> w per draw via the
-    // cached SpdeNcTransform (built lazily during sampling), and derive
-    // (range, sigma) on the natural scale from (log_kappa, log_tau).
-    //
-    // Matern map (d=2): spde_matern_map.h.
-    Rcpp::List out = Rcpp::List::create(
-        Rcpp::Named("draws")       = draws,
-        Rcpp::Named("means")       = means,
-        Rcpp::Named("n_samples")   = n_sample,
-        Rcpp::Named("n_params")    = n_params,
-        Rcpp::Named("p")           = p,
-        Rcpp::Named("n_mesh")      = n_mesh,
-        Rcpp::Named("kappa")       = kappa,
-        Rcpp::Named("tau_spde")    = tau_spde,
-        Rcpp::Named("family")      = family,
-        Rcpp::Named("log_prob")    = Rcpp::wrap(result.log_prob),
-        Rcpp::Named("accept_prob") = Rcpp::wrap(result.accept_prob),
-        Rcpp::Named("divergent")   = Rcpp::wrap(result.divergent),
-        Rcpp::Named("treedepth")   = Rcpp::wrap(result.treedepth),
-        Rcpp::Named("energy")     = Rcpp::wrap(result.energy),
-        Rcpp::Named("sampler")     = result.sampler.empty() ? "nuts" : result.sampler,
-        Rcpp::Named("epsilon")     = result.epsilon,
-        Rcpp::Named("joint_hypers") = joint_hypers
-    );
-
+    const int n_sample = result.n_sample;
+    Rcpp::NumericMatrix draws = out["draws"];
     if (noncentered) {
         // Transform the z block to the field v = L^{-T} z per draw. Shared by
         // joint-NUTS (Q rebuilt per draw from the sampled hypers) and the

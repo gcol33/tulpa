@@ -91,22 +91,12 @@ tulpa_re_em <- function(theta0, re_terms, Sigma0,
                         newton_max = 30L, progress_label = "re-em",
                         aghq_debias = 0L) {
   theta_update <- match.arg(theta_update)
-  aghq_debias <- as.integer(aghq_debias)
-  if (length(aghq_debias) != 1L || is.na(aghq_debias) || aghq_debias < 0L) {
-    stop("`aghq_debias` must be a single non-negative node count.", call. = FALSE)
-  }
+  aghq_debias <- .check_count(aghq_debias, "aghq_debias", min = 0L)
   if (aghq_debias > 1L && theta_update != "latent") {
     stop("`aghq_debias` is a step of the latent theta rule; use ",
          "tulpa_re_aghq() for the exact-marginal fit.", call. = FALSE)
   }
-  native <- !is.null(oracle)
-  if (!native && (is.null(make_site) == is.null(make_group))) {
-    stop("Supply exactly one of `make_site` (single-arm), `make_group` ",
-         "(general / multi-arm), or a prebuilt native `oracle`.", call. = FALSE)
-  }
-  if (!is.null(make_site) && is.null(n_obs)) {
-    stop("`n_obs` is required for the `make_site` path.", call. = FALSE)
-  }
+  .check_re_oracle_inputs(make_site, make_group, oracle, n_obs, keep)
   if (!is.numeric(sigma_floor) || length(sigma_floor) != 1L ||
       !is.finite(sigma_floor) || sigma_floor <= 0) {
     stop("`sigma_floor` must be a single positive number.", call. = FALSE)

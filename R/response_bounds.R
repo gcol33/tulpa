@@ -236,22 +236,16 @@
   }
   lo <- rep_len(as.numeric(bounds$lower), n)
   hi <- rep_len(as.numeric(bounds$upper), n)
-  pa <- stats::pnorm(lo, eta, sd)
-  pb <- stats::pnorm(hi, eta, sd)
+  # Reflect intervals above the mean into the lower tail. Interpolate the
+  # endpoint CDFs on the log scale, including when both underflow as doubles.
+  sign <- ifelse(lo > eta, -1, 1)
+  a <- ifelse(sign < 0, -hi, lo)
+  b <- ifelse(sign < 0, -lo, hi)
+  pa <- stats::pnorm(a, sign * eta, sd, log.p = TRUE)
+  pb <- stats::pnorm(b, sign * eta, sd, log.p = TRUE)
   u <- stats::runif(n)
-  # Read in the upper tail where the retained mass sits there, so a range far
-  # above eta keeps its resolution.
-  upper_tail <- pa > 0.5
-  out <- numeric(n)
-  lt <- !upper_tail
-  out[lt] <- stats::qnorm(pa[lt] + u[lt] * (pb[lt] - pa[lt]), eta[lt], sd[lt])
-  if (any(upper_tail)) {
-    qa <- stats::pnorm(lo, eta, sd, lower.tail = FALSE)[upper_tail]
-    qb <- stats::pnorm(hi, eta, sd, lower.tail = FALSE)[upper_tail]
-    out[upper_tail] <- stats::qnorm(qa - u[upper_tail] * (qa - qb),
-                                    eta[upper_tail], sd[upper_tail],
-                                    lower.tail = FALSE)
-  }
+  p <- .logspace_add(log1p(-u) + pa, log(u) + pb)
+  out <- sign * stats::qnorm(p, sign * eta, sd, log.p = TRUE)
   pmin(pmax(out, lo), hi)
 }
 

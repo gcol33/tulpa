@@ -22,7 +22,8 @@
 #' @param axes List of axes, each `list(name, log_scale, lower, upper, start)`:
 #'   `log_scale = TRUE` integrates `log(theta)`; `lower` / `upper` is the
 #'   physical box; `start` the physical starting value of the mode-find.
-#' @param f0_mult Multiplier on the design radius `sqrt(k)`.
+#' @param f0_mult Multiplier on the design radius `sqrt(k)`. Must be at least
+#'   one so all posterior integration weights are non-negative.
 #' @param diagnose_k Compute the outer PSIS k-hat.
 #' @param k_samples Proposal draws for the k-hat.
 #' @param max_modefind Iteration cap of the bounded mode-find (each step is one
@@ -50,6 +51,9 @@ tulpa_ccd_outer_grid <- function(eval_logm, axes, f0_mult = 1.1,
   decline <- function(why) list(ok = FALSE, reason = why)
   k <- length(axes)
   if (k < 2L) return(decline("single axis: the one-dimensional grid is cheaper"))
+  .check_scalar(f0_mult, "f0_mult")
+  if (f0_mult < 1) stop("`f0_mult` must be at least 1 for non-negative CCD weights.",
+                        call. = FALSE)
   fwd <- function(a, x) if (isTRUE(a$log_scale)) log(x) else x
   inv <- function(a, u) if (isTRUE(a$log_scale)) exp(u) else u
   u0    <- vapply(axes, function(a) fwd(a, a$start), 0.0)
@@ -96,7 +100,6 @@ tulpa_ccd_outer_grid <- function(eval_logm, axes, f0_mult = 1.1,
   u_free <- u_grid
   for (j in seq_len(k)) u_grid[, j] <- pmin(pmax(u_grid[, j], lower[j]), upper[j])
   nodes <- t(apply(u_grid, 1L, phys))
-  if (k == 1L) nodes <- t(nodes)
   colnames(nodes) <- vapply(axes, function(a) a$name, "")
 
   pareto_k <- NA_real_

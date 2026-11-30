@@ -1,5 +1,100 @@
 # tulpa 0.8.0
 
+* Multinomial Laplace covariance and evidence use the returned coefficients.
+  Multinomial pointwise log scores remain finite for classes whose
+  probabilities underflow.
+* Refit cross-validation supports ordinal and multinomial regressions and
+  applies the fitted likelihood's missing-response mask to held-out rows.
+  Refits preserve the fitted formulas and family and check that subsetting
+  the training data preserves the response values, trial counts and bounds.
+
+* Callback hyperparameter grids preserve declared atoms and slab measures on
+  CCD requests. Repeated levels count once, and the CCD path avoids allocating
+  the Cartesian grid. Named coefficients and covariance axes align across cells.
+  Signed grids keep their cell widths when an axis label suggests a log transform.
+* Grid-mixture draws carry their independent-draw provenance. CCD fits retain
+  per-cell and per-draw log priors, and grid summaries preserve small spreads
+  around large hyperparameter values.
+* Importance quadrature handles a single node per scramble and a placement
+  grid concentrated at one node. Importance corrections normalize particle
+  weights before computing effective sample size and retain zero-weight
+  proposals in the relative effective sample size denominator. Randomized
+  quasi-Monte Carlo corrections use the requested particle count even when
+  the count does not divide evenly across shifts.
+
+* MALA uses the requested step size throughout a run with zero warmup and
+  uses the final adapted step for every retained transition after warmup.
+* Direct Laplace fits honor one-dimensional random-effect covariances.
+  Spatial Laplace reports unsupported slopes or extra terms. Joint and
+  space-time fitters check group, cell and field indices before conversion.
+* Missing responses masked by a nested fit contribute zero to its pointwise
+  log likelihood. The beta precision search evaluates its stated initial value.
+* The double and autodiff spatially varying coefficient likelihoods share
+  the same nearest-neighbor conditional density implementation.
+
+* Direct joint fits score observation weights and grouped beta responses in
+  pointwise log likelihoods. Model comparison checks the observations on
+  each arm, including censoring bounds. Joint binomial arms validate trial
+  counts before integer conversion.
+* Pointwise scores with integrated dispersion are reproducible. DIC uses
+  the mean dispersion of the same draws as its mean linear predictor.
+* Simulated PIT residuals randomize over the finite-sample rank, including
+  the observation itself. Empirical and discrete CRPS use the same CDF
+  integral, preserving the score when observations and draws shift together.
+* Predictive counts from zero-truncated families retain the upper tail when
+  positive counts are rare. Poisson response means and lognormal response
+  variances retain small positive values.
+
+* Posterior grid and Gaussian-mixture summaries retain small standard
+  deviations around large coefficient values. Temporal grid summaries also
+  handle a single supported node.
+* GP and spatially varying coefficient fields distinguish locations at full
+  coordinate precision. Multiscale GP spacing uses coordinate differences.
+* Skew-normal CDFs and quantiles retain accuracy in the short tail and near
+  the limiting shape. Bridge sampling uses the shared log-sum calculation.
+* Temporal AR and custom GMRF blocks reject fractional indices. Compiled GMRF
+  means must be registered in C++, and process-specific space-time interactions
+  are rejected at construction. The CAR precision constructor validates its
+  adjacency and keeps sparse inputs sparse.
+* The binomial Polya-Gamma samplers share one update of the chain state.
+
+* `tulpa_gaussian()` fits formula offsets and retains the design and sampled
+  residual variances for prediction, scoring, and `VarCorr()`.
+* EP accounts for zero-design rows in the marginal likelihood and checks
+  both Gaussian site parameters for convergence.
+* Stored pointwise log likelihoods respect `ndraws`. PSIS-LOO relative
+  efficiencies remain computable at extreme log densities, and power-scaling
+  uses the selected posterior rows for the hyperparameter prior.
+
+* Formula simulations include offsets. Simulations from a formula fit reuse
+  its training design for transformed predictors and random slopes.
+  `simulate()` returns the requested number of replicates even when it exceeds
+  the number of stored posterior draws.
+* Nested posterior draws sample grid cells independently for each row.
+  Named joint prediction designs match fitted columns by name, and variograms
+  include pairs exactly at the requested maximum distance.
+
+* No-intercept random slopes for factors include the reference level.
+  Offsets inside random-effect terms and zero-inflation formulas raise an error.
+* Refit cross-validation checks the supplied data against the fitted rows.
+  Model comparison and averaging reject ambiguous model names.
+* Truncated Gaussian predictions retain variation in extreme tails.
+
+* Gibbs uses exact integer Polya-Gamma draws at every trial count. The NB2
+  updates integrate a beta-prime auxiliary variable for fractional dispersion.
+  `tulpa_rpg()` validates shapes before coercion.
+* Inverse-Gaussian posterior prediction preserves positive support at large means.
+
+* Binomial and Poisson scoring retains rare-event log probabilities, binomial
+  denominators are checked before coercion, and model averaging aligns class
+  probabilities by response label.
+* Formula predictions reuse the fitted transformations, factor levels and
+  contrasts. Categorical fits report unsupported model arguments.
+* Corrected ordinal and bridge log evidence, bounded-target Pathfinder ELBOs,
+  and pointwise scores for weighted fits and sampled dispersion. SPDE NUTS
+  predictions project each draw's mesh field together with its coefficients.
+* Model comparison checks observation alignment. Refit cross-validation
+  accepts two-column binomial responses and refits infinite Pareto-k cases.
 * The second placement attempt on a copy block's field SD engages the
   engine's PC prior on that block alone. It used to replace the door-level
   `prior_sigma` on every block, so a `prior_sigma` stated on any other block

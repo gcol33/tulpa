@@ -32,6 +32,8 @@ Non-finite values are mapped to \code{-Inf} (the cell gets zero weight).
 cell. Required when \code{combine != "none"}.
 \item \code{beta_cov} -- \verb{p x p} numeric matrix of fixed-effect marginal
 covariance at the cell. Required when \code{combine = "law_of_total_cov"}.
+Fully named means and covariance axes follow the first cell's
+coefficient names. Unnamed covariance axes follow the cell's mean order.
 \item \code{extras} -- optional named list of numeric vectors (one length per
 name across cells): per-cell quantities the fit reports as their
 posterior mean over the grid (a latent field's mode, a per-observation
@@ -74,7 +76,9 @@ axis grids. \code{"ccd"} places a mode-centred central composite design
 level (log-scale axes in the log, the grid's range as the box, the others
 held at their single level), weighting each node by its design weight
 times its marginal; when the design declines, or no node is finite, the
-tensor grid is used and \code{ccd_declined} says why. The refinement passes in
+tensor grid is used and \code{ccd_declined} says why. A varying axis with a
+point mass or declared slab bounds also uses the tensor grid so its
+prior measure is preserved. The refinement passes in
 \code{control} apply to the tensor grid only.}
 
 \item{ccd_start}{Optional named physical starting values of the CCD

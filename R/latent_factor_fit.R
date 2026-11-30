@@ -253,6 +253,7 @@
   fit$phi <- phi
   fit$family <- family
   fit$formula <- formula
+  fit$design_spec <- bundle$design_spec
   fit$call <- call
   fit$N <- N
   fit$draws <- beta_draws

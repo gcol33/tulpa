@@ -92,7 +92,7 @@
         paste(shQuote(miss), collapse = ", "), rt$group_var), call. = FALSE)
     }
     td <- .re_term_design(specs[[m]], newdata, env, levels = rt$levels,
-                          xlevels = rt$slope_xlevels %||% list())
+                          xlevels = rt$slope_xlevels %||% list(), spec = rt$slope_spec)
     if (!identical(td$slope_names, rt$slope_names %||% character(0))) {
       stop(sprintf(paste0(
         "predict(): `newdata` gives the random-slope columns %s for the term ",
@@ -587,6 +587,15 @@
        arm  = if (is.character(nm) && nzchar(nm)) nm else NULL)
 }
 
+# A consumer likelihood or a coupled cell defines the response distribution.
+# Its arm's family label alone cannot reconstruct that distribution.
+.joint_check_builtin_response <- function(arm, accessor) {
+  if (!is.null(arm$likelihood) || isTRUE(arm$coupled)) {
+    stop(accessor, " needs a model-specific method for this joint-arm likelihood.",
+         call. = FALSE)
+  }
+}
+
 # The response process a fit samples from: the family, the trial counts and the
 # dispersion that turn a linear predictor into a distribution over y, plus the
 # response itself. A `tulpa()` fit carries them flat; a joint fit carries them
@@ -603,14 +612,16 @@
   if (is.character(object$family) && length(object$family) == 1L) {
     return(list(family = object$family, n_trials = object$n_trials,
                 phi = object$phi, phi2 = object$phi2, y = object$y,
-                arm = one$arm, bounds = object$response_bounds))
+                arm = one$arm, bounds = object$response_bounds,
+                obs_weights = object$obs_weights))
   }
   if (!is.null(one) && is.character(one$spec$family) &&
       length(one$spec$family) == 1L) {
     a <- one$spec
+    .joint_check_builtin_response(a, accessor)
     return(list(family = a$family, n_trials = a$n_trials,
                 phi = a$phi, phi2 = a$phi2, y = a$y, arm = one$arm,
-                bounds = .joint_arm_bounds(a)))
+                bounds = .joint_arm_bounds(a), obs_weights = a$weights))
   }
   what <- if (is.list(arms) && length(arms) > 1L) {
     sprintf(paste0("a single response process to sample from: it has %d arms, ",
@@ -632,8 +643,8 @@
 # fit had already paid to integrate (gcol33/tulpa#825).
 #
 # `cells` is the outer cell each replicate came from, which only the grid
-# mixture has; everything else carries a single dispersion and is returned as
-# `S` copies of it, so the caller indexes `phi[s]` on one code path.
+# mixture has. A sampler estimating dispersion supplies the matching draw
+# rows. A fit conditional on dispersion supplies one value for every row.
 #
 # The axis is in the R-level convention -- `phi` is the residual VARIANCE for
 # gaussian and lognormal at every R-level door, converted to the kernel's SD
@@ -642,7 +653,17 @@
 # residual SD 0.45: the axis posterior concentrates at 0.1975 against a truth
 # of 0.45^2 = 0.2025 (`test-posterior-predict-phi-axis.R`).
 #' @keywords internal
-.tulpa_phi_draws <- function(object, proc, cells, S) {
+.tulpa_phi_draws <- function(object, proc, cells, S, rows = NULL) {
+  if (!is.null(rows)) {
+    phi <- object[["phi_draws"]]
+    # Recover dispersion from the native sampler coordinates in older fits.
+    if (is.null(phi) && (identical(object$backend, "hmc_beta_nuts") ||
+                         (.is_spde_chain(object) && !is.null(object$phi_summary)))) {
+      phi <- exp(object$draws[, "log_phi"])
+      if (identical(proc$family, "gaussian")) phi <- phi^2
+    }
+    if (!is.null(phi)) return(as.numeric(phi[rows]))
+  }
   # `.validate_family_phi()` admits only a positive finite scalar at every
   # door, so the no-axis answer is S copies of one number and the callers'
   # `phi[s]` is the scalar expression it replaces, value for value.
@@ -672,6 +693,7 @@
 # predictor, so eta is assembled from those.
 #' @keywords internal
 .tulpa_linpred_source <- function(object) {
+  if (.is_spde_chain(object)) return("field_mixture")
   if (is.list(object$model_inputs) && is.matrix(object$draws) &&
       nrow(object$draws) > 0L) {
     return("sampler_model")
@@ -756,6 +778,7 @@
 .tulpa_eta_draws <- function(object, newdata = NULL, ndraws = NULL,
                              synth_seed = NULL, re_form = NULL,
                              latent = TRUE) {
+  if (!is.null(ndraws)) ndraws <- .check_count(ndraws, "ndraws")
   if (!is.null(synth_seed)) {
     .preserve_seed_in_frame()
     set.seed(as.integer(synth_seed))
@@ -845,6 +868,9 @@
     eta <- eta + .re_new_group_eta(object, des, keep, nrow(eta), sel)
   }
 
+  if (!is.null(object[["phi_draws"]]) || identical(object$backend, "hmc_beta_nuts")) {
+    attr(eta, "draw_rows") <- keep
+  }
   if (!is.null(zi_nm)) {
     attr(eta, "logit_zi") <- beta[, zi_nm, drop = FALSE] %*%
       t(D$X_zi[, zi_nm, drop = FALSE])
@@ -1207,10 +1233,14 @@ posterior_predict.tulpa_fit <- function(object, newdata = NULL, ndraws = NULL,
   logit_zi <- attr(eta, "logit_zi")
   if (is.null(n_trials)) {
     n_trials <- if (is.null(newdata)) proc$n_trials else NULL
+  } else {
+    n_trials <- .normalize_n_trials(proc$family, n_trials, ncol(eta))
+    if (anyNA(n_trials)) stop("`n_trials` contains missing counts.", call. = FALSE)
   }
   # One dispersion per replicate: the cell's own where the fit integrated a
   # dispersion axis, the fit's scalar repeated otherwise.
-  phi <- .tulpa_phi_draws(object, proc, attr(eta, "cells"), nrow(eta))
+  phi <- .tulpa_phi_draws(object, proc, attr(eta, "cells"), nrow(eta),
+                          rows = attr(eta, "draw_rows"))
   bounds <- if (is.null(newdata)) proc$bounds
             else .response_bounds_at(object, newdata)
 
@@ -1305,6 +1335,7 @@ posterior_linpred.tulpa_fit <- function(object, newdata = NULL, ndraws = NULL,
   eta <- .tulpa_eta_draws(object, newdata = newdata, ndraws = ndraws,
                           re_form = re_form)
   attr(eta, "cells") <- NULL
+  attr(eta, "draw_rows") <- NULL
   attr(eta, "logit_zi") <- NULL
   if (!isTRUE(summary)) return(eta)
   data.frame(
@@ -1333,15 +1364,25 @@ posterior_linpred.tulpa_fit <- function(object, newdata = NULL, ndraws = NULL,
 #'   when one was given, else the state of `.Random.seed` before simulation.
 #' @export
 simulate.tulpa_fit <- function(object, nsim = 1, seed = NULL, ...) {
+  nsim <- .check_count(nsim, "nsim")
+  .seed_scoped(seed)
   if (!exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)) {
     stats::runif(1)
   }
   rng_state <- if (is.null(seed)) get(".Random.seed", envir = .GlobalEnv)
                else structure(seed, kind = as.list(RNGkind()))
 
-  yrep <- posterior_predict(object, ndraws = nsim, seed = seed)
+  yrep <- posterior_predict(object, ndraws = nsim)
   levels_rep  <- attr(yrep, "levels")
   ordered_rep <- isTRUE(attr(yrep, "ordered"))
+  # A stored posterior may have fewer rows than the requested number of
+  # datasets. Reuse the posterior with fresh response noise for each batch.
+  if (nrow(yrep) < nsim) {
+    if (!nrow(yrep)) stop("The fitted model produced no predictive draws.", call. = FALSE)
+    sizes <- diff(c(seq.int(0L, nsim - 1L, by = nrow(yrep)), nsim))
+    batches <- lapply(sizes[-1L], function(n) posterior_predict(object, ndraws = n))
+    yrep <- do.call(rbind, c(list(yrep), batches))
+  }
   if (nrow(yrep) > nsim) yrep <- yrep[seq_len(nsim), , drop = FALSE]
   out <- as.data.frame(t(yrep))
   if (!is.null(levels_rep)) {

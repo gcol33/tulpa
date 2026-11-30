@@ -14,21 +14,6 @@
 # more accurate on skewed GLM likelihoods -- the regime the debias story targets.
 # ------------------------------------------------------------------------------
 
-# Gauss-Hermite nodes/weights (physicists', weight exp(-x^2)) via Golub-Welsch:
-# eigendecomposition of the symmetric tridiagonal Jacobi matrix (dependency-free).
-.gauss_hermite <- function(n) {
-  if (n < 2L) return(list(x = 0, w = sqrt(pi)))
-  b <- sqrt(seq_len(n - 1L) / 2)
-  J <- matrix(0, n, n)
-  J[cbind(seq_len(n - 1L), 2:n)] <- b
-  J[cbind(2:n, seq_len(n - 1L))] <- b
-  e <- eigen(J, symmetric = TRUE)
-  x <- e$values
-  w <- sqrt(pi) * (e$vectors[1L, ])^2
-  o <- order(x)
-  list(x = x[o], w = w[o])
-}
-
 # Mode and curvature of the tilted log-density h(eta) = -(eta - mu)^2 / (2 s2)
 # + loglik(eta; y) in eta, for laying adaptive Gauss-Hermite nodes at the
 # tilted distribution rather than at the cavity. `stats::optimize()` (a
@@ -82,7 +67,7 @@
 # predictor, plus `site_converged` (the mode search did not run into its
 # bracket) and `floored` (the returned variance hit the numerical floor,
 # i.e. the site is not well resolved by the quadrature). `gh` is the output of
-# .gauss_hermite().
+# gauss_hermite_prob().
 .ep_tilted_moments <- function(mu, s2, y, family, phi, n_trials, gh,
                                phi2 = NULL) {
   # Gaussian likelihood: the tilted distribution is exactly Gaussian, so use its
@@ -99,8 +84,8 @@
   eta_hat <- sm$eta_hat
   sd_hat  <- 1 / sqrt(sm$prec)
 
-  eta <- eta_hat + sqrt(2) * sd_hat * gh$x        # change of variable
-  wt  <- gh$w / sqrt(pi)
+  eta <- eta_hat + sd_hat * gh$nodes
+  wt  <- gh$weights
   ll  <- family_loglik(eta, rep(y, length(eta)), family,
                        n_trials = rep(n_trials, length(eta)), phi = phi,
                        phi2 = phi2)
@@ -113,8 +98,7 @@
   if (!is.finite(Z0) || Z0 <= 0) return(NULL)
   p   <- ew / Z0
   m1  <- sum(p * eta)
-  m2  <- sum(p * eta^2)
-  v   <- m2 - m1^2
+  v   <- sum(p * (eta - m1)^2)
   list(logZ = log(Z0) + m, mean = m1, var = max(v, 1e-10),
        site_converged = sm$converged, floored = v <= 1e-10)
 }
@@ -153,7 +137,8 @@
 #'   `cov` (posterior covariance) of the EP Gaussian, which is the posterior
 #'   [coef()], [vcov()], [summary.tulpa_fit()] and [confint()] report; `draws` sampled
 #'   from that Gaussian; `log_marginal` (the EP approximation); `converged`
-#'   (the sweep tolerance was met AND every site's adaptive quadrature mode
+#'   (both site parameters met the sweep tolerance, every site update was
+#'   resolved with nonnegative precision, every site's adaptive quadrature mode
 #'   search converged AND no site's tilted variance floored -- a site that is
 #'   not well resolved by the quadrature turns this `FALSE` even when the
 #'   outer sweep loop itself settled); `n_site_not_converged`,
@@ -182,11 +167,11 @@ tulpa_ep <- function(formula, data, family = "binomial", phi = 1.0,
   # na.pass, then ep_fit()'s finite guard: an incomplete row is refused, as at
   # every other door, rather than dropped by model.frame()'s default na.action
   # (gcol33/tulpa#886).
-  mf <- stats::model.frame(formula, data, na.action = stats::na.pass)
+  mf <- .fixed_model_frame(formula, data, "tulpa_ep")
   # A cbind(successes, failures) response resolves to successes plus their
   # denominators, as at the tulpa() front door (gcol33/tulpa#882).
   resp <- .decode_response(stats::model.response(mf))
-  y  <- as.numeric(resp$y)
+  y  <- resp$y
   n_trials <- .resolve_pair_trials(family, resp$n_trials, n_trials)
   X  <- stats::model.matrix(stats::terms(mf), mf)
   off <- stats::model.offset(mf)
@@ -194,7 +179,8 @@ tulpa_ep <- function(formula, data, family = "binomial", phi = 1.0,
                 n_trials = n_trials, beta_prior = beta_prior,
                 offset = off, control = control)
   fit$formula <- formula
-  fit
+  fit$design_spec <- .design_spec(mf, X)
+  .tulpa_check_mode_convergence(fit, "tulpa_ep()")
 }
 
 # EP engine over a design bundle (y, X). The exported tulpa_ep() parses a
@@ -207,14 +193,16 @@ ep_fit <- function(y, X, family = "binomial", phi = 1.0, phi2 = NULL,
   .device_session <- .device_start(control)
   on.exit(cpp_device_end(.device_session), add = TRUE)
   .family_or_stop(family)
+  .validate_family_phi(family, phi)
   if (!is.null(phi2)) .phi2_or_stop(family, phi2)
-  max_sweeps <- as.integer(control$max_sweeps %||% 50L)
-  tol        <- control$tol %||% 1e-6
-  damping    <- control$damping %||% 0.8
-  n_quad     <- as.integer(control$n_quad %||% 20L)
-  n_draws    <- as.integer(control$n_draws %||% 2000L)
+  max_sweeps <- .check_count(control$max_sweeps %||% 50L, "control$max_sweeps")
+  tol        <- .check_scalar(control$tol %||% 1e-6, "control$tol", positive = TRUE)
+  damping    <- .check_scalar(control$damping %||% 0.8, "control$damping", positive = TRUE)
+  if (damping > 1) stop("`control$damping` must be at most 1.", call. = FALSE)
+  n_quad     <- .check_n_quad(control$n_quad %||% 20L)
+  n_draws    <- .check_count(control$n_draws %||% 2000L, "control$n_draws")
 
-  y  <- as.numeric(y)
+  y  <- .numeric_response(family, y)
   X  <- as.matrix(X)
   n  <- nrow(X); p <- ncol(X)
   beta_prior_sd <- .beta_prior_ridge_sd(beta_prior, .tulpa_prior_sd("ep"))
@@ -235,7 +223,9 @@ ep_fit <- function(y, X, family = "binomial", phi = 1.0, phi2 = NULL,
                               where = "tulpa_ep")
   .validate_family_support(family, y, n_trials = n_trials)
   nt <- if (is.null(n_trials)) rep(1L, n) else as.integer(n_trials)
-  gh <- .gauss_hermite(n_quad)
+  gh <- gauss_hermite_prob(n_quad)
+  active <- rowSums(X != 0) > 0
+  sites <- which(active)
 
   P0 <- diag(1 / beta_prior_sd^2, p)               # prior precision
   tau <- rep(0, n); nu <- rep(0, n)                # site natural params (eta-space)
@@ -250,8 +240,9 @@ ep_fit <- function(y, X, family = "binomial", phi = 1.0, phi2 = NULL,
 
   converged <- FALSE
   for (sweep in seq_len(max_sweeps)) {
-    max_dtau <- 0
-    for (i in seq_len(n)) {
+    max_change <- 0
+    unresolved <- rep(FALSE, n)
+    for (i in sites) {
       xi <- X[i, ]
       # Site marginal of eta_i under the current posterior.
       Vx  <- st$V %*% xi
@@ -259,7 +250,10 @@ ep_fit <- function(y, X, family = "binomial", phi = 1.0, phi2 = NULL,
       mu  <- as.numeric(xi %*% st$m)
       # Cavity: remove site i.
       inv_cav <- 1 / s2 - tau[i]
-      if (inv_cav <= 1e-10) next                   # skip ill-defined cavity
+      if (!is.finite(inv_cav) || inv_cav <= 1e-10) {
+        unresolved[i] <- TRUE
+        next
+      }
       s2_cav <- 1 / inv_cav
       mu_cav <- s2_cav * (mu / s2 - nu[i])
       # tau[i]/nu[i] are site natural parameters on eta' = x_i'beta (the offset
@@ -269,17 +263,25 @@ ep_fit <- function(y, X, family = "binomial", phi = 1.0, phi2 = NULL,
       # feeding the site update.
       tm <- .ep_tilted_moments(mu_cav + off[i], s2_cav, y[i], family, phi,
                                nt[i], gh, phi2 = phi2)
-      if (is.null(tm)) next
+      if (is.null(tm)) {
+        unresolved[i] <- TRUE
+        next
+      }
       tau_new <- 1 / tm$var - inv_cav
       nu_new  <- (tm$mean - off[i]) / tm$var - mu_cav / s2_cav
-      if (!is.finite(tau_new) || tau_new <= 0) next # keep the site PSD
-      tau_d <- damping * (tau_new - tau[i])
-      nu_d  <- damping * (nu_new  - nu[i])
-      tau[i] <- tau[i] + tau_d; nu[i] <- nu[i] + nu_d
-      max_dtau <- max(max_dtau, abs(tau_d))
+      dtau <- tau_new - tau[i]
+      dnu <- nu_new - nu[i]
+      change <- max(abs(dtau), abs(dnu))
+      if (!is.finite(change) || tau_new < 0) {
+        unresolved[i] <- !is.finite(change) || change >= tol
+        next
+      }
+      max_change <- max(max_change, change)
+      tau[i] <- tau[i] + damping * dtau
+      nu[i] <- nu[i] + damping * dnu
     }
     st <- recompute(tau, nu)
-    if (max_dtau < tol) { converged <- TRUE; break }
+    if (max_change < tol) { converged <- TRUE; break }
   }
 
   m <- st$m; V <- st$V
@@ -305,14 +307,17 @@ ep_fit <- function(y, X, family = "binomial", phi = 1.0, phi2 = NULL,
   # variance floored, means EP's Gaussian approximation at that observation is
   # not resolved by the quadrature -- `converged` below is downgraded rather
   # than reported TRUE over it (gcol33/tulpa#765).
-  site_ok      <- rep(TRUE, n)
+  site_ok      <- !unresolved
   site_floored <- rep(FALSE, n)
   log_marginal <- local({
     b  <- as.numeric(crossprod(X, nu))
     lg <- -p * log(beta_prior_sd) - sum(log(diag(chol(st$P)))) +
       0.5 * sum(st$m * b)
-    csum <- 0
-    for (i in seq_len(n)) {
+    # A zero-design row depends only on its offset and contributes its exact
+    # density to the evidence with no site update.
+    csum <- if (all(active)) 0 else sum(family_loglik(
+      off[!active], y[!active], family, n_trials = nt[!active], phi = phi, phi2 = phi2))
+    for (i in sites) {
       xi <- X[i, ]
       s2 <- as.numeric(xi %*% (st$V %*% xi))
       mu <- as.numeric(xi %*% st$m)
@@ -323,18 +328,19 @@ ep_fit <- function(y, X, family = "binomial", phi = 1.0, phi2 = NULL,
       tm  <- .ep_tilted_moments(muc + off[i], s2c, y[i], family, phi, nt[i], gh,
                                 phi2 = phi2)
       if (is.null(tm) || !is.finite(tm$logZ)) return(NA_real_)
-      site_ok[i]      <<- isTRUE(tm$site_converged)
+      site_ok[i]      <<- site_ok[i] && isTRUE(tm$site_converged)
       site_floored[i] <<- isTRUE(tm$floored)
       ci <- tm$logZ + 0.5 * log1p(tau[i] * s2c) -
         (muc / s2c + nu[i])^2 * s2 / 2 + muc^2 / (2 * s2c)
       if (!is.finite(ci)) return(NA_real_)
       csum <- csum + ci
     }
-    lg + csum
+    unname(lg + csum)
   })
   n_site_not_converged <- sum(!site_ok)
   n_site_floored       <- sum(site_floored)
-  converged <- converged && n_site_not_converged == 0L && n_site_floored == 0L
+  converged <- converged && is.finite(log_marginal) &&
+    n_site_not_converged == 0L && n_site_floored == 0L
 
   .seed_scoped(control$seed)
   draws <- .ps_rmvnorm(n_draws, m, V)

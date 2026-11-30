@@ -864,8 +864,7 @@ auto_grid_place <- function(x)
     if (is.null(mw) || length(mw$vals) < 2L) return(NA_real_)
     u <- as.numeric(.joint_pareto_fwd(tag, mw$vals))
     if (any(!is.finite(u))) return(NA_real_)
-    mu <- sum(mw$w * u)
-    sd <- sqrt(max(0, sum(mw$w * u^2) - mu^2))
+    sd <- .nl_wtd_mean_sd(u, mw$w)$sd
     if (!is.finite(sd)) return(NA_real_)
     if (sd <= 0) return(Inf)
     stats::median(diff(sort(u))) / sd

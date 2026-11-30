@@ -51,7 +51,11 @@ test_that("n_quad of a wrong length is rejected", {
   expect_error(
     tulpa_re_aghq(c(0, 0), re_terms, Sigma0, make_site = site,
                   n_obs = d$N, n_quad = c(3L, 0L)),
-    "positive integers")
+    "whole number")
+  expect_error(
+    tulpa_re_aghq(c(0, 0), re_terms, Sigma0, make_site = site,
+                  n_obs = d$N, n_quad = c(3, 1.5)),
+    "whole number")
 })
 
 skip_on_cran()

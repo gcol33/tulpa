@@ -164,7 +164,7 @@ tgmrf <- function(Q, prior, init,
 # A tgmrf block's validated `init`, named theta_1, theta_2, ... when the caller
 # left it unnamed.
 .tgmrf_check_init <- function(init) {
-  if (!is.numeric(init) || length(init) < 1L || anyNA(init)) {
+  if (!is.numeric(init) || length(init) < 1L || any(!is.finite(init))) {
     stop("`init` must be a finite numeric vector of length >= 1.", call. = FALSE)
   }
   if (is.null(names(init))) names(init) <- paste0("theta_", seq_along(init))
@@ -218,14 +218,11 @@ tgmrf <- function(Q, prior, init,
   }
 
   if (!is.null(obs_idx)) {
-    if (!is.numeric(obs_idx) || anyNA(obs_idx)) {
-      stop("`obs_idx` must be a finite integer vector.", call. = FALSE)
+    if (!.valid_one_based_indices(obs_idx, n_latent)) {
+      stop("`obs_idx` must contain integer indices in [1, n_latent = ",
+           n_latent, "].", call. = FALSE)
     }
     obs_idx <- as.integer(obs_idx)
-    if (any(obs_idx < 1L) || any(obs_idx > n_latent)) {
-      stop("`obs_idx` entries must be in [1, n_latent = ", n_latent, "].",
-           call. = FALSE)
-    }
   }
 
   if (!is.null(grid_span)) {

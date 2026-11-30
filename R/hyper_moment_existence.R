@@ -228,8 +228,9 @@
   tg <- .nl_theta_matrix(object)
   dr <- if (is.null(tg)) .fit_draws(object)
   if (!is.null(tg) && is.null(object$theta_mean)) {
-    object$theta_mean <- colSums(tg * object$weights)
-    object$theta_sd <- sqrt(pmax(0, colSums(tg^2 * object$weights) - object$theta_mean^2))
+    moments <- lapply(as.data.frame(tg), .nl_wtd_mean_sd, weights = object$weights)
+    object$theta_mean <- vapply(moments, `[[`, numeric(1), "mean")
+    object$theta_sd <- vapply(moments, `[[`, numeric(1), "sd")
   }
   for (a in names(models)) {
     model <- models[[a]]

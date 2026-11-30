@@ -86,6 +86,56 @@ test_that("rhat takes the max of bulk and folded split-Rhat", {
   }
 })
 
+test_that("unequal chains use the same iterations as the draws array", {
+  skip_on_cran_budget()
+  set.seed(41)
+  fit <- structure(list(draws = cbind(x = rnorm(66)),
+                        chain_id = rep(c("a", "b"), c(36, 30))),
+                   class = "tulpa_fit")
+  balanced <- structure(list(draws = tulpa_draws_array(fit)), class = "tulpa_fit")
+  expect_equal(diagnostics(fit), diagnostics(balanced))
+  fit$draws <- cbind(fit$draws, broken = NA_real_)
+  d <- diagnostics(fit)
+  expect_equal(d$rhat[1], diagnostics(balanced)$rhat)
+  expect_true(all(is.na(d[2, -1])))
+  expect_identical(check_diagnostics(fit, Inf, 0, quiet = TRUE), NA)
+  expect_identical(diagnostic_summary(fit, quiet = TRUE)$status, "WARN")
+  fit$draws[,] <- 1
+  cv <- .tulpa_check_fit_convergence(fit)$convergence
+  expect_identical(cv$ok, NA)
+  expect_identical(cv$rhat_max, NA_real_)
+  expect_identical(cv$ess_bulk_min, NA_real_)
+})
+
+test_that("energy and divergence diagnostics respect each chain layout", {
+  skip_on_cran_budget()
+  arr <- make_draws_array(niter = 12L, nchain = 2L, npar = 1L)
+  energy <- c(1:12, 1001:1012)
+  expected <- (11 / 12) / var(1:12)
+  expect_equal(energy_bfmi(1:2)$value, 1)
+  fit <- structure(list(draws = arr, backend = "hmc", energy = energy,
+                        divergent = seq_along(energy) == 15L), class = "tulpa_fit")
+  for (layout in c("array", "pooled", "interleaved")) {
+    if (layout == "pooled") {
+      fit$draws <- pool_chain_major(arr)
+      fit$n_chains <- 2L
+    }
+    if (layout == "interleaved") {
+      i <- as.vector(rbind(1:12, 13:24))
+      fit$chain_id <- rep(c("a", "z"), 12)
+      fit$draws <- fit$draws[i, , drop = FALSE]
+      fit$energy <- energy[i]
+      fit$divergent <- fit$divergent[i]
+    }
+    ds <- diagnostic_summary(fit, quiet = TRUE)
+    expect_equal(ds$e_bfmi, expected)
+    expect_equal(ds$divergent_pct, 100 / 24)
+    np <- .tulpa_divergent_np(fit, 12L, 2L)
+    expect_equal(np$Chain[np$Value == 1], 2L)
+    expect_equal(np$Iteration[np$Value == 1], 3L)
+  }
+})
+
 
 test_that("default diagnostics() columns are stable", {
   skip_on_cran_budget()

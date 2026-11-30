@@ -18,10 +18,8 @@
 
 # --- shared, clamped inverse-link means (used by loglik / score / weight) -----
 
-.mean_binomial <- function(eta, ...) {
-  mu <- 1 / (1 + exp(-eta))
-  pmin(pmax(mu, 1e-8), 1 - 1e-8)
-}
+.mean_binomial <- function(eta, ...) stats::plogis(eta)
+.mean_poisson <- function(eta, ...) exp(eta)
 .mean_log <- function(eta, ...) pmax(exp(eta), 1e-8)   # poisson, neg_binomial_2
 .mean_identity <- function(eta, ...) eta               # gaussian
 .mean_beta <- function(eta, ...) {
@@ -48,22 +46,29 @@
 }
 
 # One draw per element from a count distribution conditioned on y > 0, by
-# inverse CDF on the truncated support: with p0 = P(Y = 0), a uniform draw on
-# (p0, 1) pushed through the untruncated quantile function lands on y >= 1.
-# `qfun` is stats::qpois / stats::qnbinom; `...` carries its parameters.
-.rtrunc_count <- function(qfun, p0, ...) {
-  n <- length(p0)
-  qfun(p0 + stats::runif(n) * (1 - p0), ...)
+# inverse survival function. P(Y > k | Y > 0) = P(Y > k) / P(Y > 0).
+.rtrunc_count <- function(qfun, log_p0, ...) {
+  log_tail <- log(stats::runif(length(log_p0))) + .log1mexp(log_p0)
+  qfun(log_tail, ..., lower.tail = FALSE, log.p = TRUE)
+}
+
+# Var(Y) for log(Y) ~ N(meanlog, phi), shared by all links. Combining the
+# factors on the log scale also covers a large phi paired with a small mean.
+.lognormal_variance <- function(meanlog, phi) {
+  exp(2 * (meanlog + phi) + .log1mexp(-phi))
 }
 
 # Inverse-Gaussian sampler (Michael, Schucany & Haas 1976), parameterized to
 # match the `inverse_gaussian` loglik below: mean mu, shape lambda = 1 / phi.
 .rinvgauss <- function(n, mu, lambda) {
-  y <- stats::rnorm(n)^2
-  x <- mu + mu^2 * y / (2 * lambda) -
-    mu / (2 * lambda) * sqrt(4 * mu * lambda * y + mu^2 * y^2)
-  u <- stats::runif(n)
-  ifelse(u <= mu / (mu + x), x, mu^2 / x)
+  # The two roots are mu * exp(+/- 2 asinh(|Z| sqrt(mu/lambda) / 2)).
+  log_mu <- log(mu)
+  v <- log(abs(stats::rnorm(n)) / 2) + (log_mu - log(lambda)) / 2
+  # Above this point asinh(exp(v)) equals v + log(2) at double precision.
+  half_gap <- ifelse(v > 350, v + log(2), asinh(exp(pmin(v, 350))))
+  gap <- 2 * half_gap
+  lower <- stats::runif(n) <= stats::plogis(gap)
+  exp(log_mu + ifelse(lower, -gap, gap))
 }
 
 # Recycle the arguments to a common length as arithmetic does, hand them to a
@@ -128,11 +133,10 @@
 
 .FAMILY_OPS <- list(
   binomial = list(
-    mean = .mean_binomial,
+    mean = function(eta, ...) pmin(pmax(.mean_binomial(eta), 1e-8), 1 - 1e-8),
     loglik = function(eta, y, n_trials, phi) {
       n <- if (!is.null(n_trials)) n_trials else rep(1, length(eta))
-      mu <- .mean_binomial(eta)
-      lchoose(n, y) + y * log(mu) + (n - y) * log1p(-mu)
+      lchoose(n, y) + y * .log_pi(eta) + (n - y) * .log_1mpi(eta)
     },
     score = function(eta, y, n_trials, phi) {
       n <- if (!is.null(n_trials)) n_trials else rep(1, length(eta))
@@ -140,8 +144,7 @@
     },
     weight = function(eta, n_trials, phi) {
       n <- if (!is.null(n_trials)) n_trials else rep(1, length(eta))
-      mu <- .mean_binomial(eta)
-      n * mu * (1 - mu)
+      n * stats::dlogis(eta)
     },
     sample = function(eta, n_trials, phi) {
       n <- if (!is.null(n_trials)) n_trials else rep(1, length(eta))
@@ -149,8 +152,7 @@
     },
     variance = function(eta, n_trials, phi) {
       n <- if (!is.null(n_trials)) n_trials else rep(1, length(eta))
-      mu <- .mean_binomial(eta)
-      n * mu * (1 - mu)
+      n * stats::dlogis(eta)
     },
     response_mean = function(eta, n_trials, phi) {
       n <- if (!is.null(n_trials)) n_trials else rep(1, length(eta))
@@ -160,16 +162,16 @@
 
   poisson = list(
     mean = .mean_log,
+    response_mean = .mean_poisson,
     loglik = function(eta, y, n_trials, phi) {
-      mu <- .mean_log(eta)
-      y * log(mu) - mu - lgamma(y + 1)
+      y * eta - .mean_poisson(eta) - lgamma(y + 1)
     },
-    score = function(eta, y, n_trials, phi) y - .mean_log(eta),
-    weight = function(eta, n_trials, phi) .mean_log(eta),
+    score = function(eta, y, n_trials, phi) y - .mean_poisson(eta),
+    weight = function(eta, n_trials, phi) .mean_poisson(eta),
     sample = function(eta, n_trials, phi) {
-      stats::rpois(length(eta), .mean_log(eta))
+      stats::rpois(length(eta), .mean_poisson(eta))
     },
-    variance = function(eta, n_trials, phi) .mean_log(eta)
+    variance = function(eta, n_trials, phi) .mean_poisson(eta)
   ),
 
   neg_binomial_2 = list(
@@ -267,7 +269,7 @@
     },
     sample = function(eta, n_trials, phi) {
       mu <- .mean_log(eta)
-      .rtrunc_count(stats::qpois, exp(-mu), lambda = mu)
+      .rtrunc_count(stats::qpois, -mu, lambda = mu)
     },
     # Var(y | y > 0) equals the working weight here: the curvature carries no
     # y dependence, so observed and expected information coincide.
@@ -326,8 +328,7 @@
     },
     sample = function(eta, n_trials, phi) {
       mu <- .mean_log(eta)
-      p0 <- exp(-phi * log1p(mu / phi))
-      .rtrunc_count(stats::qnbinom, p0, size = phi, mu = mu)
+      .rtrunc_count(stats::qnbinom, -phi * log1p(mu / phi), size = phi, mu = mu)
     },
     variance = function(eta, n_trials, phi) {
       mu <- .mean_log(eta)
@@ -355,9 +356,7 @@
     sample = function(eta, n_trials, phi) {
       stats::rlnorm(length(eta), meanlog = eta, sdlog = sqrt(phi))
     },
-    variance = function(eta, n_trials, phi) {
-      (exp(phi) - 1) * exp(2 * eta + phi)
-    }
+    variance = function(eta, n_trials, phi) .lognormal_variance(eta, phi)
   ),
 
   gaussian = list(
@@ -806,6 +805,16 @@ family_names <- function() names(.FAMILY_OPS)
   .family_base(family) %in% c("binomial", "beta_binomial")
 }
 
+# Validate before coercion: as.integer() truncates fractional denominators.
+.integer_n_trials <- function(n_trials, n_obs = NULL) {
+  if (!is.numeric(n_trials) || any(!is.na(n_trials) &
+      (!is.finite(n_trials) | n_trials != trunc(n_trials) | abs(n_trials) > .Machine$integer.max))) {
+    stop("`n_trials` must contain integer counts.", call. = FALSE)
+  }
+  n_trials <- as.integer(n_trials)
+  if (length(n_trials) == 1L && !is.null(n_obs)) rep(n_trials, n_obs) else n_trials
+}
+
 # One R-side reading of `n_trials`, so every door answers the same
 # (gcol33/tulpa#677): NULL stays NULL; otherwise the family must read a
 # denominator, a scalar is recycled to `n_obs`, and the result is a length-
@@ -819,8 +828,7 @@ family_names <- function() names(.FAMILY_OPS)
       "family = '%s'. Drop it, or use family = 'binomial'."), family),
       call. = FALSE)
   }
-  n_trials <- as.integer(n_trials)
-  if (length(n_trials) == 1L) n_trials <- rep(n_trials, n_obs)
+  n_trials <- .integer_n_trials(n_trials, n_obs)
   if (length(n_trials) != n_obs) {
     stop(sprintf(paste0(
       "`n_trials` must have length 1 (recycled) or nrow(data) (%d); got %d."),
@@ -927,11 +935,11 @@ family_names <- function() names(.FAMILY_OPS)
       family, sum(yf <= 0), format(min(yf))), call. = FALSE)
   }
 
-  if (identical(base, "binomial") && length(yf)) {
+  if (.family_reads_trials(base) && length(yf)) {
     if (is.null(n_trials)) {
       if (any(yf != 0 & yf != 1)) {
         stop(paste0(
-          "family = 'binomial' with no `n_trials` requires a 0/1 response. ",
+          "family = '", family, "' with no `n_trials` requires a 0/1 response. ",
           "Supply `n_trials` for aggregated counts, or write the response as ",
           "cbind(successes, failures)."), call. = FALSE)
       }
@@ -950,9 +958,9 @@ family_names <- function() names(.FAMILY_OPS)
       if (any(yv[ok] > nt[ok])) {
         bad <- which(ok & yv > nt)
         stop(sprintf(paste0(
-          "family = 'binomial' requires `y <= n_trials`; %d observation(s) ",
+          "family = '%s' requires `y <= n_trials`; %d observation(s) ",
           "exceed their denominator (first at row %d: y = %s, n_trials = %s)."),
-          length(bad), bad[1L], format(yv[bad[1L]]), format(nt[bad[1L]])),
+          family, length(bad), bad[1L], format(yv[bad[1L]]), format(nt[bad[1L]])),
           call. = FALSE)
       }
     }

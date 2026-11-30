@@ -116,7 +116,8 @@ test_that("tulpa_outer_grid() returns nodes, normalized weights and modes", {
   fit <- .sm_grid_shaped()
   g <- tulpa_outer_grid(fit)
   expect_identical(names(g), c("nodes", "weights", "log_marginal", "support",
-                               "modes", "n_fixed"))
+                               "modes", "means", "n_fixed"))
+  expect_equal(g$means, g$modes)
   expect_identical(dim(g$nodes), c(3L, 1L))
   expect_identical(colnames(g$nodes), "tau")
   expect_equal(as.numeric(g$nodes), c(0.5, 1, 2))

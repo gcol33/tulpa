@@ -1,3 +1,12 @@
+test_that("distinct coordinates and neighbour spacings retain their precision", {
+  x <- c(1, 1 + .Machine$double.eps, 1)
+  loc <- .unique_locations(cbind(x, 0))
+  expect_identical(loc$obs_to_loc, c(1L, 2L, 1L))
+  expect_equal(loc$unique_coords[, 1], x[1:2], tolerance = 0)
+  coords <- cbind(c(-2, 0, 4), c(1, 3, 2))
+  expect_equal(.nn_spacing(coords + 1e10), .nn_spacing(coords), tolerance = 0)
+})
+
 # Every HSGP door sizes its basis by the one rule of R/hsgp_basis.R
 # (Riutort-Mayol et al. 2023, Eqs. 19-24): a basis left unset is chosen from
 # the lengthscale priors of the fields it carries, and refitted while the

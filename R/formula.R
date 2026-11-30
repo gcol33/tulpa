@@ -699,6 +699,30 @@ tulpa_parse_formula <- function(formula) {
   invisible(NULL)
 }
 
+# Save the prediction calls made by makepredictcall() (poly, scale, splines),
+# plus the training levels and contrast coding used by model.matrix().
+.design_spec <- function(mf, X) {
+  tt <- stats::terms(mf)
+  list(terms = stats::delete.response(tt), xlevels = stats::.getXlevels(tt, mf),
+       contrasts = attr(X, "contrasts"))
+}
+
+# Enforce the formula contract before model.frame() can evaluate a random
+# effect such as (1 | g) as an ordinary logical predictor.
+.fixed_model_frame <- function(formula, data, fitter) {
+  pf <- tulpa_parse_formula(formula)
+  if (!is.null(pf$response_bounds)) {
+    stop(fitter, "() does not support a ", pf$response_bounds$kind,
+         "() response; use tulpa() for bounded Gaussian models.", call. = FALSE)
+  }
+  if (pf$n_re_terms || pf$n_latent_blocks || pf$n_smooth_terms ||
+      pf$n_spatial_field_blocks || pf$n_temporal_field_blocks ||
+      !is.null(pf$spatial_var) || !is.null(pf$temporal_var)) {
+    stop(fitter, "() supports fixed-effect models only.", call. = FALSE)
+  }
+  stats::model.frame(formula, data, na.action = stats::na.pass)
+}
+
 #' Build the zero-inflation design matrix from `ziformula`
 #'
 #' A one-sided formula giving the fixed effects of the structural-zero logit.
@@ -707,7 +731,7 @@ tulpa_parse_formula <- function(formula) {
 #' the count process only, so a bar here would be silently dropped.
 #'
 #' @noRd
-.zi_design <- function(ziformula, data, n_obs) {
+.zi_design <- function(ziformula, data, n_obs, spec = NULL, record = FALSE) {
   if (is.null(ziformula)) return(NULL)
   if (!inherits(ziformula, "formula") || length(ziformula) != 2L) {
     stop("`ziformula` must be a one-sided formula, e.g. ~ 1 or ~ x.",
@@ -723,9 +747,14 @@ tulpa_parse_formula <- function(formula) {
   }
   # ~ 0 / ~ -1 leaves no columns, which is "no zero inflation" written the long
   # way round; treat it as such rather than building a zero-column process.
-  mf <- stats::model.frame(ziformula, data, na.action = stats::na.pass)
+  tt <- spec$terms %||% ziformula
+  mf <- stats::model.frame(tt, data, na.action = stats::na.pass, xlev = spec$xlevels)
+  if (!is.null(stats::model.offset(mf))) {
+    stop("offset() is unsupported in the zero-inflation predictor (`ziformula`).",
+         call. = FALSE)
+  }
   .check_contrast_levels(mf, "`ziformula`")
-  X_zi <- stats::model.matrix(ziformula, mf)
+  X_zi <- stats::model.matrix(tt, mf, contrasts.arg = spec$contrasts)
   if (ncol(X_zi) == 0L) return(NULL)
   if (nrow(X_zi) != n_obs) {
     stop(sprintf(paste0(
@@ -739,6 +768,7 @@ tulpa_parse_formula <- function(formula) {
       "`ziformula` has missing values at row(s) %s.",
       paste(utils::head(bad, 5L), collapse = ", ")), call. = FALSE)
   }
+  if (record) attr(X_zi, "design_spec") <- .design_spec(mf, X_zi)
   colnames(X_zi) <- paste0("zi_", colnames(X_zi))
   X_zi
 }
@@ -852,6 +882,7 @@ tulpa_build_model_data <- function(parsed, data) {
       slope_matrix  = td$slope_matrix,
       slope_names   = td$slope_names,
       slope_xlevels = td$slope_xlevels,
+      slope_spec    = td$slope_spec,
       correlated    = re_spec$correlated,
       levels        = td$levels
     )
@@ -861,6 +892,7 @@ tulpa_build_model_data <- function(parsed, data) {
     y           = y,
     n_trials    = n_trials,
     X           = X,
+    design_spec = .design_spec(mf, X),
     offset      = off,
     re_terms    = re_terms,
     n_obs       = nrow(X),
@@ -975,7 +1007,7 @@ tulpa_build_model_data <- function(parsed, data) {
 # whatever subset of a factor's levels the new data holds.
 #' @keywords internal
 .re_term_design <- function(re_spec, data, formula_env, levels = NULL,
-                            xlevels = NULL) {
+                            xlevels = NULL, spec = NULL) {
   gf <- resolve_group_factor(re_spec, data, formula_env)
   if (is.null(levels)) {
     gf <- droplevels(gf)
@@ -995,15 +1027,25 @@ tulpa_build_model_data <- function(parsed, data) {
     if (length(slope_lang) > 1) {
       for (s in slope_lang[-1]) slope_rhs <- call("+", slope_rhs, s)
     }
-    slope_formula <- as.formula(call("~", slope_rhs), env = formula_env)
     training <- is.null(xlevels)
+    # A no-intercept factor has one column per level. Saved fits predating
+    # slope_spec used intercept contrasts even for these terms.
+    if (training && !re_spec$has_intercept) slope_rhs <- call("+", 0, slope_rhs)
+    slope_formula <- as.formula(call("~", slope_rhs), env = formula_env)
+    slope_formula <- spec$terms %||% slope_formula
     slope_mf <- model.frame(slope_formula, data, na.action = na.pass,
                             xlev = xlevels)
+    if (!is.null(stats::model.offset(slope_mf))) {
+      stop("offset() is unsupported inside a random-effect term.", call. = FALSE)
+    }
     if (training) {
       .check_contrast_levels(slope_mf, "a random-slope term")
-      slope_xlevels <- stats::.getXlevels(stats::terms(slope_mf), slope_mf)
     }
-    slope_mat <- model.matrix(slope_formula, slope_mf)
+    slope_mat <- model.matrix(slope_formula, slope_mf, contrasts.arg = spec$contrasts)
+    if (training) {
+      spec <- .design_spec(slope_mf, slope_mat)
+      slope_xlevels <- spec$xlevels
+    }
     intercept_col <- which(colnames(slope_mat) == "(Intercept)")
     if (length(intercept_col) > 0) {
       slope_mat <- slope_mat[, -intercept_col, drop = FALSE]
@@ -1016,7 +1058,7 @@ tulpa_build_model_data <- function(parsed, data) {
   }
   list(group_idx = group_idx, group_label = as.character(gf),
        levels = levels, n_coefs = n_coefs, slope_matrix = slope_matrix,
-       slope_names = slope_names, slope_xlevels = slope_xlevels)
+       slope_names = slope_names, slope_xlevels = slope_xlevels, slope_spec = spec)
 }
 
 resolve_group_factor <- function(re_spec, data, env) {

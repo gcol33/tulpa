@@ -16,11 +16,31 @@ test_that("the default doors name `object` for an object with no method", {
   expect_error(cpo("a"), "class character")
 })
 
+test_that("LOO relative efficiency is invariant to observation-specific constants", {
+  skip_if_not_installed("loo")
+  set.seed(431)
+  ll <- matrix(rnorm(400, sd = 0.1), 200)
+  fit <- structure(list(draws = list(log_lik = ll), draws_kind = "chain",
+                        chain_id = rep(1:2, each = 100)), class = "tulpa_fit")
+  shifted <- sweep(ll, 2L, c(-1000, 1000), "+")
+  eff <- tulpa:::.tulpa_loglik_r_eff(fit, shifted)
+  expect_equal(eff, loo::relative_eff(exp(ll), chain_id = fit$chain_id))
+  expect_equal(loo::loo(fit, r_eff = 0.5)$estimates,
+               loo::loo(ll, r_eff = 0.5)$estimates)
+})
+
 test_that("a stored log_lik is read directly; DIC then reports dbar only", {
   set.seed(2)
   ll <- matrix(stats::dnorm(rnorm(60 * 8), log = TRUE), 60, 8)
   fit <- structure(list(draws = list(log_lik = ll), draws_kind = "iid"),
                    class = "tulpa_fit")
+  seed <- .Random.seed
+  sub <- pointwise_loglik(fit, ndraws = 7)
+  expect_identical(dim(sub), c(7L, 8L))
+  expect_identical(sub, ll[match(sub[, 1], ll[, 1]), , drop = FALSE])
+  expect_identical(pointwise_loglik(fit, ndraws = 7), sub)
+  expect_identical(.Random.seed, seed)
+  expect_error(pointwise_loglik(fit, ndraws = 3.5), "ndraws")
   expect_equal(cpo(fit)$lpml, cpo(ll)$lpml)
   d <- dic(fit)
   expect_equal(d$dbar, -2 * mean(rowSums(ll)))

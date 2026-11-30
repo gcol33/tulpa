@@ -26,7 +26,7 @@ tulpa_variogram(
 
 \item{n_bins}{Number of distance bins (default 15)}
 
-\item{max_dist}{Maximum distance (default: half the maximum pairwise distance)}
+\item{max_dist}{Inclusive upper distance limit, defaulting to half the maximum pairwise distance.}
 
 \item{resid_type}{Residual type if extracting from model (default \code{"pearson"})}
 

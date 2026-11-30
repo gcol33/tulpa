@@ -79,6 +79,11 @@ test_that("tulpa_em_mc errors on bad n_mc / n_mc_growth", {
                                       family = "gaussian"))
   expect_error(tulpa_em_mc(e, m, n_mc = 0L, verbose = FALSE),
                "n_mc")
+  expect_error(tulpa_em_mc(e, m, n_mc = 2.5), "n_mc")
+  expect_error(tulpa_em_mc(e, m, n_mc_max = 20.5), "n_mc_max")
+  expect_error(tulpa_em_mc(e, m, max_iter = 0), "max_iter")
+  expect_error(tulpa_em_mc(e, m, n_consecutive = 1.5), "n_consecutive")
+  expect_error(tulpa_em_mc(e, m, n_mc_growth = Inf), "n_mc_growth")
   expect_error(tulpa_em_mc(e, m, n_mc = 5L, n_mc_growth = 0.5,
                            verbose = FALSE),
                "n_mc_growth")
@@ -157,6 +162,19 @@ test_that(".em_mc_step reads the step against the Monte Carlo error", {
   expect_equal(s3$delta, 1e-5)
 })
 
+
+test_that("MCEM compares the same submodels when the encoder reorders blocks", {
+  skip_on_cran()
+  block <- function(y) list(y = y, X = matrix(1, length(y)), family = "gaussian")
+  blocks <- list(a = block(1:3), b = block(11:13))
+  sampler <- function(fits, n_mc, ...) rep(list(length(fits) > 0), n_mc)
+  encoder <- function(reverse, ...) if (reverse) rev(blocks) else blocks
+  fit <- tulpa_em_mc(sampler, encoder, n_mc = 2L, max_iter = 2L, verbose = FALSE)
+  expect_equal(fit$history$delta[2], 0)
+  encoder <- function(reverse, ...) if (reverse) blocks[1] else blocks
+  expect_error(tulpa_em_mc(sampler, encoder, n_mc = 2L, verbose = FALSE),
+               "same set")
+})
 
 test_that("e_step_sample receives the pooled point estimate per submodel", {
   skip_on_cran()

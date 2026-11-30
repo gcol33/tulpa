@@ -108,3 +108,13 @@ test_that("tulpa_ordinal: PD vcov, draws, and level guards", {
   expect_error(tulpa_ordinal(y2 ~ x, data = data.frame(y2 = y2, x = x)),
                ">= 3 ordered levels")
 })
+
+test_that("an independent unused coefficient integrates to one in ordinal evidence", {
+  skip_on_cran()
+  d <- data.frame(y = ordered(rep(letters[1:3], c(20, 15, 25))), z = 0)
+  m0 <- tulpa_ordinal(y ~ 1, d)
+  m1 <- tulpa_ordinal(y ~ z, d)
+  expect_lt(abs(as.numeric(logLik(m0) - logLik(m1))), 2e-5)
+  expect_equal(tulpa:::.ordinal_log_mass(-100, c(-1, 1), 3L, pnorm),
+               pnorm(101, lower.tail = FALSE, log.p = TRUE))
+})

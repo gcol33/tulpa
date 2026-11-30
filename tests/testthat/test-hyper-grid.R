@@ -98,6 +98,32 @@ test_that("var_of_means_consistency adds slice points on a sharp posterior", {
   expect_gt(res$theta_sd[["sigma"]], 0)
 })
 
+test_that("repeated levels do not give a grid location extra prior mass", {
+  specs <- list(hyper_axis_spec("stringsAsFactors", c(1, 2, 2, 3)))
+  inner <- function(h) list(log_marginal = 0, beta_mean = h, beta_cov = matrix(1))
+  fit <- tulpa_hyper_grid(specs, inner, n_draws = 4L, control = list(progress = FALSE))
+  expect_equal(fit$weights, rep(1/3, 3))
+  expect_null(mcmc_draws(fit))
+  expect_error(tulpa_hyper_grid(specs, inner, n_draws = 1.5), "n_draws")
+})
+
+test_that("grid callbacks align coefficients and both covariance axes by name", {
+  mu <- c(a = 1, b = 10)
+  V <- matrix(c(1, .25, .25, 4), 2, dimnames = list(names(mu), names(mu)))
+  inner <- function(h) {
+    ix <- if (h == 2) 2:1 else 1:2
+    cov <- if (h == 2) unname(V[ix, ix]) else V[2:1, , drop = FALSE]
+    list(log_marginal = 0, beta_mean = mu[ix], beta_cov = cov)
+  }
+  spec <- hyper_axis_spec("level", 1:2)
+  fit <- tulpa_hyper_grid(spec, inner, n_draws = 0, control = list(progress = FALSE))
+  expect_equal(fit$beta, mu)
+  expect_equal(fit$beta_cov, V)
+  expect_error(tulpa_hyper_grid(spec, function(h) list(log_marginal = 0,
+    beta_mean = 0, extras = list(predicted = seq_len(h))), combine = "weighted_mean_only",
+    control = list(progress = FALSE)), "predicted.*same length")
+})
+
 test_that("duplicate axis names are rejected", {
   expect_error(
     tulpa_hyper_grid(list(
@@ -106,6 +132,18 @@ test_that("duplicate axis names are rejected", {
     ), function(hypers) list(log_marginal = 0)),
     "Duplicate axis names"
   )
+})
+
+test_that("a signed callback axis is integrated on its valid coordinate", {
+  fit_axis <- function(label) tulpa_hyper_grid(
+    hyper_axis_spec(label, c(-2, 0, 1)), function(h) list(log_marginal = 0),
+    combine = "none", control = list(progress = FALSE))
+  reference <- fit_axis("signed_effect")
+  expect_no_warning(fit <- fit_axis("alpha"))
+  expect_equal(fit$weights, c(2, 1.5, 1) / 4.5)
+  expect_equal(fit$weights, reference$weights)
+  expect_equal(tulpa_hyper_grid_supports(fit$theta_grid, fit$hyper_specs)$alpha,
+               c(-3, 1.5))
 })
 
 skip_on_cran_budget()

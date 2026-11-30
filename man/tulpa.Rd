@@ -204,7 +204,8 @@ than a choice that silently does nothing.}
 
 \item{ziformula}{Optional one-sided formula for the zero-inflation
 probability, e.g. \code{~ 1} for a constant structural-zero rate or \code{~ x} to
-model it. The response becomes a mixture: with probability
+model it. This formula accepts fixed effects only and excludes offsets.
+The response becomes a mixture: with probability
 \verb{plogis(X_zi beta_zi)} the observation is a structural zero, otherwise it
 is drawn from \code{family}. Available for the count families with a compiled
 zero-inflated kernel; paired with \code{truncated_poisson} or

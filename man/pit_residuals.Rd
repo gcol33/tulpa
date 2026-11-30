@@ -26,13 +26,12 @@ Numeric vector of length n_obs with values in \verb{[0, 1]}
 }
 \description{
 For each observation, computes the quantile of the observed value within
-the posterior predictive distribution. If the model is correct, PIT
-residuals follow Uniform(0, 1).
+the posterior predictive distribution. When the observation and its
+simulated replicates are exchangeable, the randomized rank is uniform.
 }
 \details{
-For integer-valued responses, a randomisation step avoids discrete
-artefacts: the residual is drawn uniformly between P(sim < obs) and
-P(sim <= obs).
+With S replicates, L below the observation and E tied with it, the
+residual is drawn uniformly between L/(S+1) and (L+E+1)/(S+1).
 
 On a tulpa fit the replicates are the posterior predictive ones of
 \code{\link[=simulate.tulpa_fit]{simulate.tulpa_fit()}}, whose linear predictor carries every fitted

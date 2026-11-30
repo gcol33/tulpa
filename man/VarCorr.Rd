@@ -20,8 +20,9 @@ VarCorr(x, sigma = 1, ...)
 A data frame with one row per random-effect coefficient: \code{term},
 \code{coef}, \code{sd}, and \code{source} (one of \code{"estimated"}, \code{"sampled"},
 \code{"conditioned"}). A gaussian fit adds a final \code{term = "Residual"} row
-(\code{coef} \code{NA}) with the residual SD \code{sqrt(phi)}, labelled \code{"estimated"}
-under \code{estimate_phi = TRUE} and \code{"conditioned"} otherwise; it has no entry
+(\code{coef} \code{NA}). With dispersion draws it reports the posterior mean
+residual SD, labelled \code{"sampled"}. Otherwise it reports \code{sqrt(phi)},
+labelled \code{"estimated"} or \code{"conditioned"}. The residual has no entry
 in \code{"cov"}. Correlated terms additionally carry the covariance
 matrices in the \code{"cov"} attribute, one per term, each with a \code{"correlation"}
 attribute. A fit with no random effects returns the gaussian residual row

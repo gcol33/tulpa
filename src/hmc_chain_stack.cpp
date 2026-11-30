@@ -7,6 +7,36 @@
 
 namespace tulpa_hmc {
 
+Rcpp::List single_chain_output(const HMCResultCpp& chain,
+                               const Rcpp::CharacterVector& names) {
+  const int n = chain.n_sample;
+  const int p = names.size();
+  Rcpp::NumericMatrix draws(n, p);
+  Rcpp::NumericVector means(p);
+  for (int i = 0; i < n; ++i) {
+    const double* row = chain.sample_row(i);
+    for (int j = 0; j < p; ++j) {
+      draws(i, j) = row[j];
+      means[j] += row[j] / n;
+    }
+  }
+  Rcpp::colnames(draws) = names;
+  means.names() = names;
+  return Rcpp::List::create(
+      Rcpp::Named("draws") = draws,
+      Rcpp::Named("means") = means,
+      Rcpp::Named("n_samples") = n,
+      Rcpp::Named("n_params") = p,
+      Rcpp::Named("log_prob") = chain.log_prob,
+      Rcpp::Named("accept_prob") = chain.accept_prob,
+      Rcpp::Named("divergent") = chain.divergent,
+      Rcpp::Named("treedepth") = chain.treedepth,
+      Rcpp::Named("energy") = chain.energy,
+      Rcpp::Named("n_max_treedepth") = chain.n_max_treedepth,
+      Rcpp::Named("sampler") = chain.sampler.empty() ? "nuts" : chain.sampler,
+      Rcpp::Named("epsilon") = chain.epsilon);
+}
+
 StackedChains stack_hmc_chains(
     const std::vector<HMCResultCpp>& chains,
     int n_chains,

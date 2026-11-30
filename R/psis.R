@@ -502,7 +502,8 @@ tulpa_psis <- function(log_ratios, tail_points = NULL) {
   }
   if (S < 5L) {
     # Too few draws for a tail fit: the raw ratios, normalized.
-    lw <- log_ratios - .tulpa_logsumexp(log_ratios)
+    centered <- if (S) log_ratios - max(log_ratios) else numeric()
+    lw <- centered - log(sum(exp(centered)))
     return(list(pareto_k = NA_real_,
                 is_ess = if (S) 1 / sum(exp(2 * lw)) else NA_real_,
                 log_weights = lw, tail_len = 0L, tail_smoothed = FALSE))

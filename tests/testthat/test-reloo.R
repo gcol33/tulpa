@@ -93,3 +93,28 @@ test_that("kfold threads a stored n_trials argument through each refit", {
   rl <- tulpa_reloo(fit, data = d, k_threshold = Inf)
   expect_true(is.finite(rl$elpd_loo))
 })
+
+test_that("reloo refits an observation with infinite Pareto k", {
+  skip_on_cran()
+  d <- data.frame(y = c(-1, 0, 1, 2))
+  fit <- tulpa(y ~ 1, d, mode = "laplace", phi = 1)
+  ll <- pointwise_loglik(fit)
+  ll[1L, 2L] <- -Inf
+  testthat::local_mocked_bindings(.tulpa_pointwise_loglik = function(...) ll,
+                                  .package = "tulpa")
+  cv <- tulpa_reloo(fit, d, k_threshold = 1e6)
+  expect_equal(cv$pareto_k[2L], Inf)
+  expect_equal(cv$reloo_idx, 2L)
+  expect_true(is.finite(cv$pointwise[2L]))
+})
+
+test_that("refit scores verify training rows and reloo verifies its baseline trials", {
+  skip_on_cran()
+  d <- data.frame(y = c(1, 0, 1, 2, 0, 1), x = 1:6)
+  fit <- tulpa(y ~ x, d, family = "binomial", n_trials = 2, mode = "laplace")
+  expect_error(tulpa_kfold(fit, d[6:1, ], K = 2), "training row order")
+  expect_error(tulpa_reloo(fit, transform(d, x = x + 1)), "original predictors")
+  expect_error(tulpa_reloo(fit, transform(d, y = rev(y))), "original observations")
+  expect_error(tulpa_reloo(fit, d, n_trials = 3), "original trial counts")
+  expect_error(tulpa_reloo(fit, d, k_threshold = NA_real_), "k_threshold")
+})

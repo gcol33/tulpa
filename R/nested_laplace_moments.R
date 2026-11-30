@@ -816,9 +816,8 @@ tulpa_theta_matrix <- function(res) .nl_theta_matrix(res)
   if (!all(tr$in_domain(v))) return(rep(NA_real_, length(probs)))
   u <- tr$to(v)
   if (!all(is.finite(u))) return(rep(NA_real_, length(probs)))
-  m <- sum(w * u)
-  s <- sqrt(max(0, sum(w * u^2) - m^2))
-  tr$from(m + stats::qnorm(probs) * s)
+  moments <- .nl_wtd_mean_sd(u, w)
+  tr$from(moments$mean + stats::qnorm(probs) * moments$sd)
 }
 
 # The node-set KINDS a summary can be taken off, and the outer-edge policy each
@@ -1242,8 +1241,7 @@ tulpa_theta_matrix <- function(res) .nl_theta_matrix(res)
 }
 
 # Weighted mean and SD of `values` under pre-normalized `weights` (which
-# sum to 1). SD uses the E[x^2] - E[x]^2 form, floored at 0 to absorb the
-# floating-point negatives that form can produce near a degenerate axis. A node
+# sum to 1). Center before squaring to preserve variation on a large location. A node
 # of zero weight carries no mass and enters neither moment, so a value it holds
 # that overflows when squared (a scale at a far design node) cannot turn the
 # sums into 0 * Inf.
@@ -1251,8 +1249,19 @@ tulpa_theta_matrix <- function(res) .nl_theta_matrix(res)
   keep <- is.na(weights) | weights != 0
   values <- values[keep]
   weights <- weights[keep]
+  if (length(values) && all(is.finite(values)) && all(is.finite(weights))) {
+    location <- .nl_weighted_center(matrix(values, ncol = 1L), weights)
+    return(list(mean = location$mean, sd = sqrt(sum(weights * location$centered^2))))
+  }
   mu <- sum(weights * values)
-  list(mean = mu, sd = sqrt(max(0, sum(weights * values^2) - mu^2)))
+  list(mean = mu, sd = sqrt(sum(weights * (values - mu)^2)))
+}
+
+.nl_grid_mean_sd <- function(grid, weights) {
+  moments <- lapply(seq_len(ncol(grid)), function(j) .nl_wtd_mean_sd(grid[, j], weights))
+  names(moments) <- colnames(grid)
+  list(mean = vapply(moments, `[[`, numeric(1), "mean"),
+       sd = vapply(moments, `[[`, numeric(1), "sd"))
 }
 
 # Weighted-quantile median + 2.5/97.5 empirical CI for every axis of a

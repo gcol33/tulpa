@@ -86,12 +86,36 @@ CRPS_CASES <- list(
   equal_means   = list(y =  0.0, mu = c(0, 0),       var = c(0.01, 9),        w = c(0.9, 0.1))
 )
 
-test_that("the draws CRPS uses the sorted identity for the pairwise term", {
+test_that("draw and discrete CRPS agree with the pairwise score under translation", {
   set.seed(4L)
   x <- stats::rnorm(200)
   y <- 0.4
   ref <- mean(abs(x - y)) - 0.5 * mean(abs(outer(x, x, "-")))
   expect_equal(sbc_crps(sbc_draws(x), y), ref, tolerance = 1e-12)
+  x <- 1:200
+  ref <- mean(abs(x - 100)) - mean(abs(outer(x, x, "-"))) / 2
+  expect_equal(sbc_crps(sbc_draws(1e15 + x), 1e15 + 100), ref)
+  expect_equal(sbc_crps(sbc_discrete(1e15 + x, rep(1, 200)), 1e15 + 100), ref)
+})
+
+test_that("the randomized PIT uses all mass at the truth", {
+  mixed <- sbc_mixture(c(0, 0, 0), c(0, 0, 1), c(1, 1, 2))
+  expect_equal(sbc_pit(mixed, 0, u = 0.25), 0.375)
+  grid <- sbc_discrete(c(1, 1, 2), c(1, 1, 2))
+  expect_equal(sbc_pit(grid, 1, u = 0.25), 0.125)
+  expect_equal(sbc_pit(grid, 1 + 1e-10, u = 0.25), 0.5)
+  expect_equal(sbc_discrete(1:2, c(1e308, 1e308))$probs, c(0.5, 0.5))
+  expect_error(sbc_draws(numeric()), "non-empty")
+  expect_error(sbc_draws(c(0, NA)), "finite")
+})
+
+test_that("paired CRPS comparisons use seeds with scores for both arms", {
+  sim <- function(seed) list(theta = c(x = 0), seed = seed)
+  fit <- function(d) list(base = list(x = sbc_normal(0, 1)),
+                          other = list(x = if (d$seed == 1) sbc_rank(1, 2)
+                                           else sbc_normal(1, 1)))
+  res <- recov_sbc(sim, fit, n_seed = 3L)
+  expect_equal(sbc_crps_compare(res, "base")$n, 2)
 })
 
 test_that("asking for the diagnostic leaves the ambient RNG stream where it was", {

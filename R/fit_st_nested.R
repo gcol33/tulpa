@@ -225,7 +225,8 @@ fit_st_nested <- function(y, X, spatial_idx, adjacency, temporal_idx, n_times,
   if (length(temporal_idx) != N) {
     stop("`temporal_idx` must have length length(y).", call. = FALSE)
   }
-  if (max(temporal_idx) > n_times || min(temporal_idx) < 1L) {
+  n_times <- .check_count(n_times, "n_times")
+  if (!.valid_one_based_indices(temporal_idx, n_times)) {
     stop("`temporal_idx` must be 1-based indices in [1, n_times].", call. = FALSE)
   }
   if (spatial_type == "hsgp") {
@@ -247,13 +248,13 @@ fit_st_nested <- function(y, X, spatial_idx, adjacency, temporal_idx, n_times,
       n_s <- nrow(coords)
       what <- "nrow(coords)"
     } else {
-      n_s <- nrow(as.matrix(adjacency))
+      n_s <- nrow(adjacency)
       what <- "nrow(adjacency)"
     }
     if (length(spatial_idx) != N) {
       stop("`spatial_idx` must have length length(y).", call. = FALSE)
     }
-    if (max(spatial_idx) > n_s || min(spatial_idx) < 1L) {
+    if (is.null(n_s) || !.valid_one_based_indices(spatial_idx, n_s)) {
       stop("`spatial_idx` must be 1-based indices in [1, ", what, "].",
            call. = FALSE)
     }

@@ -323,6 +323,11 @@
   K <- length(x)
   u <- .hyper_axis_coord(x, spec)
   pt <- .hyper_axis_partition(spec)
+  # A name can suggest a transform that the actual nodes contradict. Use
+  # their native coordinate in that case, as for the domain clamp below.
+  if (!is.null(pt) && !all(pt$in_domain(c(x, declared[is.finite(declared)])))) {
+    pt <- NULL
+  }
   slab <- spec$slab_bounds
   bd <- if (!is.null(slab)) sort(.hyper_axis_coord(slab, spec))
         else if (is.null(pt)) .hyper_span_coord_bounds(u, spec, declared)

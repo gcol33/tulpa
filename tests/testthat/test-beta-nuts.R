@@ -79,3 +79,16 @@ test_that("tulpa_nuts_beta agrees with tulpa_laplace_beta in mean", {
   expect_lt(abs(beta_l[2] - beta_n[2]), 0.05)
   expect_lt(abs(fit_l$phi - fit_n$phi_summary[["mean"]]) / fit_l$phi, 0.10)
 })
+
+test_that("beta predictive scores use each draw's precision", {
+  skip_on_cran()
+  y <- c(.1, .12, .22, .28, .35, .26, .41, .55, .45, .2)
+  X <- matrix(1, length(y), 1L, dimnames = list(NULL, "intercept"))
+  f <- tulpa_nuts_beta(y, X, control = list(n_iter = 160L, n_warmup = 80L, seed = 7L))
+  mu <- plogis(f$draws[, 1L])
+  phi <- exp(f$draws[, "log_phi"])
+  expected <- vapply(y, function(v) dbeta(v, mu * phi, (1 - mu) * phi, log = TRUE),
+                     numeric(length(mu)))
+  expect_equal(unname(pointwise_loglik(f)), expected, tolerance = 1e-10)
+  expect_equal(f$n_max_treedepth, sum(f$treedepth >= 10L))
+})

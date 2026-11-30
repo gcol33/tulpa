@@ -1,3 +1,13 @@
+test_that("CAR precision checks the graph and accepts sparse pattern matrices", {
+  W <- Matrix::sparseMatrix(i = c(1, 2), j = c(2, 1))
+  Q <- tulpa_car_precision_Q(W, rho = -0.25, tau = 2)
+  expect_s4_class(Q, "dsCMatrix")
+  expect_equal(as.matrix(Q), matrix(c(2, 0.5, 0.5, 2), 2))
+  expect_error(tulpa_car_precision_Q(matrix(c(0, 1, 0, 0), 2)), "symmetric")
+  expect_error(tulpa_car_precision_Q(W, tau = 0), "tau")
+  expect_error(tulpa_car_precision_Q(W, rho = Inf), "rho")
+})
+
 # tulpa_latent_ascent(): the block-coordinate ascent over a grouped model with
 # a shared GMRF field and / or latent factors, and the pieces it is built from
 # (the Gauss-Hermite rule, the joint site marginal, the factor magnitude, the

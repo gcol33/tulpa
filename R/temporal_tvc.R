@@ -105,17 +105,7 @@ temporal_tvc <- function(time_var,
     }
   }
 
-  # Parse terms specification
-  if (inherits(terms, "formula")) {
-    terms_spec <- list(type = "formula", formula = terms)
-  } else if (is.numeric(terms)) {
-    terms_spec <- list(type = "index", indices = as.integer(terms))
-  } else if (is.character(terms)) {
-    terms_spec <- list(type = "names", names = terms)
-  } else {
-    stop("`terms` must be a formula, integer vector, or character vector",
-         call. = FALSE)
-  }
+  terms_spec <- .varying_coef_terms(terms)
 
   if (isFALSE(shared)) .warn_nonshared("TVCs", "time-varying effects")
 
@@ -482,85 +472,11 @@ summary.tulpa_tvc_posterior <- function(object, probs = c(0.025, 0.5, 0.975), ..
 #' @export
 plot.tulpa_tvc_posterior <- function(x, term = 1, type = "ribbon", ...) {
 
-  if (is.character(term)) {
-    term_idx <- match(term, x$term_names)
-    if (is.na(term_idx)) {
-      stop("Term not found: ", term, call. = FALSE)
-    }
-  } else {
-    term_idx <- term
-  }
-
-  term_name <- x$term_names[term_idx]
-  draws <- x$draws[, , term_idx]
-
-  # One path per group on a grouped fit, coloured by group.
-  times <- rep(as.numeric(x$time_levels), times = x$n_groups %||% 1L)
-  groups <- x$groups %||% rep("all", length(times))
-
-  # Compute summaries
-  means <- colMeans(draws)
-  lower <- apply(draws, 2, quantile, probs = 0.025)
-  upper <- apply(draws, 2, quantile, probs = 0.975)
-
-  title <- paste("TVC:", term_name)
-  grouped <- !is.null(x$groups)
-
-  # Use ggplot2 if available
-  if (requireNamespace("ggplot2", quietly = TRUE)) {
-    df <- data.frame(
-      time = times,
-      group = factor(groups, levels = unique(groups)),
-      mean = means,
-      lower = lower,
-      upper = upper
-    )
-
-    aes_group <- if (grouped) {
-      ggplot2::aes(x = .data$time, y = .data$mean, group = .data$group,
-                   colour = .data$group, fill = .data$group)
-    } else {
-      ggplot2::aes(x = .data$time, y = .data$mean)
-    }
-    p <- ggplot2::ggplot(df, aes_group)
-    p <- if (grouped) {
-      p + ggplot2::geom_ribbon(
-            ggplot2::aes(ymin = .data$lower, ymax = .data$upper),
-            alpha = 0.2, colour = NA) +
-        ggplot2::geom_line(linewidth = 1)
-    } else {
-      p + ggplot2::geom_ribbon(
-            ggplot2::aes(ymin = .data$lower, ymax = .data$upper),
-            alpha = 0.3, fill = "steelblue") +
-        ggplot2::geom_line(color = "steelblue", linewidth = 1)
-    }
-    p <- p +
-      ggplot2::geom_hline(yintercept = 0, linetype = "dashed", color = "gray50") +
-      ggplot2::labs(
-        title = title,
-        x = "Time",
-        y = "Time-Varying Effect",
-        colour = x$group_var, fill = x$group_var
-      ) +
-      theme_tulpa()
-
-    return(p)
-  }
-
-  # Base R fallback
-  ylim <- range(c(lower, upper))
-  ug <- unique(groups)
-  cols <- if (grouped) grDevices::hcl.colors(length(ug)) else "steelblue"
-
-  plot(range(times), ylim, type = "n", xlab = "Time",
-       ylab = "Time-Varying Effect", main = title, ...)
-  for (k in seq_along(ug)) {
-    r <- groups == ug[k]
-    polygon(c(times[r], rev(times[r])), c(lower[r], rev(upper[r])),
-            col = adjustcolor(cols[k], alpha.f = 0.3), border = NA)
-    lines(times[r], means[r], col = cols[k], lwd = 2)
-  }
-  abline(h = 0, lty = 2, col = "gray50")
-
-  invisible(NULL)
+  term_idx <- .varying_plot_term(term, x$term_names)
+  draws <- .varying_term_draws(x$draws, term_idx)
+  stats <- .effect_draw_summary(draws, c(0.025, 0.975))
+  .plot_temporal_effects(rep(x$time_levels, times = x$n_groups %||% 1L),
+                         stats, x$groups, x$group_var,
+                         paste("TVC:", x$term_names[term_idx]), "Time-Varying Effect",
+                         type, ...)
 }

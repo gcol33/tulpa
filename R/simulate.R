@@ -66,10 +66,7 @@ tulpa_simulate <- function(formula, family, data,
   .seed_scoped(seed)
 
   validate_family(family)
-  n_sims <- as.integer(n_sims)
-  if (length(n_sims) != 1L || is.na(n_sims) || n_sims < 1L) {
-    stop("`n_sims` must be a positive integer", call. = FALSE)
-  }
+  n_sims <- .check_count(n_sims, "n_sims")
 
   theta_source <- classify_theta(theta)
   if (identical(theta_source, "null") && is.null(priors)) priors <- tulpa_priors()
@@ -85,7 +82,8 @@ tulpa_simulate <- function(formula, family, data,
         "fit"  = theta_from_fit(theta, s, built, family, fit_source),
         "null" = draw_theta_from_priors(built, priors, family)
       )
-    }, ...)
+    }, ..., design_fit = if (identical(theta_source, "fit") &&
+                              !.sim_fit_is_named_list(theta)) theta)
 
   structure(
     list(
@@ -380,23 +378,13 @@ build_eta <- function(built, theta, link_inv, apply_link = FALSE) {
     b <- built[[k]]
     pname <- process_names[[k]]
     beta_k <- theta$beta[[pname]]
-    eta_k <- as.numeric(b$X %*% beta_k)
+    eta_k <- as.numeric(b$X %*% beta_k) + (b$offset %||% 0)
 
     for (j in seq_along(b$re_terms)) {
       re <- b$re_terms[[j]]
       u_jk <- theta$u[[pname]][[j]]
-      contrib <- numeric(b$n_obs)
-      if (re$has_intercept) {
-        contrib <- contrib + u_jk[re$group_idx, 1L]
-      }
-      if (!is.null(re$slope_matrix)) {
-        slope_offset <- if (re$has_intercept) 1L else 0L
-        for (s in seq_len(ncol(re$slope_matrix))) {
-          contrib <- contrib +
-            re$slope_matrix[, s] * u_jk[re$group_idx, slope_offset + s]
-        }
-      }
-      eta_k <- eta_k + contrib
+      Z <- .re_term_Z(re, b$n_obs)
+      eta_k <- eta_k + rowSums(Z * u_jk[re$group_idx, , drop = FALSE])
     }
 
     if (apply_link && !is.null(link_inv) && !is.null(link_inv[[pname]])) {
@@ -626,7 +614,9 @@ theta_from_fit <- function(fit, sim_index, built, family, fit_source = NULL) {
   beta <- cd$beta
   xn <- colnames(b1$X)
   bn <- colnames(beta)
-  if (!is.null(xn) && !is.null(bn) && all(xn %in% bn)) {
+  if (!is.null(xn) && !is.null(bn)) {
+    if (!all(xn %in% bn)) stop("The simulation design has fixed-effect columns ",
+                               "absent from the fitted model.", call. = FALSE)
     beta <- beta[, xn, drop = FALSE]
   } else if (ncol(beta) != b1$n_fixed) {
     stop(sprintf(paste0(
@@ -663,6 +653,12 @@ theta_from_fit <- function(fit, sim_index, built, family, fit_source = NULL) {
           "in the formula but %d in the fit."),
           j, bt$group_var, bt$n_coefs, lt$n_coefs), call. = FALSE)
       }
+      labels <- c(if (bt$has_intercept) "(Intercept)", bt$slope_names)
+      if ((!is.null(lt$group_var) && !identical(bt$group_var, lt$group_var)) ||
+          (!is.null(lt$coef_labels) && !identical(labels, lt$coef_labels))) {
+        stop("Random-effect term ", j, " has different groups or coefficients ",
+             "from the fitted model.", call. = FALSE)
+      }
       pos <- match(bt$levels, lt$levels)
       if (anyNA(pos)) {
         new <- bt$levels[is.na(pos)]
@@ -687,11 +683,36 @@ theta_from_fit <- function(fit, sim_index, built, family, fit_source = NULL) {
 # parameters, and the family's simulator turns the linear predictor into a
 # response. The one loop behind prior_predict() and tulpa_simulate(); `where`
 # names the caller in the incomplete-group error.
-.simulate_draws <- function(formula, family, data, n, where, theta_at, ...) {
+.simulate_draws <- function(formula, family, data, n, where, theta_at, ...,
+                            design_fit = NULL) {
   formulas <- normalize_formulas(formula, family$process_names)
   data <- .fill_absent_response(formulas, data)
   parsed <- lapply(formulas, tulpa_parse_formula)
-  built  <- lapply(parsed, tulpa_build_model_data, data = data)
+  if (length(formulas) == 1L && inherits(design_fit$formula, "formula") &&
+      length(parsed[[1L]]$random_effects) == length(design_fit$re_design) &&
+      identical(formulas[[1L]][[length(formulas[[1L]])]],
+                design_fit$formula[[length(design_fit$formula)]])) {
+    # Reuse the training contrasts, polynomial bases and scaling constants,
+    # including those of random slopes, even for a one-row simulation.
+    X <- .tulpa_fixed_design(design_fit, data)
+    offset <- attr(X, "offset")
+    fitted_cols <- colnames(design_fit$model_matrix)
+    if (length(fitted_cols) && all(fitted_cols %in% colnames(X))) {
+      X <- X[, fitted_cols, drop = FALSE]
+    }
+    re <- .tulpa_re_design_at(design_fit, data)
+    for (j in seq_along(re)) {
+      term <- re[[j]]
+      seen <- sort(unique(term$group_idx[!is.na(term$group_idx)]))
+      re[[j]]$group_idx <- match(term$group_idx, seen)
+      re[[j]]$levels <- term$levels[seen]
+      re[[j]]$n_groups <- length(seen)
+    }
+    built <- stats::setNames(list(list(X = X, n_fixed = ncol(X), n_obs = nrow(X),
+      re_terms = re, offset = offset)), names(formulas))
+  } else {
+    built <- lapply(parsed, tulpa_build_model_data, data = data)
+  }
   for (b in built) .assert_complete_groups(b$re_terms, where = where)
   n_obs <- built[[1]]$n_obs
   y <- theta <- linpred <- vector("list", n)

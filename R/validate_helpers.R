@@ -441,6 +441,9 @@ prepare_coords <- function(coord_vars, data, scale_coords = FALSE) {
     stop("`", arg, "` must be a single whole number >= ", min, "; got ",
          .arg_repr(x), ".", call. = FALSE)
   }
+  if (x > .Machine$integer.max) {
+    stop("`", arg, "` exceeds the largest supported integer.", call. = FALSE)
+  }
   invisible(as.integer(x))
 }
 
@@ -480,12 +483,31 @@ prepare_coords <- function(coord_vars, data, scale_coords = FALSE) {
 # not ask for (gcol33/tulpa#886). Returns it as an integer.
 #' @keywords internal
 .check_n_quad <- function(n_quad) {
-  if (!is.numeric(n_quad) || length(n_quad) != 1L || !is.finite(n_quad) ||
-      n_quad < 1 || n_quad != round(n_quad)) {
-    stop("`n_quad` must be a single whole number >= 1; got ",
-         paste(format(n_quad), collapse = ", "), ".", call. = FALSE)
+  .check_count(n_quad, "n_quad")
+}
+
+.re_group_indices <- function(idx, n_obs, n_groups, arg) {
+  if (is.factor(idx)) idx <- as.integer(idx)
+  if (length(idx) != n_obs || !.valid_integer_vector(idx, 1L, n_groups)) {
+    stop("`", arg, "` must supply one whole group index per observation in 1..n_groups.",
+         call. = FALSE)
   }
-  as.integer(n_quad)
+  as.integer(idx)
+}
+
+.re_slope_design <- function(Z, n_obs, n_coefs, block) {
+  if (is.null(Z)) {
+    if (n_coefs > 1L) {
+      stop(sprintf("RE block %d (n_coefs = %d) requires `Z` (the n_obs x n_coefs RE design).",
+                   block, n_coefs), call. = FALSE)
+    }
+    return(NULL)
+  }
+  Z <- as.matrix(Z)
+  if (nrow(Z) != n_obs || ncol(Z) != n_coefs || !is.numeric(Z) || any(!is.finite(Z))) {
+    stop("`Z` must be a finite numeric n_obs x n_coefs design.", call. = FALSE)
+  }
+  Z
 }
 
 
@@ -586,4 +608,14 @@ prepare_coords <- function(coord_vars, data, scale_coords = FALSE) {
     out[[key]] <- as.numeric(anchor)
   }
   out
+}
+
+.valid_integer_vector <- function(idx, lower = -.Machine$integer.max,
+                                  upper = .Machine$integer.max) {
+  is.numeric(idx) && is.null(dim(idx)) &&
+    all(is.finite(idx)) && all(idx >= lower & idx <= upper & idx == floor(idx))
+}
+
+.valid_one_based_indices <- function(idx, upper, allow_zero = FALSE) {
+  length(idx) > 0L && .valid_integer_vector(idx, if (allow_zero) 0L else 1L, upper)
 }

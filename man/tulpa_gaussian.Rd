@@ -31,7 +31,8 @@ A \code{tulpa_fit} list with \code{draws} (post-warmup draws of \code{beta[j]} a
 \code{log_sigma}), \code{accept_rate} (the mean NUTS acceptance statistic over the
 post-warmup iterations), the per-iteration \code{accept_prob}, \code{divergent},
 \code{treedepth} and \code{log_prob}, the adapted step size \code{epsilon}, and
-\code{formula}, \code{N}, \code{p}.
+\code{formula}, \code{N}, \code{p}. Prediction and scoring use the residual variance
+stored for each draw in \code{phi_draws}.
 }
 \description{
 Proof-of-concept function demonstrating the tulpa generic interface: the
@@ -39,7 +40,7 @@ Gaussian likelihood is supplied as a \code{LikelihoodSpec} and fitted by the
 production NUTS sampler every other ModelData backend runs (dual-averaged
 step size, adapted diagonal mass matrix, reverse-mode AD gradient checked
 against finite differences before sampling). Fits
-\code{y ~ Normal(X * beta, sigma)}.
+\code{y ~ Normal(X * beta + offset, sigma)}. Formula offsets default to zero.
 }
 \examples{
 \donttest{

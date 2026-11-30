@@ -89,17 +89,8 @@ Rcpp::List cpp_pg_binomial_gibbs_gp_rsr(
   tulpa::PgGibbsCommon C(y, n, X, re_group, n_re_groups, n_save,
                          prior_sigma_re_scale, n_threads, store_eta);
   const int N = C.N;
-  const int p = C.p;
 
-  if (N != n_spatial) {
-    tulpa::stop("The NNGP Gibbs kernel maps observation i to location i, so it "
-               "needs one observation per location: got %d observation(s) for "
-               "%d location(s).", {N, n_spatial});
-  }
-  if (coords.nrow() != n_spatial) {
-    tulpa::stop("`coords` has %d row(s) but `n_spatial` is %d.",
-               {static_cast<int>(coords.nrow()), n_spatial});
-  }
+  tulpa::pg_check_nngp_locations(N, n_spatial, coords);
   if (rsr_n != n_spatial) {
     tulpa::stop("`rsr_n` is %d but `n_spatial` is %d.", {rsr_n, n_spatial});
   }
@@ -116,11 +107,8 @@ Rcpp::List cpp_pg_binomial_gibbs_gp_rsr(
   Rcpp::NumericVector phi_gp_draws(n_save);
 
   // Per-variant state
-  tulpa::PgNngpScale gp;
-  gp.w.assign(J, 0.0);
-  gp.sigma2 = sigma2_gp_init;
-  gp.phi = phi_gp_init;
-  gp.top = tulpa::pg_nngp_topology(nn_idx, nn_dist, nn_order, J, nn);
+  tulpa::PgNngpScale gp = tulpa::pg_nngp_scale_init(
+      J, sigma2_gp_init, phi_gp_init, nn_idx, nn_dist, nn_order, nn);
   Rcpp::NumericVector gp_contrib(N, 0.0);
   std::vector<double> w_proj(J, 0.0);
   std::vector<double> sum_omega_s(J, 0.0), sum_resid_s(J, 0.0);
@@ -139,10 +127,7 @@ Rcpp::List cpp_pg_binomial_gibbs_gp_rsr(
     for (int i = 0; i < N; i++) gp_contrib[i] = w_proj[i];
 
     // 2-4. Core Gibbs step (eta, omega, beta, RE) -- shared with all variants.
-    tulpa::pg_gibbs_core_step(
-        N, p, C.beta, C.re, C.sigma_re, C.omega, C.eta, C.X_beta, C.re_contrib,
-        gp_contrib, C.offset, C.kappa, n, X, re_group, n_re_groups,
-        prior_beta_sd_value, prior_sigma_re_scale, C.n_threads_team);
+    C.core_step(gp_contrib, n, X, re_group, prior_beta_sd_value, prior_sigma_re_scale);
 
     // 5. Per-location Polya-Gamma statistics against the non-field offset.
     for (int i = 0; i < N; i++) C.offset[i] = C.X_beta[i] + C.re_contrib[i];

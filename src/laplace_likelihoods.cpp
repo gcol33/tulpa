@@ -9,18 +9,14 @@
 #include <Rcpp.h>
 #include <cmath>
 
-#ifndef M_PI
-#define M_PI 3.14159265358979323846
-#endif
-
 namespace tulpa {
 
 double grad_log_lik_gaussian(double y, double eta, double phi) {
-  return (y - eta) / (phi * phi);
+  return math::normal_standardize(y, eta, phi) / phi;
 }
 
 double neg_hess_log_lik_gaussian(double y, double eta, double phi) {
-  return 1.0 / (phi * phi);
+  return (1.0 / phi) / phi;
 }
 
 // lchoose is eta-independent, so it never moves the mode, the gradient, or a

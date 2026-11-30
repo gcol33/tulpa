@@ -38,6 +38,13 @@
 
 .pai <- function(...) tulpa:::.multi_block_per_arm_idx(...)
 
+test_that("both spatial and temporal indices must be whole before fitting", {
+    fit <- function(s, t) fit_st_nested(1:3, matrix(1, 3, 1), s, diag(3), t, 3,
+                                        family = "gaussian")
+    expect_error(fit(c(1, 2.5, 3), 1:3), "spatial_idx")
+    expect_error(fit(1:3, c(1, 2.5, 3)), "temporal_idx")
+})
+
 test_that("a non-positive index is the no-contribution sentinel, not an error", {
     # Whole arm excluded.
     expect_identical(

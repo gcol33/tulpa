@@ -61,6 +61,9 @@ inline int usable_chain_samples(const HMCResultCpp& ch, int n_params) {
   return std::min(ns, rows_stored);
 }
 
+Rcpp::List single_chain_output(const HMCResultCpp& chain,
+                               const Rcpp::CharacterVector& names);
+
 StackedChains stack_hmc_chains(
     const std::vector<HMCResultCpp>& chains,
     int n_chains,

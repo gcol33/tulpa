@@ -89,6 +89,10 @@ test_that("the effort floor names the measurement it comes from", {
   expect_error(.cila_config(list(n_points = 64L)), "512")
   expect_error(.cila_config(list(n_points = 256L)), "particle set")
   expect_silent(.cila_config(list(n_points = 512L)))
+  expect_error(.cila_config(list(n_points = 512.5)), "n_points")
+  expect_error(.cila_config(list(n_draws = -1)), "n_draws")
+  expect_error(.cila_config(list(variant = "rqmc", n_points = 512, n_shift = 513)), "n_shift")
+  expect_error(.cila_config(list(seed = Inf)), "seed")
 })
 
 # ---------------------------------------------------------------------------
@@ -133,6 +137,28 @@ test_that("tulpa_nested_laplace() accepts the correction", {
                                     "tulpa_nested_laplace"))
 })
 
+test_that("cell masses and pooled particle weights agree across proposal counts", {
+  pool <- tulpa:::.cila_pool(list(c(1e20, -Inf), rep(1e20, 3)),
+    list(matrix(1, 2L), matrix(2, 3L)), log(c(2, 1)))
+  expect_equal(pool$cell_weights, c(.5, .5))
+  expect_equal(pool$w, c(.5, rep(1/6, 3)))
+  expect_equal(pool$rel_ess, 1 / (5 * sum(pool$w^2)))
+})
+
+test_that("randomized QMC uses every requested particle across uneven shifts", {
+  skip_on_cran_budget()
+  pool <- .cila_pool
+  counts <- NULL
+  local_mocked_bindings(.cila_pool = function(lw_per_cell, fixed_per_cell, log_q) {
+    counts <<- lengths(lw_per_cell)
+    pool(lw_per_cell, fixed_per_cell, log_q)
+  }, .package = "tulpa")
+  fit <- cila_nonjoint_fit(list(variant = "rqmc", n_points = 515L, n_shift = 8L))
+  expect_true(fit$cila$weights_adopted)
+  expect_gt(length(counts), 0L)
+  expect_true(all(counts == 515L))
+})
+
 skip_on_cran_budget()
 
 # ---------------------------------------------------------------------------
@@ -143,7 +169,7 @@ test_that("control$cila rejects settings it does not have", {
   skip_on_cran_budget()
   expect_error(.cila_config(list(npoints = 1024L)), "Unknown")
   expect_error(.cila_config(list(variant = "sobol")), "variant")
-  expect_error(.cila_config(list(n_points = 0L)), "positive")
+  expect_error(.cila_config(list(n_points = 0L)), "n_points.*whole number >= 1")
   expect_null(.cila_config(NULL))
   expect_null(.cila_config(FALSE))
   expect_equal(.cila_config(TRUE)$variant, "qmc")

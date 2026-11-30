@@ -51,16 +51,13 @@ inline double inv_logit_link(double eta) {
 
 // N(mu, phi^2) at y.
 inline double log_lik_gaussian(double y, double mu, double phi) {
-    double r = y - mu;
-    return -0.5 * std::log(2.0 * M_PI * phi * phi) - r * r / (2.0 * phi * phi);
+    return math::normal_log_density_standardized(math::normal_standardize(y, mu, phi), phi);
 }
 
 // Lognormal density of y, given ly = log(y): N(mu, phi^2) on the log scale plus
 // the Jacobian -log(y).
 inline double log_lik_lognormal_logy(double ly, double mu, double phi) {
-    double r = ly - mu;
-    return -ly - 0.5 * std::log(2.0 * M_PI * phi * phi)
-           - r * r / (2.0 * phi * phi);
+    return log_lik_gaussian(ly, mu, phi) - ly;
 }
 
 inline double log_lik_lognormal(double y, double mu, double phi) {

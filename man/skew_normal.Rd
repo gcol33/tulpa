@@ -27,7 +27,7 @@ sn_quantile(p, sn, tol = 1e-10, max_iter = 60L)
 
 \item{p}{Numeric vector of probabilities in \eqn{[0, 1]}.}
 
-\item{tol}{Absolute tolerance on the CDF residual (default \code{1e-10}).}
+\item{tol}{Relative tolerance on the smaller tail probability (default \code{1e-10}).}
 
 \item{max_iter}{Maximum Newton iterations (default \code{60}).}
 }

@@ -35,17 +35,12 @@
   }
 
   d <- block$theta_dim
-  N <- length(y)
-  obs_idx <- .tgmrf_obs_idx(block, N)
-
-  # --- Pilot Laplace for init theta, mass matrix, eps ---------------------
-  pl <- .tgmrf_pilot(
-    y = y, n_trials = n_trials, X = X, block = block, obs_idx = obs_idx,
-    pilot_axis_points = pilot_axis_points,
-    re_idx = re_idx, n_re_groups = n_re_groups, sigma_re = sigma_re,
-    family = family, phi = phi,
-    max_iter = max_iter, tol = tol, n_threads = n_threads
-  )
+  setup <- .tgmrf_prepare_marginal(y, n_trials, X, block, re_idx, n_re_groups,
+                                   sigma_re, family, phi, pilot_axis_points,
+                                   max_iter, tol, n_threads)
+  pl <- setup$pilot
+  .lm <- setup$marginal
+  obs_idx <- setup$obs_idx
   pilot      <- pl$fit
   theta_init <- pl$theta_init
 
@@ -60,12 +55,6 @@
   # --- Closures: log_post and FD gradient on log_marginal -----------------
   # The block's grid_span places the pilot grid. The chain has the support of
   # the user prior, so the proposal can cover the posterior for correction.
-  .lm <- .tgmrf_make_log_marginal(
-    y = y, n_trials = n_trials, X = X, block = block, obs_idx = obs_idx,
-    re_idx = re_idx, n_re_groups = n_re_groups, sigma_re = sigma_re,
-    family = family, phi = phi,
-    max_iter = max_iter, tol = tol, n_threads = n_threads
-  )
   log_marginal_at <- .lm$eval
 
   grad_log_marginal_at <- function(theta_vec) {
@@ -176,12 +165,7 @@
 
   # --- Main loop ----------------------------------------------------------
   theta_curr <- theta_init
-  # Eager structural check at the feasible pilot mode (non-swallowing): a
-  # failure here is a bug, not numerical infeasibility.
-  log_post_curr <- .lm$raw(theta_curr)
-  if (!is.finite(log_post_curr)) {
-    stop("Pilot log_marginal at the grid argmax is not finite.", call. = FALSE)
-  }
+  log_post_curr <- setup$initial
   grad_curr  <- grad_log_marginal_at(theta_curr)
 
   draws_all  <- matrix(NA_real_, nrow = n_iter, ncol = d)

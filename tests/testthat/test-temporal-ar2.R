@@ -1,3 +1,20 @@
+test_that("AR time maps and prior scales are validated before fitting", {
+  expect_error(temporal_ar2(c(1, 2.5, 3)), "time_idx")
+  expect_error(temporal_ar(1:4, p = 1.9), "p`")
+  expect_error(temporal_ar2(1:3, n_times = 3.2), "n_times")
+  expect_error(temporal_ar2(1:4, n_times = 3), "time_idx")
+  expect_error(temporal_ar2(1:3, prior_tau_sd = Inf), "prior_tau_sd")
+  expect_error(temporal_ar2(1:3, prior_psi_sd = 0), "prior_psi_sd")
+  expect_identical(temporal_ar2(c(3, 1, 3))$obs_idx, c(3L, 1L, 3L))
+})
+
+test_that("temporal_corr summarizes a grid supported on one node", {
+  fit <- list(blocks = list(temporal_ar2(1:3)), weights = c(0, 1),
+              theta_grid = cbind(b1.log_tau = c(1000, log(4))))
+  row <- temporal_corr(fit)["precision", ]
+  expect_equal(unname(unlist(row)), c(4, 0, 4, 4))
+})
+
 
 test_that("temporal_ar2() builds a valid tgmrf latent block", {
   blk <- temporal_ar2(rep(seq_len(40L), each = 2L))

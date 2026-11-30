@@ -699,9 +699,9 @@
                  length(idx), " entries but n_arms = ", n_arms, ".",
                  call. = FALSE)
         }
-        lapply(idx, as.integer)
+        idx
     } else {
-        rep(list(as.integer(idx)), n_arms)
+        rep(list(idx), n_arms)
     }
     if (!is.null(arm_n_obs)) {
         for (k in seq_len(n_arms)) {
@@ -717,13 +717,16 @@
             }
         }
     }
-    if (!is.null(n_units)) {
-        n_units <- as.integer(n_units)
-        if (is.na(n_units) || n_units < 1L) {
-            stop("Block ", block_index, ": the latent unit count backing `",
-                 field_name, "` must be a positive integer, got ", n_units, ".",
-                 call. = FALSE)
+    out <- lapply(out, function(v) {
+        if (is.factor(v)) v <- as.integer(v)
+        if (!is.null(v) && !.valid_integer_vector(v)) {
+            stop("Block ", block_index, ": `", field_name,
+                 "` must contain finite integer indices (NA is invalid).", call. = FALSE)
         }
+        as.integer(v)
+    })
+    if (!is.null(n_units)) {
+        n_units <- .check_count(n_units, paste0(field_name, " unit count"))
         for (k in seq_len(n_arms)) {
             v <- out[[k]]
             if (length(v) == 0L) next
@@ -2860,11 +2863,9 @@
     w <- res$weights
     # Joint moments across every column of joint_grid (including phi
     # columns appended for per-arm dispersion overrides).
-    res$theta_mean <- as.numeric(crossprod(w, joint_grid))
-    names(res$theta_mean) <- colnames(joint_grid)
-    res$theta_sd <- sqrt(pmax(0, as.numeric(crossprod(w, joint_grid^2)) -
-                                  res$theta_mean^2))
-    names(res$theta_sd) <- colnames(joint_grid)
+    moments <- .nl_grid_mean_sd(joint_grid, w)
+    res$theta_mean <- moments$mean
+    res$theta_sd <- moments$sd
 
     B <- length(prepared)
     per_block_moments <- vector("list", B)
@@ -2882,18 +2883,13 @@
             next
         }
         cols <- seq.int(axis_offsets[b] + 1L, axis_offsets[b + 1L])
-        sub <- joint_grid[, cols, drop = FALSE]
-        block_mean <- as.numeric(crossprod(w, sub))
-        block_sd   <- sqrt(pmax(0, as.numeric(crossprod(w, sub^2)) - block_mean^2))
         # Strip the "b<N>." prefix on per-block moment names -- block index
         # is implicit in the list position.
-        bare_names <- .axis_bare(colnames(sub))
-        names(block_mean) <- bare_names
-        names(block_sd)   <- bare_names
+        bare_names <- .axis_bare(colnames(joint_grid)[cols])
         per_block_moments[[b]] <- list(
             type      = tolower(prepared[[b]]$type),
-            mean      = block_mean,
-            sd        = block_sd,
+            mean      = stats::setNames(moments$mean[cols], bare_names),
+            sd        = stats::setNames(moments$sd[cols], bare_names),
             axis_cols = cols
         )
     }

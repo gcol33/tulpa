@@ -14,10 +14,20 @@
 # per-driver `kernel_fn` closure -- hyper_grid wraps the user's `inner_fit`;
 # the joint driver wraps `backend$call_kernel`.
 
-# Build the kernel_fn closure refinement calls. Wraps the user's inner_fit so
-# refinement can call it on a batch of new cells the same way the initial
-# Cartesian pass does. `state` is a small env carrying beta_dim / beta_names
-# pinned by the FIRST successful cell -- subsequent cells must match.
+# Named coordinates follow the first cell. An unnamed covariance follows its
+# cell's coefficient order, even when that cell's coefficients were reordered.
+.hyper_beta_order <- function(labels, reference, positional) {
+  if (!length(reference) || !length(labels) || anyNA(labels) || any(!nzchar(labels))) {
+    return(positional)
+  }
+  if (anyDuplicated(labels) || !setequal(labels, reference)) {
+    stop("Named inner_fit coefficients must match across cells and covariance axes.",
+         call. = FALSE)
+  }
+  match(reference, labels)
+}
+
+# The callback is shared by the placement, integration and refinement passes.
 .hyper_grid_make_kernel_fn <- function(inner_fit, axis_names, combine, state,
                                        progress = NULL) {
   store_beta <- combine != "none"
@@ -57,20 +67,20 @@
         stop("inner_fit returned NULL `beta_mean` but `combine = '",
              combine, "'` requires it.", call. = FALSE)
       }
-      bm <- as.numeric(bm)
+      nm <- names(bm)
       if (is.na(state$beta_dim)) {
         state$beta_dim <- length(bm)
+        if (length(nm) && !anyNA(nm) && all(nzchar(nm))) state$input_names <- nm
         if (is.null(state$beta_names)) {
-          nm <- names(fit_i$beta_mean)
-          state$beta_names <- if (!is.null(nm) && all(nzchar(nm))) nm
-                              else paste0("beta", seq_len(state$beta_dim))
+          state$beta_names <- state$input_names %||% paste0("beta", seq_len(state$beta_dim))
         }
       } else if (length(bm) != state$beta_dim) {
         stop("inner_fit returned `beta_mean` of length ", length(bm),
              " disagreeing with first successful cell's length ",
              state$beta_dim, ".", call. = FALSE)
       }
-      cell_extra <- list(beta_mean = bm)
+      order <- .hyper_beta_order(nm, state$input_names, seq_along(bm))
+      cell_extra <- list(beta_mean = as.numeric(bm[order]))
       if (!is.null(fit_i$extras)) {
         cell_extra$extras <- lapply(fit_i$extras, as.numeric)
       }
@@ -86,7 +96,9 @@
                " but `beta_mean` has length ", state$beta_dim, ".",
                call. = FALSE)
         }
-        cell_extra$beta_cov <- bc
+        rows <- .hyper_beta_order(rownames(bc), state$input_names, order)
+        cols <- .hyper_beta_order(colnames(bc), state$input_names, order)
+        cell_extra$beta_cov <- bc[rows, cols, drop = FALSE]
       }
       if (!is.null(extras)) extras[[i]] <- cell_extra
     }
@@ -155,6 +167,8 @@
 #'     cell. Required when `combine != "none"`.
 #'   * `beta_cov` -- `p x p` numeric matrix of fixed-effect marginal
 #'     covariance at the cell. Required when `combine = "law_of_total_cov"`.
+#'     Fully named means and covariance axes follow the first cell's
+#'     coefficient names. Unnamed covariance axes follow the cell's mean order.
 #'   * `extras` -- optional named list of numeric vectors (one length per
 #'     name across cells): per-cell quantities the fit reports as their
 #'     posterior mean over the grid (a latent field's mode, a per-observation
@@ -189,7 +203,9 @@
 #'   level (log-scale axes in the log, the grid's range as the box, the others
 #'   held at their single level), weighting each node by its design weight
 #'   times its marginal; when the design declines, or no node is finite, the
-#'   tensor grid is used and `ccd_declined` says why. The refinement passes in
+#'   tensor grid is used and `ccd_declined` says why. A varying axis with a
+#'   point mass or declared slab bounds also uses the tensor grid so its
+#'   prior measure is preserved. The refinement passes in
 #'   `control` apply to the tensor grid only.
 #' @param ccd_start Optional named physical starting values of the CCD
 #'   mode-find; an axis left out starts at the centre of its grid (in its
@@ -306,6 +322,7 @@ tulpa_hyper_grid <- function(hyper_specs, inner_fit,
                              control = list()) {
   combine <- match.arg(combine)
   design  <- match.arg(design)
+  n_draws <- .check_count(n_draws, "n_draws", min = 0L)
   if (!is.function(inner_fit)) {
     stop("`inner_fit` must be a function(hypers) -> list(log_marginal, ...).",
          call. = FALSE)
@@ -335,14 +352,6 @@ tulpa_hyper_grid <- function(hyper_specs, inner_fit,
                                           progress = .nl_progress_args(control))
   hp_fn     <- .hyper_grid_make_hp_fn(specs)
 
-  # Initial Cartesian outer grid.
-  axes <- stats::setNames(lapply(specs, `[[`, "grid"), axis_names)
-  gr <- do.call(expand.grid,
-                c(axes, list(KEEP.OUT.ATTRS = FALSE,
-                              stringsAsFactors = FALSE)))
-  theta_grid <- as.matrix(gr)
-  colnames(theta_grid) <- axis_names
-
   ccd_declined <- NULL
   if (design == "ccd") {
     ccd <- .hyper_grid_ccd(specs, axis_names, kernel_fn, hp_fn, ccd_start)
@@ -353,10 +362,12 @@ tulpa_hyper_grid <- function(hyper_specs, inner_fit,
     ccd_declined <- ccd$reason
   }
 
+  axes <- unname(lapply(specs, `[[`, "grid"))
+  theta_grid <- as.matrix(expand.grid(axes, KEEP.OUT.ATTRS = FALSE))
+  colnames(theta_grid) <- axis_names
   init <- kernel_fn(theta_grid, warm_start = NULL,
                     store_extras = combine != "none")
-  log_prior_cell <- if (is.null(hp_fn)) rep(0, nrow(theta_grid))
-                    else hp_fn(theta_grid)
+  log_prior_cell <- if (is.null(hp_fn)) numeric(nrow(theta_grid)) else hp_fn(theta_grid)
   log_marginal   <- init$log_marginal + log_prior_cell
   extras_list    <- init$extras
   refining_axis  <- rep("", nrow(theta_grid))
@@ -379,31 +390,6 @@ tulpa_hyper_grid <- function(hyper_specs, inner_fit,
     extras_list   <- refined$extras
     refining_axis <- refined$refining_axis
     adaptive_info <- refined$info
-    # Refinement grows theta_grid, so the initial-grid log-prior vector is stale:
-    # recompute on the FINAL grid or ds$picks (into the full grid) indexes past
-    # its end -> NA into hyper_log_prior_draws / the returned $log_prior. (The
-    # refine pass already folds hp_fn into log_marginal for the new cells; this
-    # only refreshes the standalone per-cell vector.)
-    log_prior_cell <- if (is.null(hp_fn)) rep(0, nrow(theta_grid))
-                      else hp_fn(theta_grid)
-  }
-
-  # Initial weighted moments.
-  log_quad <- .hyper_log_quad_weights(theta_grid, specs,
-                                      refining = refining_axis,
-                                      log_marginal = log_marginal)
-  weights <- .nl_normalise_weights_safe(
-    log_marginal, what = "hyper-grid cells", log_quad = log_quad)
-  weights_for_summary <- weights
-  weights_for_summary[is.na(weights_for_summary)] <- 0
-
-  theta_mean <- stats::setNames(rep(NA_real_, length(axis_names)), axis_names)
-  theta_sd   <- stats::setNames(rep(NA_real_, length(axis_names)), axis_names)
-  if (sum(weights_for_summary) > 0) {
-    theta_mean[] <- as.numeric(crossprod(weights_for_summary, theta_grid))
-    theta_sd[]   <- sqrt(pmax(0,
-      as.numeric(crossprod(weights_for_summary, theta_grid^2)) -
-        theta_mean^2))
   }
 
   consistency_info <- NULL
@@ -423,34 +409,25 @@ tulpa_hyper_grid <- function(hyper_specs, inner_fit,
       log_marginal  <- consistency$log_marginal
       extras_list   <- consistency$extras
       refining_axis <- consistency$refining_axis
-      # The consistency pass appends cells, so the per-cell log-prior
-      # vector is stale; recompute on the merged grid or ds$picks indexes past
-      # its end -> NA into the returned $log_prior (as the refine pass does).
-      log_prior_cell <- if (is.null(hp_fn)) rep(0, nrow(theta_grid))
-                        else hp_fn(theta_grid)
-      # Re-derive weights / moments on the merged grid.
-      log_quad <- .hyper_log_quad_weights(theta_grid, specs,
-                                          refining = refining_axis,
-                                          log_marginal = log_marginal)
-      weights <- .nl_normalise_weights_safe(
-        log_marginal, what = "hyper-grid cells", log_quad = log_quad)
-      weights_for_summary <- weights
-      weights_for_summary[is.na(weights_for_summary)] <- 0
-      if (sum(weights_for_summary) > 0) {
-        theta_mean[] <- as.numeric(crossprod(weights_for_summary, theta_grid))
-        theta_sd[]   <- sqrt(pmax(0,
-          as.numeric(crossprod(weights_for_summary, theta_grid^2)) -
-            theta_mean^2))
-      }
     }
     consistency_info <- consistency$info
   }
+
+  if (length(log_prior_cell) != nrow(theta_grid)) {
+    log_prior_cell <- if (is.null(hp_fn)) numeric(nrow(theta_grid)) else hp_fn(theta_grid)
+  }
+  log_quad <- .hyper_log_quad_weights(theta_grid, specs, refining = refining_axis,
+                                      log_marginal = log_marginal)
+  weights <- .nl_normalise_weights_safe(log_marginal, "hyper-grid cells", log_quad)
+  moments <- .nl_grid_mean_sd(theta_grid, weights)
+  weights_for_summary <- weights
+  weights_for_summary[is.na(weights_for_summary)] <- 0
 
   # The reported per-axis SD, each from the estimator its own resolution calls
   # for. Last, so it reads the final grid and the final measure.
   res_partial <- .nl_attach_axis_sd(
     list(theta_grid = theta_grid, log_marginal = log_marginal,
-         log_quad = log_quad, theta_sd = theta_sd))
+         log_quad = log_quad, theta_sd = moments$sd))
   theta_sd <- res_partial$theta_sd
 
   # Each axis's support as the caller DECLARED it, so the outer cell edges the
@@ -461,6 +438,8 @@ tulpa_hyper_grid <- function(hyper_specs, inner_fit,
     theta_grid, log_marginal, refining_axis, log_quad = log_quad,
     domains = vapply(specs, function(s)
       .nl_domain_of_bounds(s$bounds, s$log_scale), character(1)),
+    atoms = vapply(specs, function(s)
+      if (any(.hyper_is_atom_level(s$grid, s))) 0 else NA_real_, numeric(1)),
     specs = specs)
   theta_median <- qs$median
   theta_ci_lo  <- qs$ci_lo
@@ -492,7 +471,7 @@ tulpa_hyper_grid <- function(hyper_specs, inner_fit,
     log_evidence   = hg_evidence$log_evidence,
     log_evidence_declined = hg_evidence$log_evidence_declined,
     log_evidence_declined_axes = hg_evidence$log_evidence_declined_axes,
-    theta_mean     = theta_mean,
+    theta_mean     = moments$mean,
     theta_sd       = theta_sd,
     theta_sd_source = res_partial$theta_sd_source,
     theta_sd_ess    = res_partial$theta_sd_ess,
@@ -526,9 +505,8 @@ tulpa_hyper_grid <- function(hyper_specs, inner_fit,
     adaptive_grid_info            = adaptive_info,
     var_of_means_consistency_info = consistency_info
   )
-  out <- .device_attach(out)
   class(out) <- c("tulpa_fit", "list")
-  .hyper_attach_moments(out)
+  .finalize_fit(out, draws_kind = "iid")
 }
 
 
@@ -563,12 +541,12 @@ tulpa_hyper_grid <- function(hyper_specs, inner_fit,
     return(out)
   }
   w_eff <- w_eff / w_total
-  beta_mean <- as.numeric(crossprod(w_eff[have_beta],
-                                    beta_mat[have_beta, , drop = FALSE]))
+  live <- which(have_beta & w_eff > 0)
+  location <- .nl_weighted_center(beta_mat[live, , drop = FALSE], w_eff[live])
+  beta_mean <- location$mean
   names(beta_mean) <- state$beta_names
   out$beta <- beta_mean
   out$param_names <- state$beta_names
-  live <- which(have_beta & w_eff > 0)
   covs <- if (combine == "law_of_total_cov")
     lapply(extras_list[live], `[[`, "beta_cov") else NULL
   out$mixture <- list(weights = w_eff[live],
@@ -577,19 +555,17 @@ tulpa_hyper_grid <- function(hyper_specs, inner_fit,
   if (length(ex_names)) {
     out$extras_mean <- stats::setNames(lapply(ex_names, function(nm) {
       vals <- lapply(extras_list[live], function(e) e$extras[[nm]])
+      if (any(vapply(vals, is.null, logical(1))) || length(unique(lengths(vals))) != 1L) {
+        stop("inner_fit extra `", nm, "` must have the same length at every weighted cell.",
+             call. = FALSE)
+      }
       as.numeric(crossprod(w_eff[live], do.call(rbind, vals)))
     }), ex_names)
   }
   if (combine == "law_of_total_cov") {
     E_V <- matrix(0, beta_dim, beta_dim)
-    V_E <- matrix(0, beta_dim, beta_dim)
-    for (i in which(have_beta)) {
-      wi <- w_eff[i]; if (wi <= 0) next
-      bc <- extras_list[[i]]$beta_cov
-      if (!is.null(bc)) E_V <- E_V + wi * bc
-      d_i <- beta_mat[i, ] - beta_mean
-      V_E <- V_E + wi * tcrossprod(d_i)
-    }
+    V_E <- crossprod(location$centered, w_eff[live] * location$centered)
+    for (i in live) E_V <- E_V + w_eff[i] * extras_list[[i]]$beta_cov
     out$beta_cov <- E_V + V_E
     rownames(out$beta_cov) <- colnames(out$beta_cov) <- state$beta_names
     if (n_draws > 0L) {
@@ -613,6 +589,14 @@ tulpa_hyper_grid <- function(hyper_specs, inner_fit,
 .hyper_grid_ccd <- function(specs, axis_names, kernel_fn, hp_fn, ccd_start) {
   levels <- lapply(specs, function(sp) sort(unique(as.numeric(sp$grid))))
   vary <- which(lengths(levels) > 1L)
+  for (j in vary) {
+    if (any(.hyper_is_atom_level(levels[[j]], specs[[j]]))) {
+      return(list(ok = FALSE, reason = "a point mass requires grid integration"))
+    }
+    if (!is.null(specs[[j]]$slab_bounds)) {
+      return(list(ok = FALSE, reason = "a declared slab measure requires grid integration"))
+    }
+  }
   fixed <- vapply(levels, `[`, 0.0, 1L)
   axes <- lapply(vary, function(j) {
     lv <- levels[[j]]; ls <- isTRUE(specs[[j]]$log_scale) && min(lv) > 0
@@ -633,20 +617,17 @@ tulpa_hyper_grid <- function(hyper_specs, inner_fit,
   grid <- t(apply(cc$nodes, 1L, full))
   colnames(grid) <- axis_names
   ev <- kernel_fn(grid, store_extras = TRUE)
-  lm <- ev$log_marginal
-  if (!is.null(hp_fn)) lm <- lm + hp_fn(grid)
+  log_prior <- if (is.null(hp_fn)) numeric(nrow(grid)) else hp_fn(grid)
+  lm <- ev$log_marginal + log_prior
   if (!any(is.finite(lm))) return(list(ok = FALSE, reason = "no finite CCD node"))
-  logw <- log(cc$dnode) + lm
-  w <- exp(logw - max(logw[is.finite(logw)]))
-  w[!is.finite(w)] <- 0
-  w <- w / sum(w)
+  w <- .nl_normalise_weights_safe(lm, "CCD nodes", log(cc$dnode))
   # The evidence on the unconstrained coordinates the design lives on, where
   # every axis carries a normalised density and the design kept its nodes.
   proper <- all(vapply(specs[vary], function(s) !is.null(s$log_prior), logical(1)))
   log_evidence <- if (proper && !is.null(cc$log_measure)) {
     .tulpa_logsumexp((lm + cc$log_measure)[is.finite(lm)])
   } else NA_real_
-  list(ok = TRUE, grid = grid, log_marginal = lm, weights = w,
+  list(ok = TRUE, grid = grid, log_marginal = lm, log_prior = log_prior, weights = w,
        extras = ev$extras, pareto_k = cc$pareto_k, kind = cc$kind,
        log_evidence = log_evidence,
        log_evidence_declined = if (!proper) "improper_hyperprior"
@@ -660,17 +641,17 @@ tulpa_hyper_grid <- function(hyper_specs, inner_fit,
 .hyper_grid_ccd_result <- function(ccd, specs, axis_names, combine, state,
                                    n_draws) {
   w <- ccd$weights
-  theta_mean <- stats::setNames(as.numeric(crossprod(w, ccd$grid)), axis_names)
-  theta_sd <- stats::setNames(sqrt(pmax(0, as.numeric(crossprod(w, ccd$grid^2)) -
-                                          theta_mean^2)), axis_names)
+  moments <- .nl_grid_mean_sd(ccd$grid, w)
   pool <- .hyper_grid_pool(ccd$extras, w, combine, state, n_draws)
   na <- stats::setNames(rep(NA_real_, length(axis_names)), axis_names)
   out <- list(
     theta_grid = ccd$grid, theta_names = axis_names,
     log_marginal = ccd$log_marginal, weights = w,
-    theta_mean = theta_mean, theta_sd = theta_sd,
+    theta_mean = moments$mean, theta_sd = moments$sd,
     theta_median = na, theta_ci_lo = na, theta_ci_hi = na,
     beta = pool$beta, beta_cov = pool$beta_cov, draws = pool$draws,
+    log_prior = ccd$log_prior,
+    hyper_log_prior_draws = if (!is.null(pool$picks)) ccd$log_prior[pool$picks],
     means = pool$beta, param_names = pool$param_names,
     process_info = if (!is.null(pool$param_names))
       list(list(name = "fixed_effects", p = length(pool$param_names),
@@ -683,7 +664,6 @@ tulpa_hyper_grid <- function(hyper_specs, inner_fit,
     design = "ccd", ccd_declined = NULL, pareto_k = ccd$pareto_k,
     ccd_kind = ccd$kind, hyper_specs = specs, combine = combine,
     n_failed = state$n_failed, n_grid = nrow(ccd$grid))
-  out <- .device_attach(out)
   class(out) <- c("tulpa_fit", "list")
-  out
+  .finalize_fit(out, draws_kind = "iid")
 }

@@ -11,7 +11,10 @@ rubins_pool(draws)
 results, each with \code{beta} (numeric vector), \code{se} (numeric vector, same
 length as \code{beta}), and optionally \code{gamma} (numeric vector, same length as
 \code{beta}). Every draw of a submodel must carry the same number of
-coefficients. A submodel absent from some draws is pooled over the draws
+coefficients. Named coefficients are matched by name. Unnamed vectors use
+positional order within their draw. A missing standard error makes the
+pooled uncertainty unavailable for that coefficient.
+A submodel absent from some draws is pooled over the draws
 that carry it; one carried by a single draw is skipped with a warning.}
 }
 \value{

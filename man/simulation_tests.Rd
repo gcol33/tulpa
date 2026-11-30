@@ -76,10 +76,14 @@ overdispersion; < 1 = underdispersion. Equivalent to
 \code{DHARMa::testDispersion()}.
 \item \code{test_outliers()}: counts how many observations fall outside the
 min-to-max range of all simulations. Under a correct model, the expected
-number is approximately \code{2 * N / (nsim + 1)}. Equivalent to
+number for a continuous response is \code{2 * N / (S + 1)}, where \code{S} is
+the number of returned replicates. Ties can reduce this count. Equivalent to
 \code{DHARMa::testOutliers()}.
 \item \code{test_zero_inflation()}: compares the number of zeros in the observed data
-to the distribution expected under the fitted model. Equivalent to
+to the distribution expected under the fitted model. The ratio divides
+the observed count by the mean simulated count. When every replicate
+has zero such observations, the ratio is infinite for a positive observed
+count and undefined when the observed count is also zero. Equivalent to
 \code{DHARMa::testZeroInflation()}.
 }
 }

@@ -1,3 +1,21 @@
+test_that("scalar RE covariances use the same scale across Laplace inputs", {
+  base <- list(idx = c(1, 1, 2, 2), n_groups = 2)
+  fit <- function(term, ...) tulpa_laplace(c(1, 2, 3, 2), NULL, matrix(1, 4, 1),
+    family = "gaussian", re_list = list(utils::modifyList(base, term)), ...)
+  reference <- fit(list(sigma = 2))
+  for (term in list(list(cov = matrix(4), sigma = 1), list(L = matrix(2)))) {
+    f <- fit(term)
+    expect_equal(f$mode, reference$mode)
+    expect_equal(f$H_beta, reference$H_beta)
+    expect_equal(f$log_marginal, reference$log_marginal)
+  }
+  expect_error(fit(list(sigma = 1, idx = c(1, 1.5, 2, 2))), "re_idx")
+  expect_error(fit(list(sigma = 1, Z = matrix(1:4)), spatial = list(type = "icar")),
+               "at most one random-intercept")
+  expect_error(fit(list(n_coefs = 2, Z = cbind(1, 1:4),
+                        cov = matrix(c(2, 0, 1, 2), 2))), "symmetric")
+})
+
 # Correlated random slopes (1 + x | g) on the Laplace engine (gcol33/tulpa#28).
 # tulpa_laplace() now accepts a per-term covariance via `L` (lower-triangular
 # Cholesky, Sigma = L L') or `cov`; the off-diagonal enters both the joint

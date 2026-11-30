@@ -88,7 +88,7 @@ test_that("prior_predict rejects bad inputs", {
   expect_error(prior_predict(y ~ x, fam, df, priors = list(),
                               n_draws = 1),
                "tulpa_priors")
-  expect_error(prior_predict(y ~ x, fam, df, n_draws = 0), "positive integer")
+  expect_error(prior_predict(y ~ x, fam, df, n_draws = 0), "whole number")
 })
 
 

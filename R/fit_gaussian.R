@@ -5,7 +5,7 @@
 #' production NUTS sampler every other ModelData backend runs (dual-averaged
 #' step size, adapted diagonal mass matrix, reverse-mode AD gradient checked
 #' against finite differences before sampling). Fits
-#' `y ~ Normal(X * beta, sigma)`.
+#' `y ~ Normal(X * beta + offset, sigma)`. Formula offsets default to zero.
 #'
 #' @param formula A formula (e.g., y ~ x1 + x2)
 #' @param data A data frame
@@ -22,7 +22,8 @@
 #'   `log_sigma`), `accept_rate` (the mean NUTS acceptance statistic over the
 #'   post-warmup iterations), the per-iteration `accept_prob`, `divergent`,
 #'   `treedepth` and `log_prob`, the adapted step size `epsilon`, and
-#'   `formula`, `N`, `p`.
+#'   `formula`, `N`, `p`. Prediction and scoring use the residual variance
+#'   stored for each draw in `phi_draws`.
 #'
 #' @examples
 #' \donttest{
@@ -42,8 +43,8 @@ tulpa_gaussian <- function(formula, data,
   .device_session <- .device_start(control)
   on.exit(cpp_device_end(.device_session), add = TRUE)
   sigma_beta <- .beta_prior_ridge_sd(beta_prior, .tulpa_prior_sd("gaussian"))
-  iter       <- as.integer(control$iter %||% 2000L)
-  warmup     <- as.integer(control$warmup %||% 1000L)
+  iter       <- control$iter %||% 2000L
+  warmup     <- control$warmup %||% 1000L
   .check_run_length(iter, warmup, "tulpa_gaussian", n_iter_name = "iter")
   max_treedepth <- .check_count(control$max_treedepth %||% 10L,
                                 "control$max_treedepth")
@@ -52,11 +53,12 @@ tulpa_gaussian <- function(formula, data,
   seed       <- control$seed
 
   # Parse formula
-  mf <- model.frame(formula, data)
+  mf <- .fixed_model_frame(formula, data, "tulpa_gaussian")
   y <- model.response(mf)
-  X <- model.matrix(formula, data)
+  X <- model.matrix(stats::terms(mf), mf)
+  offset <- stats::model.offset(mf)
 
-  if (!is.numeric(y)) {
+  if (!is.numeric(y) || !is.null(dim(y))) {
     stop("`formula` must name a numeric response for tulpa_gaussian().",
          call. = FALSE)
   }
@@ -65,13 +67,14 @@ tulpa_gaussian <- function(formula, data,
       "length(y) (%d) must equal nrow(model.matrix) (%d).",
       length(y), nrow(X)), call. = FALSE)
   }
+  .assert_finite_model_inputs(X, y, offset = offset, where = "tulpa_gaussian()")
 
   # The generic LikelihoodSpec path through production NUTS. Its gradient is
   # the arena-AD one; the fixed-step HMC this used to run took a central-
   # difference gradient of the whole log-posterior, 2p + 1 evaluations per
   # leapfrog step, at about a second per iteration on n = 40 (#897).
   fit <- cpp_tulpa_fit_generic(
-    y_r = y,
+    y_r = y - (offset %||% 0),
     X_r = X,
     sigma_beta = sigma_beta,
     n_iter = iter,
@@ -86,9 +89,13 @@ tulpa_gaussian <- function(formula, data,
   # Add sigma (not log_sigma) to means
   fit$sigma <- exp(fit$means["log_sigma"])
   fit$formula <- formula
+  fit$design_spec <- .design_spec(mf, X)
   fit$N <- length(y)
   fit$p <- ncol(X)
-
-  class(fit) <- "tulpa_fit"
-  .device_attach(fit)
+  fit$phi_draws <- exp(2 * fit$draws[, "log_sigma"])
+  .finalize_fit(fit, backend = "hmc", draws_kind = "chain",
+                n_fixed = ncol(X), fixed_names = colnames(X),
+                param_names = colnames(fit$draws),
+                data = list(y = y, model_matrix = X, family = "gaussian",
+                            offset = offset, phi = mean(fit$phi_draws)))
 }

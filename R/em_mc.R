@@ -96,6 +96,7 @@
 #'   optional `n_trials`, `offset`, `phi`, `re_list`, `spatial`,
 #'   `weights`. See `?tulpa_em_laplace` for the full spec. A submodel has to
 #'   keep one latent layout (the length of its mode vector) across draws.
+#'   Every draw and iteration must carry the same set of submodels.
 #' @param n_mc Initial number of Monte-Carlo draws per iteration
 #'   (default `10L`).
 #' @param n_mc_growth Factor by which `n_mc` grows after an iteration whose
@@ -236,30 +237,16 @@ tulpa_em_mc <- function(e_step_sample, m_step_encode,
     stop("`m_step_encode` must be a function(weights, ...).",
          call. = FALSE)
   }
-  n_mc <- as.integer(n_mc)
-  if (n_mc < 2L) {
-    stop("`n_mc` must be >= 2 (the Monte Carlo error of an update is read ",
-         "off the spread of its draws).", call. = FALSE)
-  }
-  if (n_mc_growth < 1) {
+  n_mc <- .check_count(n_mc, "n_mc", min = 2L)
+  n_mc_max <- .check_count(n_mc_max, "n_mc_max", min = n_mc)
+  max_iter <- .check_count(max_iter, "max_iter")
+  n_consecutive <- .check_count(n_consecutive, "n_consecutive")
+  if (!.is_scalar_num(n_mc_growth) || n_mc_growth < 1) {
     stop("`n_mc_growth` must be >= 1 (use 1 for constant n_mc).",
          call. = FALSE)
   }
-  n_mc_max <- as.integer(n_mc_max)
-  if (n_mc_max < n_mc) {
-    stop("`n_mc_max` must be >= `n_mc`.", call. = FALSE)
-  }
-  if (!is.numeric(tol) || length(tol) != 1L || !is.finite(tol) || tol <= 0) {
-    stop("`tol` must be a positive number.", call. = FALSE)
-  }
-  if (!is.numeric(alpha) || length(alpha) != 1L || !(alpha > 0 && alpha < 1)) {
-    stop("`alpha` must be a number in (0, 1).", call. = FALSE)
-  }
-  n_consecutive <- as.integer(n_consecutive)
-  if (length(n_consecutive) != 1L || is.na(n_consecutive) ||
-      n_consecutive < 1L) {
-    stop("`n_consecutive` must be an integer >= 1.", call. = FALSE)
-  }
+  .check_scalar(tol, "tol", positive = TRUE)
+  .check_unit_interval(alpha, "alpha")
 
   fits <- list()
   fits_per_draw <- list()
@@ -294,6 +281,13 @@ tulpa_em_mc <- function(e_step_sample, m_step_encode,
       fits_per_draw[[s]] <- .fit_one_draw(
         weight_draws[[s]], m_step_encode,
         label_prefix = sprintf("MCEM draw %d ", s), beta_prior = beta_prior, ...)
+      if (iter == 1L && s == 1L) block_names <- names(fits_per_draw[[s]])
+      if (!setequal(names(fits_per_draw[[s]]), block_names) ||
+          anyDuplicated(names(fits_per_draw[[s]]))) {
+        stop("MCEM requires the same set of uniquely named submodels in every draw.",
+             call. = FALSE)
+      }
+      fits_per_draw[[s]] <- fits_per_draw[[s]][block_names]
     }
 
     # ---- Pool via Rubin's rules ----

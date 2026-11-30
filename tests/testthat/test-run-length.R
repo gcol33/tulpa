@@ -19,6 +19,11 @@ skip_on_cran_budget()
 test_that("the shared check refuses warmup >= n_iter where n_iter counts it", {
   skip_on_cran_budget()
   chk <- tulpa:::.check_run_length
+  expect_error(chk(2^31, 10, "f"), "whole number")
+  expect_error(tulpa_gaussian(control = list(iter = 20.5, warmup = 10)), "whole number")
+  expect_error(tulpa_gibbs(control = list(n_iter = 20, warmup = 10.5)), "whole number")
+  expect_error(tulpa_re_cov_gibbs(control = list(thin = 1.5)), "thin")
+  expect_error(tulpa_nuts_spde(control = list(n_iter = 2000.5)), "whole number")
   expect_silent(chk(400, 300, "f"))
   expect_error(chk(300, 300, "f"), "Need 0 <= warmup < n_iter")
   expect_error(chk(300, 400, "f"), "keeps n_iter - warmup draws")

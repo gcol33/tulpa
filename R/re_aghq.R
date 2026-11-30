@@ -228,9 +228,9 @@ tulpa_re_aghq <- function(theta0, re_terms, Sigma0,
   gradient <- match.arg(gradient)
   .check_lkj_eta(lkj_eta, "lkj_eta", "tulpa_re_aghq()")
   native <- !is.null(oracle)
-  if (!native && (is.null(make_site) == is.null(make_group))) {
-    stop("Supply exactly one of `make_site` (single-arm), `make_group` ",
-         "(general / multi-arm), or a prebuilt native `oracle`.", call. = FALSE)
+  .check_re_oracle_inputs(make_site, make_group, oracle, n_obs, keep)
+  if (!identical(theta_prior_sd, Inf)) {
+    .check_scalar(theta_prior_sd, "theta_prior_sd", positive = TRUE)
   }
   # The analytic gradient is the posterior-weighted theta-score, which only the
   # native compiled oracles supply (the R-closure bridge's theta_score is a
@@ -240,13 +240,7 @@ tulpa_re_aghq <- function(theta0, re_terms, Sigma0,
          "R-closure bridge (make_site / make_group) does not supply the ",
          "theta-score. Use gradient = \"fd\".", call. = FALSE)
   }
-  single_arm <- !is.null(make_site)
-  if (single_arm && is.null(n_obs)) {
-    stop("`n_obs` is required for the `make_site` path.", call. = FALSE)
-  }
-
   layout <- .aghq_layout(re_terms, n_obs)
-  idx1 <- layout[[1L]]$idx
   ng   <- layout[[1L]]$n_groups
 
   nc_terms <- vapply(layout, function(b) b$nc, integer(1))
@@ -257,15 +251,12 @@ tulpa_re_aghq <- function(theta0, re_terms, Sigma0,
   # covariance block (same order as `re_terms`). The compiled grid builder
   # expands this to a per-dimension count, so a scalar reproduces the uniform
   # tensor grid byte-for-byte.
-  n_quad <- as.integer(n_quad)
   if (length(n_quad) != 1L && length(n_quad) != length(layout)) {
     stop(sprintf(paste0("`n_quad` must be a single integer or one per RE block ",
                         "(length 1 or %d); got length %d."),
                  length(layout), length(n_quad)), call. = FALSE)
   }
-  if (anyNA(n_quad) || any(n_quad < 1L)) {
-    stop("`n_quad` entries must be positive integers (>= 1).", call. = FALSE)
-  }
+  n_quad <- vapply(n_quad, .check_n_quad, integer(1), USE.NAMES = FALSE)
 
   # Fixed-parameter / RE-covariance parameter split. The RE block reuses tulpa's
   # log-Cholesky packing (.re_cov_theta_to_L_list); `theta` is everything else.
@@ -661,14 +652,33 @@ tulpa_re_aghq <- function(theta0, re_terms, Sigma0,
 #   grad_hess(g, b) -> list(logL, grad, negH)   data-only value/score/info
 #   node_ll(g, B)   -> numeric over node rows    data log-lik at nodes
 # and cpp_aghq_make_rclosure_oracle marshals it into the C++ engine.
+.check_re_oracle_inputs <- function(make_site, make_group, oracle, n_obs, keep) {
+  if (sum(!vapply(list(make_site, make_group, oracle), is.null, logical(1))) != 1L) {
+    stop("Supply exactly one of `make_site`, `make_group`, or `oracle`.", call. = FALSE)
+  }
+  if (is.null(make_site)) {
+    if (!is.null(keep)) stop("`keep` applies only to `make_site`.", call. = FALSE)
+    return(invisible(NULL))
+  }
+  .check_count(n_obs, "n_obs")
+  if (!is.null(keep)) {
+    valid <- if (is.logical(keep)) length(keep) == n_obs && !anyNA(keep) else
+      is.numeric(keep) && all(is.finite(keep) & keep == trunc(keep) &
+                               keep >= 1 & keep <= n_obs)
+    if (!valid) stop("`keep` must be a complete logical mask of length n_obs or valid row indices.",
+                     call. = FALSE)
+  }
+}
+
 .aghq_oracle <- function(layout, n_theta, make_site = NULL, make_group = NULL,
                          oracle = NULL, n_obs = NULL, keep = NULL) {
   if (!is.null(oracle)) return(oracle)
   idx1 <- layout[[1L]]$idx
   ng   <- layout[[1L]]$n_groups
   dtot <- sum(vapply(layout, function(b) b$nc, integer(1)))
-  cl <- function(e) pmin(pmax(e, -30), 30)
   if (!is.null(make_site)) {
+    if (is.null(idx1)) stop("`make_site` requires observation group indices (`idx`).",
+                            call. = FALSE)
     Zc <- do.call(cbind, lapply(layout, function(b) b$Z))   # n_obs x dtot
     if (is.null(keep)) keep <- rep(TRUE, n_obs)
     if (is.logical(keep)) keep <- which(keep)
@@ -677,12 +687,13 @@ tulpa_re_aghq <- function(theta0, re_terms, Sigma0,
     })
     build_oracle <- function(theta) {
       site <- make_site(theta)
-      aRE  <- cl(site$eta_re)
+      aRE  <- site$eta_re
+      if (length(aRE) != n_obs) stop("`eta_re` must have one value per observation.")
       list(
         grad_hess = function(g, b) {
           rows <- rows_by_g[[g]]
           Zg <- Zc[rows, , drop = FALSE]
-          gv <- site$deriv(rows, cl(aRE[rows] + as.numeric(Zg %*% b)))
+          gv <- site$deriv(rows, aRE[rows] + as.numeric(Zg %*% b))
           list(logL = sum(gv$logL),
                grad = as.numeric(crossprod(Zg, gv$d1)),
                negH = -crossprod(Zg, gv$d2 * Zg))
@@ -690,7 +701,7 @@ tulpa_re_aghq <- function(theta0, re_terms, Sigma0,
         node_ll = function(g, B) {
           rows <- rows_by_g[[g]]
           Zg <- Zc[rows, , drop = FALSE]
-          ETA <- cl(matrix(aRE[rows], length(rows), nrow(B)) + Zg %*% t(B))
+          ETA <- matrix(aRE[rows], length(rows), nrow(B)) + Zg %*% t(B)
           colSums(site$lmat(rows, ETA))
         })
     }

@@ -25,6 +25,46 @@ test_that("pit_residuals() reads an n_obs x nsim simulation matrix", {
   expect_true(h$p.value >= 0 && h$p.value <= 1)
 })
 
+test_that("PIT checks row alignment and supports unseeded randomisation", {
+  sims <- matrix(1, 4L, 3L)
+  expect_error(pit_residuals(sims, c(0, 1)), "one observed value per")
+  expect_error(test_uniformity(sims, c(0, 1)), "one observed value per")
+  expect_error(pit_residuals(sims[, FALSE, drop = FALSE], rep(1, 4)), "replicate")
+  set.seed(42)
+  expected <- runif(4)
+  set.seed(42)
+  expect_equal(pit_residuals(sims, rep(1, 4), seed = NULL), expected)
+})
+
+test_that("finite simulation PIT ranks agree with the draws-based SBC rank", {
+  sims <- rbind(c(1, 2), c(0, 1), c(-2, -1))
+  set.seed(7)
+  u <- runif(3)
+  expected <- (c(0, 0, 2) + u * c(1, 2, 1)) / 3
+  set.seed(7)
+  expect_equal(pit_residuals(sims, rep(0, 3), seed = NULL), expected)
+  expect_equal(vapply(1:3, function(i) sbc_pit(sbc_draws(sims[i, ]), 0, u[i]),
+                      numeric(1)), expected)
+})
+
+test_that("simulation tests use the rows and replicates actually returned", {
+  fit <- structure(list(y = c(0, 2, 3, 4)), class = "diagnostic_fixture")
+  sims <- cbind(c(0, 1, 1, 1), rep(1, 4), rep(2, 4))
+  local_mocked_s3_method("simulate", "diagnostic_fixture",
+                         function(object, ...) sims)
+  for (f in list(test_outliers, test_dispersion, test_zero_inflation)) {
+    expect_error(f(fit, observed = c(0, 1)), "one observed value per")
+  }
+  expected <- binom.test(2, 4, p = 2 / 4, alternative = "greater")
+  expect_equal(test_outliers(fit, nsim = 250)$p.value, expected$p.value)
+  z <- test_zero_inflation(fit)
+  expect_equal(unname(z$parameter["expected zeros"]), 1 / 3)
+  expect_equal(unname(z$statistic), 3)
+  sims[,] <- 1
+  expect_equal(unname(test_zero_inflation(fit)$statistic), Inf)
+  expect_true(is.nan(test_zero_inflation(fit, observed = rep(1, 4))$statistic))
+})
+
 skip_on_cran_budget()
 # Structural coverage for the residual diagnostics in R/diagnostics_sim.R.
 # Every block is tier 1: the inputs are plain residual vectors, coordinate
@@ -58,6 +98,9 @@ test_that("both spatial diagnostics refuse a degenerate input", {
 })
 
 test_that("tulpa_variogram() bins matched residuals and coordinates", {
+  edge <- tulpa_variogram(c(0, 2, 4), cbind(0:2, 0), n_bins = 2, max_dist = 2)
+  expect_equal(sum(edge$n_pairs), 3)
+  expect_equal(edge$gamma, 4)
   skip_on_cran_budget()
   set.seed(2)
   n  <- 60L

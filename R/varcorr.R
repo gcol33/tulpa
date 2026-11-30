@@ -40,8 +40,9 @@
 #' @return A data frame with one row per random-effect coefficient: `term`,
 #'   `coef`, `sd`, and `source` (one of `"estimated"`, `"sampled"`,
 #'   `"conditioned"`). A gaussian fit adds a final `term = "Residual"` row
-#'   (`coef` `NA`) with the residual SD `sqrt(phi)`, labelled `"estimated"`
-#'   under `estimate_phi = TRUE` and `"conditioned"` otherwise; it has no entry
+#'   (`coef` `NA`). With dispersion draws it reports the posterior mean
+#'   residual SD, labelled `"sampled"`. Otherwise it reports `sqrt(phi)`,
+#'   labelled `"estimated"` or `"conditioned"`. The residual has no entry
 #'   in `"cov"`. Correlated terms additionally carry the covariance
 #'   matrices in the `"cov"` attribute, one per term, each with a `"correlation"`
 #'   attribute. A fit with no random effects returns the gaussian residual row
@@ -247,8 +248,13 @@ VarCorr <- function(x, sigma = 1, ...) UseMethod("VarCorr")
 # `estimate_phi = TRUE`; anything else is the `phi` the fit was handed.
 #' @keywords internal
 .varcorr_residual <- function(object) {
-  if (!identical(object$family, "gaussian") &&
+  if (!identical(.family_base(object$family), "gaussian") &&
       !.family_reads_bounds(object$family)) return(NULL)
+  draws <- object[["phi_draws"]]
+  if (length(draws)) {
+    return(data.frame(term = "Residual", coef = NA_character_,
+                      sd = mean(sqrt(draws)), source = "sampled"))
+  }
   phi <- object$phi
   if (!is.numeric(phi) || length(phi) != 1L || !is.finite(phi) || phi < 0) {
     return(NULL)
@@ -302,19 +308,12 @@ VarCorr <- function(x, sigma = 1, ...) UseMethod("VarCorr")
 #' @export
 VarCorr.tulpa_fit <- function(x, sigma = 1, ...) {
   layout <- x$re_layout
-  if (is.null(layout) || length(layout) == 0L) {
-    # A fixed-effect gaussian fit still has its residual SD to report.
-    res <- .varcorr_residual(x)
-    if (!is.null(res)) return(res)
-    return(data.frame(term = character(0), coef = character(0),
-                      sd = numeric(0), source = character(0),
-                      stringsAsFactors = FALSE))
-  }
-
-  vcl <- .varcorr_cov_list(x)
+  res <- .varcorr_residual(x)
+  vcl <- if (length(layout)) .varcorr_cov_list(x)
   cov_list <- vcl$cov_list
   src <- vcl$source
   if (is.null(cov_list) || length(cov_list) != length(layout)) {
+    if (!is.null(res)) return(res)
     return(data.frame(term = character(0), coef = character(0),
                       sd = numeric(0), source = character(0),
                       stringsAsFactors = FALSE))
@@ -328,10 +327,9 @@ VarCorr.tulpa_fit <- function(x, sigma = 1, ...) {
     cls <- rt$coef_labels %||% "(Intercept)"
     if (length(cls) != nrow(Sm)) cls <- paste0("coef", seq_len(nrow(Sm)))
     sd_m <- sqrt(pmax(diag(Sm), 0))
-    # Correlation is only defined where every SD is positive; a collapsed
-    # component leaves it NA rather than dividing by zero.
-    R <- if (all(sd_m > 0)) Sm / tcrossprod(sd_m) else
-      matrix(NA_real_, nrow(Sm), ncol(Sm))
+    denom <- tcrossprod(sd_m)
+    denom[denom == 0] <- NA_real_
+    R <- Sm / denom
     dimnames(Sm) <- list(cls, cls)
     dimnames(R) <- list(cls, cls)
     attr(Sm, "correlation") <- R
@@ -344,7 +342,7 @@ VarCorr.tulpa_fit <- function(x, sigma = 1, ...) {
   names(covs) <- vapply(seq_along(layout), function(m)
     layout[[m]]$group_var %||% paste0("term", m), character(1))
 
-  out <- do.call(rbind, c(rows, list(.varcorr_residual(x))))
+  out <- do.call(rbind, c(rows, list(res)))
   attr(out, "cov") <- covs
   out
 }

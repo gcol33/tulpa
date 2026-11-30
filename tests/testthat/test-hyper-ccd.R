@@ -15,6 +15,41 @@
   list(name = "tau", log_scale = TRUE,  lower = 0.3, upper = 30,   start = 3),
   list(name = "rho", log_scale = FALSE, lower = 0.1, upper = 0.95, start = 0.5))
 
+test_that("a declared atom or slab keeps its measure on a CCD request", {
+  inner <- function(h) list(log_marginal = -2 * sum((h - c(1, 0))^2))
+  specs <- list(hyper_axis_spec("a", c(0, .5, 1, 2), log_scale = TRUE, atom_mass = .9),
+                hyper_axis_spec("b", -2:2))
+  run <- function(design) tulpa_hyper_grid(specs, inner, combine = "none",
+    design = design, control = list(progress = FALSE))
+  fit <- run("ccd")
+  expect_match(fit$ccd_declined, "point mass")
+  expect_equal(fit$weights, run("grid")$weights)
+  expect_gt(sum(fit$weights[fit$theta_grid[, "a"] == 0]), .5)
+  expect_equal(fit$theta_median[["a"]], 0)
+  specs[[1L]] <- hyper_axis_spec("a", 0:4, slab_bounds = c(1, 3))
+  fit <- run("ccd")
+  expect_match(fit$ccd_declined, "slab")
+  expect_true(all(fit$weights[!fit$theta_grid[, "a"] %in% 1:3] == 0))
+})
+
+test_that("CCD mixtures retain draw-aligned log priors and resolved axis spread", {
+  shift <- 1e9
+  specs <- list(hyper_axis_spec("a", shift + (-3:3)),
+                hyper_axis_spec("b", -3:3, log_prior = function(b) -.1 * b^2))
+  inner <- function(h) list(log_marginal = -sum((h - c(shift, 0))^2) / 2,
+                            beta_mean = h[2L], beta_cov = matrix(1e-18))
+  fit <- tulpa_hyper_grid(specs, inner, design = "ccd", seed = 9, n_draws = 60,
+                          control = list(progress = FALSE))
+  expect_identical(fit$design, "ccd")
+  x <- fit$theta_grid[, "a"] - shift
+  expect_equal(fit$theta_sd[["a"]], sqrt(sum(fit$weights * (x - sum(fit$weights * x))^2)))
+  expect_equal(fit$log_prior, unname(-.1 * fit$theta_grid[, "b"]^2))
+  expect_equal(fit$hyper_log_prior_draws, unname(-.1 * fit$draws[, 1L]^2), tolerance = 1e-7)
+  expect_null(mcmc_draws(fit))
+  fit$draws_kind <- NULL
+  expect_null(mcmc_draws(fit))
+})
+
 test_that("tulpa_ccd_outer_grid reproduces the Gaussian outer moments", {
   g <- .ccd_gauss()
   set.seed(1)

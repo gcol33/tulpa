@@ -19,6 +19,13 @@
 #' @examples
 #' tulpa_rpg(rep(1L, 5), rnorm(5))
 tulpa_rpg <- function(b, z) {
+  if (!is.numeric(b) || any(!is.finite(b) | b < 0 | b != trunc(b) |
+                             b > .Machine$integer.max)) {
+    stop("`b` must contain non-negative integer shapes.", call. = FALSE)
+  }
+  if (!is.numeric(z) || any(!is.finite(z))) {
+    stop("`z` must contain finite tilts.", call. = FALSE)
+  }
   cpp_rpg(as.integer(b), as.numeric(z))
 }
 
@@ -586,7 +593,7 @@ glmm_weights <- function(eta, family, n_trials = NULL, phi = 1.0, phi2 = NULL,
 #'   so a non-zero `mean` errors.
 #' @param prior_sigma_scale Prior scale for RE sigma (statistical; default 2.5).
 #' @details For `family = "neg_binomial_2"` the Polya-Gamma weights are drawn
-#'   at the exact real shape `PG(y + r, eta)` and the dispersion `r` is
+#'   using a beta-prime auxiliary variable and an integer PG shape. Dispersion `r` is
 #'   updated by a random-walk Metropolis-Hastings step on `log(r)` whose
 #'   stationary support is bounded to `r` in `[0.1, 500]`; data favouring a
 #'   dispersion outside that range pile up at the boundary.
@@ -671,10 +678,10 @@ tulpa_gibbs <- function(y, n_trials, X, group, n_groups,
   .device_session <- .device_start(control)
   on.exit(cpp_device_end(.device_session), add = TRUE)
   family        <- .canonical_family(family)
-  n_iter        <- as.integer(control$n_iter %||% 2000L)
-  warmup        <- as.integer(control$warmup %||% 1000L)
+  n_iter        <- control$n_iter %||% 2000L
+  warmup        <- control$warmup %||% 1000L
   .check_run_length(n_iter, warmup, "tulpa_gibbs")
-  thin          <- as.integer(control$thin %||% 1L)
+  thin          <- .check_count(control$thin %||% 1L, "control$thin")
   verbose       <- isTRUE(control$verbose)
   n_threads     <- as.integer(control$n_threads %||% 1L)
   prior_beta_sd <- .beta_prior_ridge_sd(beta_prior, .tulpa_prior_sd("gibbs"))
@@ -695,6 +702,7 @@ tulpa_gibbs <- function(y, n_trials, X, group, n_groups,
   # out of bounds in the Polya-Gamma kernel. neg_binomial_2 ignores n_trials.
   ntr_in <- if (family == "binomial") n_trials else n_trials %||% rep(1L, length(y))
   vd <- .validate_glm_design(y, X, ntr_in, "tulpa_gibbs")
+  .validate_family_support(family, y, n_trials = vd$n_trials)
   if (length(group) != vd$N) {
     stop(sprintf("tulpa_gibbs: length(group) (%d) must equal length(y) (%d).",
                  length(group), vd$N), call. = FALSE)

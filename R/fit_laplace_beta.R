@@ -19,8 +19,9 @@
 #'   precision `phi` is optimised against, so the penalised model is fit
 #'   consistently across the outer `phi` search. Not supported with `spatial`
 #'   (the spatial solver carries its own prior).
-#' @param phi_init Optional starting value for the precision. If `NULL`,
-#'   a method-of-moments warm start is used.
+#' @param phi_init Precision evaluated before the bounded Brent search and
+#'   retained if its log marginal is higher. Defaults to a moment estimate
+#'   within the bounds, or their geometric midpoint for a single response.
 #' @param phi_bounds Numeric length-2 vector with lower/upper bounds on
 #'   `phi` for the outer optimisation. Default `c(0.1, 1e4)`.
 #' @param outer_tol Tolerance for the outer optimisation. Default 1e-4.
@@ -84,19 +85,21 @@ tulpa_laplace_beta <- function(y, X,
       beta_prior = beta_prior %||% .tulpa_default_beta_prior("laplace"),
       control = control))
   }
-  if (length(phi_bounds) != 2L || phi_bounds[1] <= 0 ||
+  if (!is.numeric(phi_bounds) || length(phi_bounds) != 2L ||
+      any(!is.finite(phi_bounds)) || phi_bounds[1] <= 0 ||
       phi_bounds[2] <= phi_bounds[1]) {
     stop("`phi_bounds` must be a positive, increasing length-2 vector.",
          call. = FALSE)
   }
 
-  fit_at <- function(phi) {
+  .check_scalar(outer_tol, "outer_tol", positive = TRUE)
+  fit_at <- function(phi, hessian = FALSE) {
     tulpa_laplace(
       y = y, n_trials = NULL, X = X, re_list = re_list,
       family = "beta", phi = phi, spatial = spatial,
       weights = weights, offset = offset,
       max_iter = max_iter, tol = tol, n_threads = n_threads,
-      return_hessian = FALSE, beta_prior = beta_prior
+      return_hessian = hessian, beta_prior = beta_prior
     )
   }
 
@@ -104,8 +107,15 @@ tulpa_laplace_beta <- function(y, X,
     # Method-of-moments warm start from the intercept-only mean.
     mu0  <- mean(y)
     v0   <- stats::var(y)
-    phi0 <- max(mu0 * (1 - mu0) / max(v0, 1e-8) - 1, 1)
-    phi_init <- min(max(phi0, phi_bounds[1] * 1.1), phi_bounds[2] * 0.9)
+    phi0 <- if (is.finite(v0)) {
+      max(mu0 * (1 - mu0) / max(v0, 1e-8) - 1, 1)
+    } else {
+      exp(mean(log(phi_bounds)))
+    }
+    phi_init <- min(max(phi0, phi_bounds[1]), phi_bounds[2])
+  } else if (!.is_scalar_num(phi_init) || phi_init < phi_bounds[1] ||
+             phi_init > phi_bounds[2]) {
+    stop("`phi_init` must be a finite precision within `phi_bounds`.", call. = FALSE)
   }
 
   trace <- list()
@@ -114,9 +124,10 @@ tulpa_laplace_beta <- function(y, X,
     fit <- tryCatch(fit_at(phi), error = function(e) NULL)
     lm  <- if (is.null(fit)) -Inf else fit$log_marginal
     trace[[length(trace) + 1L]] <<- c(phi = phi, log_marginal = lm)
-    if (!is.finite(lm)) 1e10 else -lm
+    if (!is.finite(lm)) Inf else -lm
   }
 
+  initial <- obj(log(phi_init))
   op <- stats::optim(
     par     = log(phi_init),
     fn      = obj,
@@ -125,17 +136,10 @@ tulpa_laplace_beta <- function(y, X,
     upper   = log(phi_bounds[2]),
     control = list(reltol = outer_tol)
   )
-  phi_hat <- exp(op$par)
-
-  fit <- tulpa_laplace(
-    y = y, n_trials = NULL, X = X, re_list = re_list,
-    family = "beta", phi = phi_hat, spatial = spatial,
-    weights = weights, offset = offset,
-    max_iter = max_iter, tol = tol, n_threads = n_threads,
-    return_hessian = TRUE, beta_prior = beta_prior
-  )
+  phi_hat <- if (initial < op$value) phi_init else exp(op$par)
+  fit <- fit_at(phi_hat, hessian = TRUE)
   fit$phi <- phi_hat
   fit$phi_trace <- do.call(rbind, trace)
-  fit$phi_converged <- op$convergence == 0L
+  fit$phi_converged <- op$convergence == 0L && is.finite(fit$log_marginal)
   fit
 }

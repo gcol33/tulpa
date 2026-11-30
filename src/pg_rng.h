@@ -15,8 +15,7 @@ namespace tulpa {
 double rpg1(double z);
 
 // Sample from PG(b, z) for integer b.
-// Exact sum of b Devroye draws for small/moderate b; Gaussian moment-match
-// for large b.
+// Exact sum of b independent Devroye draws.
 double rpg_int(int b, double z);
 
 // Sample from PG(b, z) for real b > 0. Integer part by rpg_int; fractional

@@ -17,6 +17,7 @@
 #include <vector>
 #include <cmath>
 #include "hmc_sampler.h"
+#include "hmc_chain_stack.h"
 #include "tulpa/likelihood.h"
 #include "tulpa/autodiff_arena.h"
 #include "autodiff_utils.h"
@@ -189,41 +190,10 @@ Rcpp::List cpp_tulpa_fit_beta_nuts(
         std::vector<double>{}  // inv_metric_init: default
     );
 
-    int n_sample = result.n_sample;
-    Rcpp::NumericMatrix draws(n_sample, n_params);
-    for (int s = 0; s < n_sample; s++) {
-        const double* row = result.sample_row(s);
-        for (int j = 0; j < n_params; j++) {
-            draws(s, j) = row[j];
-        }
-    }
-
     Rcpp::CharacterVector col_names(n_params);
     for (int j = 0; j < p; j++) {
         col_names[j] = "beta[" + std::to_string(j + 1) + "]";
     }
     col_names[layout.extra_offset] = "log_phi";
-    Rcpp::colnames(draws) = col_names;
-
-    Rcpp::NumericVector means(n_params, 0.0);
-    for (int s = 0; s < n_sample; s++) {
-        for (int j = 0; j < n_params; j++) {
-            means[j] += draws(s, j) / n_sample;
-        }
-    }
-    means.names() = col_names;
-
-    return Rcpp::List::create(
-        Rcpp::Named("draws")       = draws,
-        Rcpp::Named("means")       = means,
-        Rcpp::Named("n_samples")   = n_sample,
-        Rcpp::Named("n_params")    = n_params,
-        Rcpp::Named("log_prob")    = Rcpp::wrap(result.log_prob),
-        Rcpp::Named("accept_prob") = Rcpp::wrap(result.accept_prob),
-        Rcpp::Named("divergent")   = Rcpp::wrap(result.divergent),
-        Rcpp::Named("treedepth")   = Rcpp::wrap(result.treedepth),
-        Rcpp::Named("energy")     = Rcpp::wrap(result.energy),
-        Rcpp::Named("sampler")     = result.sampler.empty() ? "nuts" : result.sampler,
-        Rcpp::Named("epsilon")     = result.epsilon
-    );
+    return tulpa_hmc::single_chain_output(result, col_names);
 }

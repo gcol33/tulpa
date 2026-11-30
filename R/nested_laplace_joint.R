@@ -1979,8 +1979,7 @@ tulpa_nested_laplace_joint <- function(responses,
     blk <- prior
     blk$type <- type
     if (!projected) {
-        blk$spatial_idx <- unname(lapply(responses, function(a)
-            as.integer(a$spatial_idx)))
+        blk$spatial_idx <- unname(lapply(responses, "[[", "spatial_idx"))
     }
     responses <- lapply(responses, function(a) {
         a$spatial_idx <- NULL
@@ -2004,11 +2003,11 @@ tulpa_nested_laplace_joint <- function(responses,
         # resolve to `fc$name`.
         an <- fc[["n"]]
         if (!is.null(an)) {
-            an <- suppressWarnings(as.integer(an))
-            if (length(an) != 1L || is.na(an) || an < 1L) {
+            if (length(an) != 1L || !.valid_integer_vector(an, lower = 1L)) {
                 stop("Arm ", axis_arm, ": `field_coef$n` must be a single ",
                      "integer >= 1.", call. = FALSE)
             }
+            an <- as.integer(an)
         }
         copy <- list(arm = axis_arm, block = 1L)
         copy$alpha_grid <- gr

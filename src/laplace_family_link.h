@@ -504,14 +504,14 @@ inline double variance_fn(double mu, double phi, const std::string& family, int 
 }
 
 inline double grad_mu(double y, double mu, double phi, const std::string& family, int n_trials) {
-    if (family == "gaussian") return (y - mu) / (phi * phi);
+    if (family == "gaussian") return grad_log_lik_gaussian(y, mu, phi);
     if (family == "lognormal") {
         // eta = E[log Y]; gradient wrt eta equals gradient wrt mu under
         // identity link. log p(y|eta) = -log(y) - 0.5*log(2pi phi^2)
         //                              - (log(y) - eta)^2 / (2 phi^2)
         // d/d eta = (log(y) - eta) / phi^2.
         double ly = std::log(std::max(y, 1e-300));
-        return (ly - mu) / (phi * phi);
+        return grad_log_lik_gaussian(ly, mu, phi);
     }
     if (family == "binomial") return ((int)y - n_trials * mu) / (mu * (1.0 - mu));
     if (family == "poisson") return (int)y / mu - 1.0;
@@ -543,7 +543,7 @@ inline double grad_mu(double y, double mu, double phi, const std::string& family
 inline double dgrad_mu_dmu(double y, double mu, double phi,
                            const std::string& family, int n_trials) {
     if (family == "gaussian" || family == "lognormal") {
-        return -1.0 / (phi * phi);
+        return -neg_hess_log_lik_gaussian(y, mu, phi);
     }
     if (family == "binomial") {
         const double P = mu * (1.0 - mu), Pp = 1.0 - 2.0 * mu;

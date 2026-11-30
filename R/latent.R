@@ -226,10 +226,6 @@ latent_factors.default <- function(fit, summary = TRUE,
     stop("Model was not fit with latent factors", call. = FALSE)
   }
 
-  latent_info <- fit$.internal$latent_info
-  n_factors <- latent_info$n_factors
-  n_obs <- latent_info$n_obs
-
   # Extract factor draws from samples
   draws <- .fit_draws(fit)
 
@@ -245,9 +241,6 @@ latent_factors.default <- function(fit, summary = TRUE,
   if (!summary) {
     return(factor_draws)
   }
-
-  # Compute summary
-  n_samples <- nrow(factor_draws)
 
   # Parse column names to get obs and factor indices
   col_info <- do.call(rbind, lapply(colnames(factor_draws), function(nm) {
@@ -265,15 +258,8 @@ latent_factors.default <- function(fit, summary = TRUE,
   result <- data.frame(
     observation = col_info$obs,
     factor = col_info$factor,
-    mean = colMeans(factor_draws),
-    sd = apply(factor_draws, 2, sd)
+    .effect_draw_summary(factor_draws, probs)
   )
-
-  # Add quantiles
-  quants <- apply(factor_draws, 2, quantile, probs = probs)
-  for (i in seq_along(probs)) {
-    result[[paste0("q", probs[i] * 100)]] <- quants[i, ]
-  }
 
   rownames(result) <- NULL
   result

@@ -1205,14 +1205,10 @@
       # The redirect in tulpa() fires whenever a slope term is present.
       re <- bundle$re_terms %||% list()
       re_terms <- lapply(re, function(rt) {
-        Z <- cbind(
-          if (isTRUE(rt$has_intercept)) rep(1, bundle$n_obs) else NULL,
-          rt$slope_matrix
-        )
         list(idx        = as.integer(rt$group_idx),
              n_groups   = rt$n_groups,
              n_coefs    = rt$n_coefs %||% 1L,
-             Z          = if (is.null(Z)) NULL else as.matrix(Z),
+             Z          = .re_term_Z(rt, bundle$n_obs),
              correlated = isTRUE(rt$correlated),
              label      = rt$group_var)
       })
@@ -1260,7 +1256,7 @@
           prior_sigma  = rp$prior_sigma,
           eta          = rp$eta,
           hyperprior   = hyperprior,
-          n_quad       = as.integer(control$n_quad %||% 1L),
+          n_quad       = control$n_quad %||% 1L,
           estimate_phi = estimate_phi,
           # `[[` not `$`: the latter partial-matches, so `marginal_step` alone
           # would switch the correction on.
@@ -1276,8 +1272,7 @@
         # marginal: n_quad defaults to 9 there, to the plain joint Laplace (1)
         # otherwise. An explicit control$n_quad always wins.
         re_cov_method <- .re_cov_method(control, "nested")
-        n_quad <- as.integer(control$n_quad %||%
-                               (if (re_cov_method == "aghq") 9L else 1L))
+        n_quad <- control$n_quad %||% (if (re_cov_method == "aghq") 9L else 1L)
         return(c(common, list(
           weights     = weights,
           beta_prior  = beta_prior_default,
@@ -1591,13 +1586,7 @@
         ngroups    = vapply(re, function(rt) as.integer(rt$n_groups), integer(1)),
         ncoefs     = vapply(re, function(rt) as.integer(rt$n_coefs %||% 1L), integer(1)),
         correlated = vapply(re, function(rt) isTRUE(rt$correlated), logical(1)),
-        Z          = lapply(re, function(rt) {
-          Z <- cbind(
-            if (isTRUE(rt$has_intercept)) rep(1, n_obs) else NULL,
-            rt$slope_matrix
-          )
-          if (is.null(Z)) NULL else as.matrix(Z)
-        })
+        Z          = lapply(re, .re_term_Z, n_obs = n_obs)
       )
     }
 
@@ -2020,7 +2009,8 @@
 #'   than a choice that silently does nothing.
 #' @param ziformula Optional one-sided formula for the zero-inflation
 #'   probability, e.g. `~ 1` for a constant structural-zero rate or `~ x` to
-#'   model it. The response becomes a mixture: with probability
+#'   model it. This formula accepts fixed effects only and excludes offsets.
+#'   The response becomes a mixture: with probability
 #'   `plogis(X_zi beta_zi)` the observation is a structural zero, otherwise it
 #'   is drawn from `family`. Available for the count families with a compiled
 #'   zero-inflated kernel; paired with `truncated_poisson` or
@@ -2219,6 +2209,7 @@ tulpa <- function(formula, data,
   # Whether the DISPERSION was the caller's or the signature's, recorded before
   # anything can overwrite `phi` (gcol33/tulpa#849).
   phi_supplied <- !missing(phi)
+  hyperprior_supplied <- !missing(hyperprior)
   # `...` exists so future statistical arguments can be added without a
   # signature break; nothing is read from it today, so a stray entry is a
   # misspelled or misplaced argument (e.g. `familly =`, or a tuning knob that
@@ -2302,19 +2293,15 @@ tulpa <- function(formula, data,
       call. = FALSE)
   }
   if (family %in% c("multinomial", "ordinal", "ordinal_probit")) {
-    pf <- tulpa_parse_formula(formula)
-    if (!is.null(pf$response_bounds)) {
-      stop(sprintf(paste0(
-        "`%s()` in the response is the censored / truncated Gaussian; ",
-        "family = '%s' is a categorical response."),
-        pf$response_bounds$kind, family), call. = FALSE)
+    unused <- c(ziformula = !is.null(ziformula), zi_prior = !is.null(zi_prior),
+                phi = phi_supplied, estimate_phi = estimate_phi,
+                warm_start = !is.null(warm_start), re_prior = length(re_prior) > 0L,
+                hyperprior = hyperprior_supplied)
+    if (any(unused)) {
+      stop("Unsupported argument(s) for family = '", family, "': ",
+           paste(names(unused)[unused], collapse = ", "), ".", call. = FALSE)
     }
-    if (pf$n_re_terms > 0L || pf$n_latent_blocks > 0L ||
-        (pf$n_smooth_terms %||% 0L) > 0L ||
-        (pf$n_spatial_field_blocks %||% 0L) > 0L ||
-        (pf$n_temporal_field_blocks %||% 0L) > 0L ||
-        !is.null(pf$spatial_var) || !is.null(pf$temporal_var) ||
-        !is.null(spatial) || !is.null(temporal) || !is.null(factors) ||
+    if (!is.null(spatial) || !is.null(temporal) || !is.null(factors) ||
         !is.null(spatiotemporal) ||
         !is.null(sigma_re) || !is.null(n_trials) || !is.null(weights) ||
         !is.null(phi2)) {
@@ -2393,10 +2380,12 @@ tulpa <- function(formula, data,
   # degenerates to log(pi) at y = 0, so the zeros are carried by the zero
   # component and the family's own `y >= 1` requirement no longer applies to
   # them -- which is why the count check runs after the design is known.
-  X_zi <- .zi_design(ziformula, data, bundle$n_obs)
+  X_zi <- .zi_design(ziformula, data, bundle$n_obs, record = TRUE)
   if (!is.null(X_zi)) {
     .validate_family_zi(family)
     .validate_family_zi_compiled(family)
+    bundle$zi_design_spec <- attr(X_zi, "design_spec")
+    attr(X_zi, "design_spec") <- NULL
     bundle$X_zi <- X_zi
   }
   # An NA response marks a row whose linear predictor the fit reads but whose
@@ -3124,6 +3113,13 @@ tulpa <- function(formula, data,
   # counterpart to the nested-Laplace SPDE path. Joint over the Matern
   # hyperparameters (range, sigma are sampled).
   if (identical(tolower(spatial_type %||% ""), "spde") && isTRUE(sel$tier == 1L)) {
+    unsupported <- c(weights = call_feat$weights, ziformula = call_feat$ziformula,
+                     phi2 = call_feat$phi2, warm_start = !is.null(warm_start),
+                     phi = phi_supplied && family %in% c("gaussian", "gamma", "neg_binomial_2", "beta"))
+    if (any(unsupported)) {
+      stop("SPDE NUTS does not support ", paste(names(unsupported)[unsupported],
+                                                collapse = ", "), ".", call. = FALSE)
+    }
     if (length(bundle$re_terms %||% list()) > 0L) {
       stop("An SPDE field with a random-effect term under a Tier-1 exact mode is ",
            "not supported; use mode = 'laplace' / 'auto' (which support one ",
@@ -3174,10 +3170,12 @@ tulpa <- function(formula, data,
     }
     fit <- fit_spde(
       y = bundle$y, X = bundle$X, spatial = spatial_spec, family = family,
-      n_trials = n_trials, mode = "nuts",
+      n_trials = n_trials, mode = "nuts", beta_prior = beta_prior,
+      offset = bundle$offset,
       control = .control_subset(control, .CONTROL_KEYS$nuts_spde,
                                 "nuts_spde"))
     fit$formula <- formula
+    fit$design_spec <- bundle$design_spec
     fit$family <- family
     fit$call <- match.call()
     fit$inference_mode <- "exact"
@@ -3439,6 +3437,7 @@ tulpa <- function(formula, data,
     # ran the requested method (or was never asked for one).
     fit$mode_overridden <- sel$overridden
     fit$formula <- formula
+    fit$design_spec <- bundle$design_spec
     fit$family <- family
     fit$beta_prior <- .beta_prior_applied(args, beta_prior_resolved)
     fit$sigma_re_conditioned <- sigma_re_conditioned
@@ -3481,6 +3480,7 @@ tulpa <- function(formula, data,
     # at `newdata`; both absent on a fit without `ziformula`.
     fit$ziformula        <- if (!is.null(bundle$X_zi)) ziformula
     fit$zi_model_matrix  <- bundle$X_zi
+    fit$zi_design_spec   <- bundle$zi_design_spec
     fit$offset       <- fit$offset %||% bundle$offset
     # A joint fit's own `$y` is its per-arm response list; the flat response is
     # the one the caller wrote.
@@ -3525,6 +3525,6 @@ tulpa <- function(formula, data,
 .re_design_of <- function(bundle) {
   lapply(bundle$re_terms %||% list(), function(rt) {
     rt[c("group_var", "group_idx", "has_intercept", "slope_matrix",
-         "slope_names", "slope_xlevels", "n_groups", "n_coefs", "levels")]
+         "slope_names", "slope_xlevels", "slope_spec", "n_groups", "n_coefs", "levels")]
   })
 }

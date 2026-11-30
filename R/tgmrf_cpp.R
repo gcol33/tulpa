@@ -16,17 +16,14 @@
 #' `inst/examples/tgmrf_periodic_ar1.cpp` for a worked example.
 #'
 #' @param cpp_file Absolute path to the user's `.cpp` file. The file is
-#'   compiled via [Rcpp::sourceCpp()] with caching keyed on
-#'   `digest::sha256(file_contents) + TULPA_ABI_VERSION` so repeated calls
-#'   with an unchanged source skip the rebuild.
+#'   compiled via [Rcpp::sourceCpp()]. The cache key includes the source
+#'   contents and tulpa's registration and ABI headers.
 #' @param id Character: the stable id used as the registry key. Must match
 #'   the first argument of `TULPA_REGISTER_TGMRF` in the user's `.cpp`.
 #' @param init,mu,graph,grid_span,obs_idx,name,n_grid Same arguments as
 #'   [tgmrf()].
-#'   `init` is required and supplies the canonical theta names. `mu` is
-#'   currently ignored on the C++ path -- the mu kernel registered by
-#'   `TULPA_REGISTER_TGMRF` is the source of truth; pass the argument here
-#'   only to keep call sites symmetric with `tgmrf()`.
+#'   `init` is required and supplies the canonical theta names. Leave `mu`
+#'   at `NULL` and register the mean kernel with `TULPA_REGISTER_TGMRF`.
 #' @param cache_dir Directory for Rcpp's `sourceCpp` cache. Defaults to a
 #'   per-user location under `tools::R_user_dir("tulpa", "cache")`.
 #' @param rebuild Force a recompile even if the cached DLL is up to date.
@@ -67,6 +64,10 @@ tgmrf_cpp <- function(cpp_file, id, init,
                       cache_dir = tulpa_cache_dir(),
                       rebuild   = FALSE) {
 
+  if (!is.null(mu)) {
+    stop("Register the C++ mean kernel with TULPA_REGISTER_TGMRF, ",
+         "or pass the R function `mu` to tgmrf().", call. = FALSE)
+  }
   if (!is.character(cpp_file) || length(cpp_file) != 1L || is.na(cpp_file)) {
     stop("`cpp_file` must be a single non-NA character path.", call. = FALSE)
   }
@@ -80,22 +81,6 @@ tgmrf_cpp <- function(cpp_file, id, init,
   init <- .tgmrf_check_init(init)
 
   # ---- 1. Compile (cached) ---------------------------------------------------
-  # Cache is keyed on (sha256 of file contents, ABI version). Two sources
-  # with identical bytes but different ABI versions of tulpa rebuild; an
-  # unchanged source against an unchanged ABI hits the Rcpp cache.
-  if (!dir.exists(cache_dir)) {
-    dir.create(cache_dir, recursive = TRUE, showWarnings = FALSE)
-  }
-  if (isTRUE(rebuild)) {
-    # Force a rebuild by clearing Rcpp's cache for this exact file. Cheapest
-    # robust trigger: remove any stale .o / .so / .dll matching the file's
-    # basename under the cache directory.
-    base <- tools::file_path_sans_ext(basename(cpp_file))
-    stale <- list.files(cache_dir, pattern = paste0("^", base),
-                        full.names = TRUE)
-    if (length(stale)) unlink(stale, recursive = TRUE, force = TRUE)
-  }
-
   # Make sure the user's `#include <tulpa/tgmrf.h>` resolves. Under an
   # installed package, Rcpp::depends(tulpa) picks up
   # <install>/include/tulpa/ automatically. Under devtools::load_all() the
@@ -106,6 +91,10 @@ tgmrf_cpp <- function(cpp_file, id, init,
   if (!nzchar(inst_inc) || !dir.exists(inst_inc)) {
     stop("Cannot locate tulpa's inst/include directory.", call. = FALSE)
   }
+  headers <- file.path(inst_inc, "tulpa", c("model_data.h", "tgmrf.h"))
+  key <- .fit_cache_hash(unname(tools::md5sum(c(cpp_file, headers))))
+  cache_dir <- file.path(cache_dir, paste0("tgmrf-", key))
+  if (!dir.exists(cache_dir)) dir.create(cache_dir, recursive = TRUE, showWarnings = FALSE)
   prev_flags <- Sys.getenv("PKG_CPPFLAGS", unset = NA)
   add_flag <- paste0('-I"', inst_inc, '"')
   new_flags <- if (is.na(prev_flags)) add_flag else paste(add_flag, prev_flags)
@@ -245,14 +234,21 @@ tulpa_cache_clear <- function(older_than = 0) {
   }
   d <- tulpa_cache_dir()
   if (!dir.exists(d)) return(invisible(0L))
-  entries <- list.files(d, all.files = TRUE, no.. = TRUE, full.names = TRUE)
+  # Before content-keyed builds, sourceCpp put its platform directories
+  # directly under d. Other subsystems also keep caches under this root.
+  entries <- list.files(d, pattern = "^(tgmrf-[[:xdigit:]]{32}$|sourceCpp-)",
+                        full.names = TRUE)
+  entries <- entries[dir.exists(entries)]
   if (older_than > 0 && length(entries)) {
     age_days <- as.numeric(Sys.time() - file.mtime(entries), units = "days")
     entries <- entries[!is.na(age_days) & age_days > older_than]
   }
   if (!length(entries)) return(invisible(0L))
   unlink(entries, recursive = TRUE, force = TRUE)
-  invisible(length(entries))
+  remaining <- file.exists(entries)
+  if (any(remaining)) warning("Could not remove ", sum(remaining), " compiled cache entries.",
+                              call. = FALSE)
+  invisible(sum(!remaining))
 }
 
 # -- Internal accessors over the Rcpp-exported registry helpers ----------------

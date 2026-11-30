@@ -38,6 +38,17 @@ nl_fixture <- function() {
   )
 }
 
+test_that("mixture draw prefixes represent all cells and repeated indices agree", {
+  fit <- nl_fixture()
+  set.seed(99)
+  draws <- tulpa_posterior_draws(fit, idx = c(2, 1, 2), n = 2000)
+  expect_equal(draws[, 1], draws[, 3])
+  freq <- tabulate(attr(draws, "cells")[1:300], 3) / 300
+  expect_lt(max(abs(freq - c(.2, .5, .3))), .1)
+  expect_error(tulpa_posterior_draws(fit, idx = 1.7), "idx")
+  expect_error(tulpa_posterior_draws(fit, n = 2.5), "whole number")
+})
+
 test_that("a fit with no retained mixture, and a non-nested object, say why", {
   bare <- structure(list(backend = "nested_laplace"),
                     class = c("tulpa_nested_laplace", "list", "tulpa_fit"))
@@ -185,7 +196,7 @@ test_that("what a draw covers is stated, and asking past it says why", {
                "fixed-effect block")
   expect_error(tulpa_posterior_draws(fit, idx = 3L),
                "releases the cell precision")
-  expect_error(tulpa_posterior_draws(fit, n = 0), "positive integer")
+  expect_error(tulpa_posterior_draws(fit, n = 0), "whole number")
 })
 
 test_that(".nl_mixture_draw allocates rows by weight and tags their cells", {

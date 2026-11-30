@@ -20,7 +20,8 @@ NULL
 #'
 #' @param object A `tulpa_fit` object
 #' @param type Type of check: "dens_overlay", "scatter", "intervals", "stat"
-#' @param component Which component: "numerator", "denominator", or "both"
+#' @param component Leave `NULL` for an engine fit, which checks its observed
+#'   response. Component selection requires a model-specific method.
 #' @param stat Function for "stat" type (default: mean)
 #' @param ndraws Number of posterior draws to use (default: 50 for plots)
 #' @param ... Additional arguments passed to bayesplot functions
@@ -55,6 +56,11 @@ pp_check.tulpa_fit <- function(object, type = c("dens_overlay", "scatter", "inte
                                 stat = mean, ndraws = 50, ...) {
 
   type <- match.arg(type)
+  if (!is.null(component)) {
+    stop("`component` selection requires a model-specific pp_check() method.",
+         call. = FALSE)
+  }
+  ndraws <- .check_count(ndraws, "ndraws")
 
   if (!requireNamespace("bayesplot", quietly = TRUE)) {
     stop("Package 'bayesplot' is required for pp_check. Install with:\n",
@@ -167,10 +173,7 @@ prior_predict <- function(formula, family, data,
   if (!inherits(priors, "tulpa_priors")) {
     stop("`priors` must be a tulpa_priors object", call. = FALSE)
   }
-  n_draws <- as.integer(n_draws)
-  if (length(n_draws) != 1L || is.na(n_draws) || n_draws < 1L) {
-    stop("`n_draws` must be a positive integer", call. = FALSE)
-  }
+  n_draws <- .check_count(n_draws, "n_draws")
 
   sims <- .simulate_draws(formula, family, data, n_draws, "prior_predict",
                           function(s, built) draw_theta_from_priors(built, priors, family),

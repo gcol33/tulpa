@@ -80,7 +80,6 @@ Rcpp::List cpp_pg_binomial_gibbs_temporal(
   tulpa::PgGibbsCommon C(y, n, X, re_group, n_re_groups, n_save,
                          prior_sigma_re_scale, n_threads, store_eta);
   const int N = C.N;
-  const int p = C.p;
   C.require_intercept("temporal");
 
   tulpa::pg_check_index(time_idx, N, n_times, "time_idx");
@@ -137,10 +136,7 @@ Rcpp::List cpp_pg_binomial_gibbs_temporal(
     }
 
     // 2-4. Core Gibbs step (eta, omega, beta, RE) — shared with all variants
-    tulpa::pg_gibbs_core_step(
-        N, p, C.beta, C.re, C.sigma_re, C.omega, C.eta, C.X_beta, C.re_contrib,
-        temp_contrib, C.offset, C.kappa, n, X, re_group, n_re_groups,
-        prior_beta_sd_value, prior_sigma_re_scale, C.n_threads_team);
+    C.core_step(temp_contrib, n, X, re_group, prior_beta_sd_value, prior_sigma_re_scale);
 
     // 5. Update temporal effects
     for (int i = 0; i < N; i++) {

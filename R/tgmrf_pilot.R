@@ -80,6 +80,27 @@
 }
 
 
+# These adapters all optimize or sample the same marginal starting at the
+# pilot's best cell. Use the throwing evaluator once at that known feasible
+# point so a structural error reaches the caller before an optimizer runs.
+.tgmrf_prepare_marginal <- function(y, n_trials, X, block, re_idx, n_re_groups,
+                                    sigma_re, family, phi, pilot_axis_points,
+                                    max_iter, tol, n_threads) {
+  obs_idx <- .tgmrf_obs_idx(block, length(y))
+  pilot <- .tgmrf_pilot(y, n_trials, X, block, obs_idx, pilot_axis_points,
+                        re_idx, n_re_groups, sigma_re, family, phi,
+                        max_iter, tol, n_threads)
+  marginal <- .tgmrf_make_log_marginal(y, n_trials, X, block, obs_idx,
+                                       re_idx, n_re_groups, sigma_re,
+                                       family, phi, max_iter, tol, n_threads)
+  initial <- marginal$raw(pilot$theta_init)
+  if (!is.finite(initial)) {
+    stop("Non-finite log-marginal at the pilot mode. Check grid_span, Q() and prior().",
+         call. = FALSE)
+  }
+  list(pilot = pilot, marginal = marginal, initial = initial, obs_idx = obs_idx)
+}
+
 # The outer mode of `log p(theta | y)` and the curvature there, found from the
 # pilot.
 #

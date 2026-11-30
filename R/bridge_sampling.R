@@ -24,7 +24,8 @@
 #' @param log_posterior Function `function(theta) -> numeric` returning
 #'   the *unnormalized* log posterior density `log p(theta, y)` at a
 #'   single parameter vector. Must accept a numeric vector of length
-#'   `ncol(draws)` and return a finite scalar.
+#'   `ncol(draws)`. Return `-Inf` for a proposal outside the target support.
+#'   At posterior draws the log density must be finite.
 #' @param n_proposal Number of proposal draws. Default `nrow(draws)`.
 #' @param max_iter Maximum bridge iterations (default 1000).
 #' @param tol Convergence tolerance on `|log r_{t+1} - log r_t|`
@@ -131,18 +132,19 @@ bridge_sampling <- function(draws,
                        numeric(1L))
   log_g_post <- log_prop(score_draws)
 
-  # Drop any draws where log_posterior is non-finite (lets the user
-  # supply log_post that errors on out-of-support draws).
-  ok_prop <- is.finite(log_p_prop) & is.finite(log_g_prop)
-  ok_post <- is.finite(log_p_post) & is.finite(log_g_post)
-  if (sum(ok_prop) < 4L || sum(ok_post) < 4L) {
+  # A proposal outside the support contributes zero to the numerator and
+  # still counts towards N2. Conditioning the proposal on acceptance would
+  # require its truncation normalizer.
+  if (anyNA(log_p_prop) || any(log_p_prop == Inf) ||
+      any(!is.finite(log_g_prop)) || any(!is.finite(log_g_post)) ||
+      any(!is.finite(log_p_post))) {
+    stop("Invalid bridge density: posterior draws need finite log densities; ",
+         "proposal draws may have zero target density (-Inf).", call. = FALSE)
+  }
+  if (sum(is.finite(log_p_prop)) < 4L || length(log_p_post) < 4L) {
     stop("Too few finite log-posterior evaluations to run bridge sampling.",
          call. = FALSE)
   }
-  log_p_prop <- log_p_prop[ok_prop]
-  log_g_prop <- log_g_prop[ok_prop]
-  log_p_post <- log_p_post[ok_post]
-  log_g_post <- log_g_post[ok_post]
 
   N1 <- length(log_p_post)   # posterior sample size for ratio
   N2 <- length(log_p_prop)   # proposal sample size for ratio
@@ -163,11 +165,11 @@ bridge_sampling <- function(draws,
   converged <- FALSE
   for (iter in seq_len(max_iter)) {
     # numerator: log mean exp(l2) / (s1 exp(l2) + s2 r) over j
-    log_denom_j <- logsumexp_pair(log(s1) + l2, log(s2) + log_r)
+    log_denom_j <- .logspace_add(log(s1) + l2, log(s2) + log_r)
     log_num <- logmeanexp(l2 - log_denom_j)
 
     # denominator: log mean 1 / (s1 exp(l1) + s2 r) over i
-    log_denom_i <- logsumexp_pair(log(s1) + l1, log(s2) + log_r)
+    log_denom_i <- .logspace_add(log(s1) + l1, log(s2) + log_r)
     log_den <- logmeanexp(-log_denom_i)
 
     log_r_new <- log_num - log_den
@@ -203,14 +205,5 @@ bridge_sampling <- function(draws,
 #' Numerically stable log(mean(exp(x)))
 #' @noRd
 logmeanexp <- function(x) {
-  m <- max(x)
-  m + log(mean(exp(x - m)))
-}
-
-
-#' Numerically stable log(exp(a) + exp(b)) elementwise (vectors / scalars)
-#' @noRd
-logsumexp_pair <- function(a, b) {
-  m <- pmax(a, b)
-  m + log(exp(a - m) + exp(b - m))
+  .tulpa_logsumexp(x) - log(length(x))
 }

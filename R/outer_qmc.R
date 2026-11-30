@@ -2,14 +2,7 @@
 # positive density throughout the coordinate space, including variance arms
 # whose mass is small on the placement grid.
 .nl_qmc_uniform <- function(n, d, start = 0L, seed = NULL) {
-    if (!is.null(seed)) {
-        had_seed <- exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
-        if (had_seed) old_seed <- get(".Random.seed", envir = .GlobalEnv)
-        on.exit(if (had_seed) assign(".Random.seed", old_seed, .GlobalEnv)
-                else if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE))
-                    rm(".Random.seed", envir = .GlobalEnv))
-        set.seed(seed)
-    }
+    .seed_scoped(seed)
     primes <- integer(0)
     p <- 2L
     while (length(primes) < d) {
@@ -36,12 +29,16 @@
 }
 
 .nl_qmc_proposal <- function(U, w, components = .NL_QMC$components,
-                              df = .NL_QMC$df) {
+                              df = .NL_QMC$df, fallback_variance = NULL) {
     w <- w / sum(w)
     d <- ncol(U)
     mu <- as.numeric(crossprod(w, U))
     Z <- sweep(U, 2L, mu)
     variance <- colSums(w * Z^2)
+    if (!is.null(fallback_variance)) {
+        flat <- variance == 0
+        variance[flat] <- fallback_variance[flat]
+    }
     groups <- list(seq_len(nrow(U)))
     while (length(groups) < components) {
         mass <- vapply(groups, function(ix) sum(w[ix]), numeric(1))
@@ -106,6 +103,7 @@
         z <- sweep(sweep(U, 2L, p$mu), 2L, p$scale, "/")
         log(p$mass) + rowSums(stats::dt(z, p$df, log = TRUE)) - p$logdet
     }, numeric(n))
+    dim(lp) <- c(n, length(proposal))
     mx <- apply(lp, 1L, max)
     list(u = U, log_q = mx + log(rowSums(exp(lp - mx))), proposal = proposal)
 }
@@ -357,12 +355,15 @@
     keep <- res$weights > 0 & apply(is.finite(U), 1L, all)
     varying <- which(apply(U, 2L, function(v) diff(range(v))) > 0)
     if (!length(varying)) return(res)
-    proposal <- .nl_qmc_proposal(U[keep, varying, drop = FALSE], res$weights[keep])
-    stages <- rep(min(n, .NL_QMC$pilot_nodes), .NL_QMC$adapt_rounds)
-    n_evaluated <- 0L
-    for (stage in seq_along(stages)) {
-        size <- stages[stage]
-        nodes <- .nl_qmc_nodes(proposal, size)
+    keep <- which(keep)
+    if (!length(keep)) stop("No finite placement cell has positive weight.", call. = FALSE)
+    # A coarse placement grid can put all numerical mass at one node. Its
+    # geometric spread still defines a proposal for each free coordinate.
+    fallback <- vapply(varying, function(j) stats::var(U[is.finite(U[, j]), j]), numeric(1))
+    proposal <- .nl_qmc_proposal(U[keep, varying, drop = FALSE], res$weights[keep],
+                                 fallback_variance = fallback)
+    decode <- function(nodes) {
+        size <- nrow(nodes$u)
         u <- matrix(rep(U[1L, ], each = size), size, ncol(tg))
         u[, varying] <- nodes$u
         valid <- rep(TRUE, size)
@@ -371,19 +372,29 @@
         }
         u <- u[valid, , drop = FALSE]
         cells <- u
-        jac <- numeric(nrow(u))
+        jac <- numeric(nrow(cells))
         for (j in seq_len(ncol(tg))) {
             inv <- .joint_pareto_inv(tags[j], u[, j])
             cells[, j] <- inv$theta
             if (j %in% varying) jac <- jac + inv$log_jac
         }
         colnames(cells) <- colnames(tg)
-        n_evaluated <- n_evaluated + nrow(cells)
-        out <- .nl_outer_solve(cells, solve, retain = FALSE)
-        measure <- jac - nodes$log_q[valid] - log(size)
-        w <- .nl_normalise_weights_safe(out$log_marginal, log_quad = measure)
+        list(cells = cells, u = u, valid = valid, measure = jac - nodes$log_q[valid])
+    }
+    stages <- rep(min(n, .NL_QMC$pilot_nodes), .NL_QMC$adapt_rounds)
+    n_evaluated <- 0L
+    for (stage in seq_along(stages)) {
+        size <- stages[stage]
+        batch <- decode(.nl_qmc_nodes(proposal, size))
+        if (!nrow(batch$cells)) next
+        n_evaluated <- n_evaluated + nrow(batch$cells)
+        out <- .nl_outer_solve(batch$cells, solve, retain = FALSE)
+        lw <- out$log_marginal + batch$measure
+        if (!any(is.finite(lw))) next
+        w <- .nl_normalise_weights_safe(lw)
         good <- is.finite(w) & w > 0
-        proposal <- .nl_qmc_proposal(u[good, varying, drop = FALSE], w[good])
+        proposal <- .nl_qmc_proposal(batch$u[good, varying, drop = FALSE], w[good],
+                                     fallback_variance = fallback)
     }
     out <- NULL
     u <- cells <- matrix(numeric(0), 0L, ncol(tg))
@@ -401,38 +412,29 @@
             start = proposed_per_rep[g], seed = 104729L + g))
         nodes <- list(u = do.call(rbind, lapply(parts, `[[`, "u")),
                       log_q = unlist(lapply(parts, `[[`, "log_q")), proposal = proposal)
-        ub <- matrix(rep(U[1L, ], each = size), size, ncol(tg))
-        ub[, varying] <- nodes$u
-        valid <- rep(TRUE, size)
-        if (!is.null(bounds)) for (j in varying)
-            valid <- valid & ub[, j] >= bounds[1L, j] & ub[, j] <= bounds[2L, j]
-        cb <- ub
-        jac <- numeric(size)
-        for (j in seq_len(ncol(tg))) {
-            inv <- .joint_pareto_inv(tags[j], ub[, j])
-            cb[, j] <- inv$theta
-            if (j %in% varying) jac <- jac + inv$log_jac
+        batch <- decode(nodes)
+        if (nrow(batch$cells)) {
+            rb <- .nl_outer_solve(batch$cells, solve, retain = TRUE)
+            if (is.null(out)) out <- rb else out <- .nl_bind_cell_results(out,
+                list(list(res = rb, n = nrow(batch$cells))), nrow(cells))
+            cells <- rbind(cells, batch$cells)
+            u <- rbind(u, batch$u)
+            measure <- c(measure, batch$measure)
+            log_weight <- c(log_weight, rb$log_marginal + batch$measure)
+            replicate <- c(replicate, rep(seq_len(r), counts)[batch$valid])
         }
-        colnames(cb) <- colnames(tg)
-        rb <- .nl_outer_solve(cb[valid, , drop = FALSE], solve, retain = TRUE)
-        # Rejected bound points carry zero mass in the integral's denominator.
-        mb <- jac[valid] - nodes$log_q[valid]
-        lb <- rb$log_marginal + mb
-        if (is.null(out)) out <- rb else out <- .nl_bind_cell_results(out,
-            list(list(res = rb, n = sum(valid))), nrow(cells))
-        cells <- rbind(cells, cb[valid, , drop = FALSE])
-        u <- rbind(u, ub[valid, , drop = FALSE])
-        measure <- c(measure, mb)
-        log_weight <- c(log_weight, lb)
-        replicate <- c(replicate, rep(seq_len(r), counts)[valid])
+        # Rejected points still count towards the integral's denominator.
         proposed <- proposed + size
         proposed_per_rep <- proposed_per_rep + counts
-        n_evaluated <- n_evaluated + sum(valid)
+        n_evaluated <- n_evaluated + nrow(batch$cells)
         error <- .nl_qmc_error(u, log_weight, replicate, out, proposed_per_rep,
             tol = if (proposed >= n) Inf else tol)
         history[[length(history) + 1L]] <- c(n = proposed, error = error$max,
             hyper_error = max(error$hyper_quantiles), complete = error$complete)
         if (error$max <= tol || proposed >= n) break
+    }
+    if (!any(is.finite(log_weight))) {
+        stop("No final importance quadrature node carries finite mass.", call. = FALSE)
     }
     measure <- measure - log(proposed)
     out$outer_qmc <- list(n = proposed, n_evaluated = n_evaluated, proposal = proposal,

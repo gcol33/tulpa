@@ -46,7 +46,8 @@ A list with class \code{tulpa_fit} carrying:
 \item \code{means}: posterior means (= mode for a Gaussian fit).
 \item \code{mode}: the L-BFGS mode.
 \item \code{cov}: the proposal covariance (\code{solve(-hessian)}).
-\item \code{elbo}: Monte-Carlo estimate of \verb{E_q[log p - log q]}.
+\item \code{elbo}: Monte-Carlo estimate of \verb{E_q[log p - log q]}, equal to \code{-Inf}
+if a Gaussian draw lands outside the target support.
 \item \code{n_iter}: L-BFGS iterations.
 \item \code{converged}: logical.
 \item \code{inference_mode}: \code{"structured"}.

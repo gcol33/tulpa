@@ -1,8 +1,7 @@
 // pg_negbin.cpp
 // Pólya-Gamma Gibbs sampler for Negative Binomial models
-// PG augmentation for the logit component (omega ~ PG(y + r, eta), exact
-// real shape); dispersion r updated by random-walk Metropolis-Hastings on
-// log r against the marginal-of-omega NB likelihood.
+// Integer-shape PG augmentation after a beta-prime shift; dispersion r is
+// updated against the marginal NB likelihood.
 // Reference: Zhou et al. (2012) "Lognormal and Gamma Mixed Negative Binomial Regression"
 
 #include "pg_negbin.h"
@@ -10,6 +9,7 @@
 #include "pg_shared.h"
 #include "pg_spatial.h"  // update_spatial_icar / update_tau_icar
 #include "pg_rng.h"
+#include <tulpa/count_math.h>
 #include "linalg_fast.h"
 #include <Rcpp.h>
 #include <cmath>
@@ -81,6 +81,36 @@ static NumericVector update_beta_negbin(
   const double log_r = std::log(r);
   for (int i = 0; i < latent.size(); i++) offset[i] = latent[i] - log_r;
   return update_beta(kappa, omega, X, offset, prior_sd);
+}
+
+// Write psi = eta - log(r), b = y+r, m = y+ceil(r), A = 1+exp(psi).
+// For d = m-b > 0 the beta integral represents A^-b as the integral
+// of u^(d-1) (A+u)^-m / B(d,b). Thus u/A | psi is beta-prime(d,b).
+// Given u the logit is psi-log(1+u), with integer PG shape m. Expanding
+// its Gaussian kernel in psi adds omega*log(1+u) to the linear term.
+// At integer r the original likelihood already has integer shape.
+static void draw_nb_pg_weights(const IntegerVector& y, const NumericVector& eta,
+                               double r, NumericVector& omega, NumericVector& kappa) {
+  const double rounded_r = std::ceil(r);
+  const double d = rounded_r - r;
+  const double log_r = std::log(r);
+  for (R_xlen_t i = 0; i < y.size(); ++i) {
+    const double m = y[i] + rounded_r;
+    if (y[i] < 0) Rcpp::stop("Negative-binomial PG requires non-negative counts.");
+    const double psi = eta[i] - log_r;
+    double shift = 0.0;
+    if (d > 0) {
+      const double numerator = R::rgamma(d, 1.0);
+      const double denominator = R::rgamma(y[i] + r, 1.0);
+      const double log_u = math::CountScalarMath::softplus(psi) +
+                           std::log(numerator) - std::log(denominator);
+      shift = math::CountScalarMath::softplus(log_u);
+    }
+    const double tilt = psi - shift;
+    const double count_weight = rpg_int(y[i], tilt);
+    omega[i] = count_weight + rpg_int(static_cast<int>(rounded_r), tilt);
+    kappa[i] = y[i] - 0.5 * m + omega[i] * shift;
+  }
 }
 
 // The dispersion's support: both r updates reject a proposal outside it, so the
@@ -358,8 +388,6 @@ List pg_negbin_gibbs(
     // solves the Gaussian conditional the same eta defines, so it carries no
     // clamp: bounding it here would draw the weight of a saturated row at one
     // linear predictor and then solve for beta as if it came from another.
-    // rpg_real is finite at every |eta|, and the spatial kernel below reads
-    // the same unbounded eta.
     tulpa_parallel_for(team, N, [&](int i) {
       X_beta[i] = 0.0;
       for (int j = 0; j < p; j++) {
@@ -369,18 +397,7 @@ List pg_negbin_gibbs(
       eta[i] = X_beta[i] + re_contrib[i];
     });
 
-    // 2. Compute kappa = (y - r) / 2
-    for (int i = 0; i < N; i++) {
-      kappa[i] = (y[i] - r) / 2.0;
-    }
-
-    // 3. Sample omega ~ PG(y + r, eta) at the exact (real) shape: rounding
-    // the shape changes the augmented joint, worst at zero counts with
-    // small r, where the conditional weight of every zero is off by up to
-    // a factor 2. rpg_real handles the fractional part exactly.
-    for (int i = 0; i < N; i++) {
-      omega[i] = rpg_real(y[i] + r, eta[i] - std::log(r));
-    }
+    draw_nb_pg_weights(y, eta, r, omega, kappa);
 
     // 4. Update beta | omega, re, y
     NumericVector beta_new = update_beta_negbin(kappa, omega, X, re_contrib, prior_beta_sd, r);
@@ -629,13 +646,9 @@ List pg_negbin_gibbs_spatial(
       re_contrib[i] = (n_re_groups > 0) ? re[re_group[i] - 1] : 0.0;
       spatial_contrib[i] = spatial[spatial_group[i] - 1];
       eta[i] = X_beta[i] + re_contrib[i] + spatial_contrib[i];
-      kappa[i] = (y[i] - r) / 2.0;
     });
 
-    // 2. Sample omega ~ PG(y + r, eta) at the exact (real) shape.
-    for (int i = 0; i < N; i++) {
-      omega[i] = rpg_real(y[i] + r, eta[i] - std::log(r));
-    }
+    draw_nb_pg_weights(y, eta, r, omega, kappa);
 
     // 3. Update beta
     NumericVector offset(N);

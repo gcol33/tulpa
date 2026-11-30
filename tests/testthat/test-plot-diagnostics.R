@@ -32,6 +32,12 @@ test_that("plot_diagnostics() still builds a panel for a chain fit", {
   expect_true(tulpa:::.tulpa_is_chain(f_hmc))
   expect_silent(res <- plot_diagnostics(f_hmc))
   expect_s3_class(res, "patchwork")
+  expect_error(plot_diagnostics(f_hmc, pars = "missing"), "pars")
+  named <- plot_diagnostics(f_hmc, pars = "x")
+  # The lower row of the patchwork contains the trace and the energy/ACF panel.
+  trace <- named[[2L]][[1L]]$data
+  expect_equal(as.character(unique(trace$parameter)), "x")
+  expect_equal(trace$value, as.vector(tulpa_draws_array(f_hmc)[, , "x"]))
 })
 
 # plot_pairs() / plot_divergences() read fit$draws directly, gated only on

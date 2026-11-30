@@ -65,9 +65,10 @@ tulpa_multinomial <- function(formula, data,
   .device_session <- .device_start(control)
   on.exit(cpp_device_end(.device_session), add = TRUE)
   beta_prior_sd <- .beta_prior_ridge_sd(beta_prior, .tulpa_prior_sd("multinomial"))
-  max_iter <- as.integer(control$max_iter %||% 100L)
+  max_iter <- .check_count(control$max_iter %||% 100L, "control$max_iter")
   tol      <- control$tol %||% 1e-8
-  n_draws  <- as.integer(control$n_draws %||% 2000L)
+  .check_scalar(tol, "control$tol", positive = TRUE)
+  n_draws  <- .check_count(control$n_draws %||% 2000L, "control$n_draws")
 
   cm <- .categorical_model_frame(formula, data, "tulpa_multinomial",
                                  ordered = FALSE)
@@ -86,14 +87,11 @@ tulpa_multinomial <- function(formula, data,
 
   beta <- matrix(0, p, K1)                   # [p x (K-1)]
   dim_b <- p * K1
-  H <- matrix(0, dim_b, dim_b)
-  loglik <- -Inf
-  converged <- FALSE
 
-  for (it in seq_len(max_iter)) {
-    eta <- X %*% beta                        # [n x K1]
+  terms_at <- function(beta) {
+    eta <- X %*% beta
     G   <- matrix(0, p, K1)                  # score
-    H[] <- 0
+    H   <- matrix(0, dim_b, dim_b)
     ll  <- 0
     # Per-observation kernel terms, assembled by the chain rule into (beta) space.
     nh_store <- array(0, c(n, K1, K1))
@@ -112,20 +110,29 @@ tulpa_multinomial <- function(formula, data,
         H[((j - 1) * p + 1):(j * p), ((l - 1) * p + 1):(l * p)] <- Hjl
       }
     }
-    lp <- ll - 0.5 * tau * sum(beta^2)
-    step <- tryCatch(solve(H, as.numeric(G)),
-                     error = function(e) solve(H + diag(1e-6, dim_b), as.numeric(G)))
-    beta <- beta + matrix(step, p, K1)
-    if (max(abs(step)) < tol) { loglik <- ll; converged <- TRUE; break }
-    loglik <- ll
+    list(loglik = ll, score = as.numeric(G), info = H)
   }
 
-  # Laplace marginal at the mode; H is the negative Hessian of the log-joint (PD).
-  ch <- chol(H)
+  converged <- FALSE
+  terms <- terms_at(beta)
+  for (it in seq_len(max_iter)) {
+    step <- tryCatch(solve(terms$info, terms$score),
+                     error = function(e) solve(terms$info + diag(1e-6, dim_b),
+                                               terms$score))
+    beta <- beta + matrix(step, p, K1)
+    terms <- terms_at(beta)
+    if (max(abs(step)) < tol) {
+      converged <- TRUE
+      break
+    }
+  }
+
+  # The curvature and likelihood must both be evaluated at the returned beta.
+  ch <- chol(terms$info)
   logdetH <- 2 * sum(log(diag(ch)))
   log_prior <- -0.5 * dim_b * log(2 * pi * beta_prior_sd^2) -
     0.5 * tau * sum(beta^2)
-  log_marginal <- loglik + log_prior + 0.5 * dim_b * log(2 * pi) - 0.5 * logdetH
+  log_marginal <- terms$loglik + log_prior + 0.5 * dim_b * log(2 * pi) - 0.5 * logdetH
 
   # Names: "class:term" in class-major, term-within order.
   lev <- levels(y)
@@ -145,7 +152,7 @@ tulpa_multinomial <- function(formula, data,
     param_names = pn,
     log_marginal = log_marginal, converged = converged, n_iter = it,
     classes = lev, baseline = lev[K], n_classes = K,
-    family = "multinomial", formula = formula,
+    family = "multinomial", formula = formula, design_spec = cm$design_spec,
     model_matrix = X, y = y, N = n, backend = "multinomial_laplace",
     inference_tier = 2L, inference_mode = "structured",
     draws_kind = "iid"
@@ -174,16 +181,12 @@ tulpa_multinomial <- function(formula, data,
   factor(y, levels = c(setdiff(lev, baseline), baseline))
 }
 
-# Class probabilities [n x K] of the baseline-category logit at the K - 1
-# class logits `eta` [n x (K - 1)]; the baseline is the last column. Each row
-# is shifted by its largest logit (the baseline's 0 included) before
-# exponentiating, which leaves the probabilities unchanged and keeps exp()
-# finite.
-.multinomial_class_probs <- function(eta) {
+# Log class probabilities [n x K] of the baseline-category logit. Shifting
+# keeps the normalizer finite even if a class probability underflows.
+.multinomial_class_log_probs <- function(eta) {
   E <- cbind(eta, 0)
   E <- E - apply(E, 1L, max)
-  P <- exp(E)
-  P / rowSums(P)
+  E - log(rowSums(exp(E)))
 }
 
 #' @rdname tulpa_multinomial

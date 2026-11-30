@@ -181,25 +181,27 @@ inline bool cila_build_aux(const CilaOptions& opts, int d, std::uint64_t key,
     return true;
   }
 
-  // RQMC: n = M / n_shift points of the net, stacked over n_shift shifts.
+  // Stack balanced prefixes of the same net under independent shifts.
   const int n_shift = std::max(1, std::min(opts.n_shift, M));
   const int n = M / n_shift;
-  if (n <= 0) return false;
-  std::vector<double> v(static_cast<std::size_t>(n) * d);
-  if (!sobol_points(n, d, v.data())) return false;
+  const int remainder = M % n_shift;
+  const int longest = n + (remainder > 0);
+  std::vector<double> v(static_cast<std::size_t>(longest) * d);
+  if (!sobol_points(longest, d, v.data())) return false;
   CilaStream rng(key);
   std::vector<double> shift(d);
-  const int M_used = n * n_shift;
-  eps.assign(static_cast<std::size_t>(M_used) * d, 0.0);
+  int offset = 0;
   for (int s = 0; s < n_shift; s++) {
+    const int count = n + (s < remainder);
     for (int j = 0; j < d; j++) shift[j] = rng.u01();
     for (int j = 0; j < d; j++) {
-      for (int i = 0; i < n; i++) {
-        double x = v[static_cast<std::size_t>(j) * n + i] + shift[j];
+      for (int i = 0; i < count; i++) {
+        double x = v[static_cast<std::size_t>(j) * longest + i] + shift[j];
         if (x >= 1.0) x -= 1.0;
-        eps[static_cast<std::size_t>(j) * M_used + s * n + i] = cila_u_to_z(x);
+        eps[static_cast<std::size_t>(j) * M + offset + i] = cila_u_to_z(x);
       }
     }
+    offset += count;
   }
   return true;
 }

@@ -135,10 +135,7 @@ Rcpp::List cpp_pg_binomial_gibbs_multiscale_gp(
     }
 
     // 2-4. Core Gibbs step (eta, omega, beta, RE) — shared with all variants
-    tulpa::pg_gibbs_core_step(
-        N, p, C.beta, C.re, C.sigma_re, C.omega, C.eta, C.X_beta, C.re_contrib,
-        combined_contrib, C.offset, C.kappa, n, X, re_group, n_re_groups,
-        prior_beta_sd_value, prior_sigma_re_scale, C.n_threads_team);
+    C.core_step(combined_contrib, n, X, re_group, prior_beta_sd_value, prior_sigma_re_scale);
 
     // 5. Update the local scale, conditioning on the regional contribution.
     tulpa::pg_nngp_scale_step(
