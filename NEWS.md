@@ -7,6 +7,8 @@
   observations to graph replicas.
 * Spatial graph validation and intrinsic fields share a sparse connected-component
   traversal, including for disconnected graphs and isolated nodes.
+* Areal field setup keeps replicated graphs sparse. Gibbs neighbour lists and
+  Laplace row indices omit self-loops and stored zeros consistently.
 
 * Multinomial Laplace covariance and evidence use the returned coefficients.
   Multinomial pointwise log scores remain finite for classes whose

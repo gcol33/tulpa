@@ -1376,19 +1376,16 @@ laplace_hsgp_at <- function(y, n_trials, X, spatial,
 #' Convert adjacency matrix to CSR for tulpa C++
 #' @noRd
 adjacency_to_csr_tulpa <- function(adj) {
-  if (inherits(adj, "sparseMatrix")) adj <- as.matrix(adj)
-  n <- nrow(adj)
-  row_ptr <- integer(n + 1)
-  col_idx <- integer(0)
-  n_neighbors <- integer(n)
-  for (i in seq_len(n)) {
-    neighbors <- which(adj[i, ] != 0)
-    neighbors <- neighbors[neighbors != i]   # never list a node as its own neighbour
-    n_neighbors[i] <- length(neighbors)
-    col_idx <- c(col_idx, neighbors - 1L)
-    row_ptr[i + 1] <- row_ptr[i] + length(neighbors)
+  edges <- methods::as(adj, "CsparseMatrix") != 0
+  if (anyNA(edges)) edges[is.na(edges)] <- FALSE
+  Matrix::diag(edges) <- FALSE
+  rows <- methods::as(methods::as(Matrix::drop0(edges), "generalMatrix"),
+                      "RsparseMatrix")
+  col_idx <- rows@j
+  if (!is.null(colnames(adj)) && length(col_idx)) {
+    names(col_idx) <- colnames(adj)[col_idx + 1L]
   }
-  list(row_ptr = row_ptr, col_idx = col_idx, n_neighbors = n_neighbors)
+  list(row_ptr = rows@p, col_idx = col_idx, n_neighbors = diff(rows@p))
 }
 
 # The arguments every compiled single-field Laplace entry takes the same way:

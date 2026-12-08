@@ -336,8 +336,7 @@ tulpa_bar_field_specs <- function(formula, data) {
   adj_rep <- if (L == 1L) {
     adjacency
   } else {
-    as.matrix(Matrix::bdiag(
-      rep(list(Matrix::Matrix(adjacency, sparse = TRUE)), L)))
+    Matrix::bdiag(rep(list(Matrix::Matrix(adjacency, sparse = TRUE)), L))
   }
   list(adjacency = adj_rep,
        index     = node_idx + (level - 1L) * n,
@@ -396,19 +395,20 @@ tulpa_bar_field_replicate <- function(adjacency, node, by) {
   if ((!is.matrix(adjacency) && !inherits(adjacency, "Matrix"))) {
     stop("`adjacency` must be an adjacency matrix.", call. = FALSE)
   }
-  adj <- as.matrix(adjacency)
-  if (nrow(adj) != ncol(adj)) {
+  if (nrow(adjacency) != ncol(adjacency)) {
     stop("`adjacency` must be square.", call. = FALSE)
   }
   if (length(node) != length(by)) {
     stop("`node` and `by` must have the same length (one entry per ",
          "observation).", call. = FALSE)
   }
-  if (!.valid_integer_vector(node, lower = 1L, upper = nrow(adj))) {
+  if (!.valid_integer_vector(node, lower = 1L, upper = nrow(adjacency))) {
     stop("`node` must be 1-based indices into the adjacency graph (1..",
-         nrow(adj), ").", call. = FALSE)
+         nrow(adjacency), ").", call. = FALSE)
   }
-  .bar_field_replicate(adj, as.integer(node), by)
+  out <- .bar_field_replicate(adjacency, as.integer(node), by)
+  out$adjacency <- as.matrix(out$adjacency)
+  out
 }
 
 
@@ -421,7 +421,7 @@ tulpa_bar_field_replicate <- function(adjacency, node, by) {
 # outer grid and rho_car is estimated per field); `proper = FALSE` builds
 # intrinsic `icar` blocks (rho fixed at 1).
 .spatial_field_blocks <- function(spec, data) {
-  base_adj <- as.matrix(spec$adjacency)
+  base_adj <- spec$adjacency
   n_units <- nrow(base_adj)
   if (is.null(data[[spec$group_var]])) {
     stop("spatial() node column '", spec$group_var,
@@ -523,7 +523,7 @@ tulpa_bar_field_replicate <- function(adjacency, node, by) {
     # (`.bar_field_replicate()`), each a copy of the graph's nodes.
     if (!is.null(spec$by_var)) {
       rec$by_levels <- levels(factor(data[[spec$by_var]]))
-      rec$n_nodes <- nrow(as.matrix(spec$adjacency))
+      rec$n_nodes <- nrow(spec$adjacency)
     }
     rec
   })

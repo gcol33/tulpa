@@ -299,7 +299,7 @@
            "row. Add it, or pass include_field = FALSE for the prediction ",
            "without the field.", call. = FALSE)
     }
-    adj <- as.matrix(spec$adjacency)
+    adj <- spec$adjacency
     idx <- .resolve_spatial_idx(newdata[[gv]], nrow(adj), adj, gv)
     # A replicated field: the row's node in the copy of its `by` level.
     if (!is.null(spec$by_var)) {
@@ -983,7 +983,7 @@
          "Add it, or pass include_field = FALSE for the prediction without ",
          "the field.", call. = FALSE)
   }
-  adj <- as.matrix(spec$adjacency)
+  adj <- spec$adjacency
   .resolve_spatial_idx(newdata[[uv]], nrow(adj), adj, uv)
 }
 

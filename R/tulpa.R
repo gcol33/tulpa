@@ -140,7 +140,7 @@
   type <- tolower(spatial$type)
 
   if (type %in% .NL_FRONTDOOR_AREAL) {
-    adj <- as.matrix(spatial$adjacency)
+    adj <- spatial$adjacency
     csr <- adjacency_to_csr_tulpa(adj)
     backend <- if (type == "car") "icar" else type
     prior <- list(
@@ -2620,7 +2620,7 @@ tulpa <- function(formula, data,
         stop("An areal spatial field needs its adjacency matrix ",
              "(spatial_car(adjacency, ...)).", call. = FALSE)
       }
-      adj_mat <- as.matrix(spatial_spec$adjacency)
+      adj_mat <- spatial_spec$adjacency
       n_units <- nrow(adj_mat)
       # The unit column is matched to graph nodes by the one resolver every
       # areal door shares: by rownames(adjacency) when the ids are labels,

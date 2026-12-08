@@ -82,6 +82,19 @@ test_that("an edgeless lattice returns the documented numeric sparse matrix", {
   expect_identical(dim(g$adjacency), c(3L, 3L))
 })
 
+test_that("Gibbs and Laplace read the same off-diagonal neighbours", {
+  W <- Matrix::sparseMatrix(i = c(1L, 3L, 2L, 4L), j = c(3L, 1L, 2L, 3L),
+                            x = c(2, 2, 1, 0), dims = c(4L, 4L))
+  for (adj in list(as.matrix(W), W, Matrix::forceSymmetric(W))) {
+    csr <- tulpa:::adjacency_to_csr_tulpa(adj)
+    gibbs <- tulpa:::adjacency_to_list_tulpa(adj)
+    expect_identical(csr$row_ptr, c(0L, 1L, 1L, 2L, 2L))
+    expect_identical(csr$col_idx, c(2L, 0L))
+    expect_identical(gibbs$adj_list, list(3L, integer(), 1L, integer()))
+    expect_identical(gibbs$n_neighbors, csr$n_neighbors)
+  }
+})
+
 test_that("lattice stencils require whole ring counts and offsets", {
   grid <- expand.grid(x = 1:3, y = 1:3)
   expect_error(adjacency(grid, order = 1.5), "order")

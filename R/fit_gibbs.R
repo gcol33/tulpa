@@ -35,11 +35,11 @@ tulpa_rpg <- function(b, z) {
 # `n_neighbors` count -- in contrast to the CSR row_ptr/col_idx form
 # adjacency_to_csr_tulpa() builds for the Laplace kernels.
 adjacency_to_list_tulpa <- function(adj) {
-  if (inherits(adj, "sparseMatrix")) adj <- as.matrix(adj)
-  n <- nrow(adj)
-  adj_list <- lapply(seq_len(n), function(i) as.integer(which(adj[i, ] != 0)))
-  list(adj_list = adj_list,
-       n_neighbors = vapply(adj_list, length, integer(1)))
+  csr <- adjacency_to_csr_tulpa(adj)
+  nodes <- seq_along(csr$n_neighbors)
+  row <- factor(rep.int(nodes, csr$n_neighbors), levels = nodes)
+  list(adj_list = unname(split(unname(csr$col_idx) + 1L, row)),
+       n_neighbors = csr$n_neighbors)
 }
 
 # Shared `cpp_pg_binomial_gibbs_*` argument block (the universal GLMM inputs
