@@ -629,36 +629,16 @@ check_adjacency <- function(adjacency, ids = NULL) {
 
 # Connected-component label (1..K) of every node of a square adjacency, read
 # off the sparse column structure of W + W' (so an edge stored in one triangle
-# only still joins its endpoints). Breadth-first over the CSC arrays: O(n + nnz)
-# with no dense copy, which is what lets the validator report components on a
-# large map. The R twin of label_graph_components (graph_components.h); the
+# only still joins its endpoints). The native traversal visits the CSC arrays
+# in O(n + nnz) time without a dense copy. The
 # order of the labels is the order of each component's lowest node.
 #' @keywords internal
 .adj_component_labels <- function(W) {
-  n <- nrow(W)
-  if (n == 0L) return(integer(0))
   S <- methods::as(methods::as(W, "CsparseMatrix"), "generalMatrix")
-  S <- methods::as(methods::as((S != 0) | Matrix::t(S != 0), "CsparseMatrix"),
+  edges <- S != 0
+  S <- methods::as(methods::as(edges | Matrix::t(edges), "CsparseMatrix"),
                    "generalMatrix")
-  p <- S@p
-  ii <- S@i + 1L
-  label <- integer(n)
-  k <- 0L
-  for (s0 in seq_len(n)) {
-    if (label[s0] != 0L) next
-    k <- k + 1L
-    label[s0] <- k
-    queue <- s0
-    while (length(queue)) {
-      nb <- unlist(lapply(queue, function(s) {
-        if (p[s + 1L] > p[s]) ii[(p[s] + 1L):p[s + 1L]] else integer(0)
-      }), use.names = FALSE)
-      nb <- unique(nb[label[nb] == 0L])
-      label[nb] <- k
-      queue <- nb
-    }
-  }
-  label
+  cpp_graph_component_labels(S@p, S@i) + 1L
 }
 
 .adj_check_ids <- function(ids, n) {

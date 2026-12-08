@@ -516,39 +516,3 @@ print.tulpa_spatial <- function(x, ...) {
 
   invisible(x)
 }
-
-#' Check if adjacency matrix is connected
-#'
-#' @description
-#' Check if the spatial graph defined by the adjacency matrix is fully
-#' connected. A disconnected graph can cause identifiability issues.
-#'
-#' @param adjacency Adjacency matrix
-#'
-#' @return Logical; TRUE if connected
-#' @noRd
-is_connected <- function(adjacency) {
-  n <- nrow(adjacency)
-  if (n == 0) return(TRUE)
-
-  adj <- as.matrix(adjacency)
-  diag(adj) <- 0
-
-  # BFS to check connectivity
-  visited <- logical(n)
-  queue <- 1L
-  visited[1] <- TRUE
-
-  while (length(queue) > 0) {
-    current <- queue[1]
-    queue <- queue[-1]
-
-    neighbors <- which(adj[current, ] > 0)
-    new_neighbors <- neighbors[!visited[neighbors]]
-
-    visited[new_neighbors] <- TRUE
-    queue <- c(queue, new_neighbors)
-  }
-
-  all(visited)
-}

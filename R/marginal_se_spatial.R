@@ -512,7 +512,7 @@ tulpa_car_precision_Q <- function(adjacency, rho = 1, tau = 1) {
 
 #' Connected components of an adjacency graph, as a list of node-index vectors
 #'
-#' Breadth-first over the sparse structure of W + W' (`.adj_component_labels`,
+#' Traverses the sparse structure of W + W' (`.adj_component_labels`,
 #' shared with the adjacency validator), so an edge stored in one triangle only
 #' still joins its endpoints and no dense copy is made. Returns what
 #' `graph_partition` (`inst/include/tulpa/graph_components.h`) returns -- the
@@ -530,10 +530,10 @@ tulpa_car_precision_Q <- function(adjacency, rho = 1, tau = 1) {
 
 #' Number of connected components of an adjacency graph
 #'
-#' The count of `.graph_components`, single-sourcing the DFS.
+#' Component labels are consecutive integers starting at one.
 #'
 #' @noRd
-.graph_n_components <- function(adjacency) length(.graph_components(adjacency))
+.graph_n_components <- function(adjacency) max(0L, .adj_component_labels(adjacency))
 
 #' Intrinsic ICAR field precision, augmented to full rank
 #'

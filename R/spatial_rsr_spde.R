@@ -43,7 +43,7 @@ validate_spatial <- function(spatial, data) {
   }
 
   # Check connectivity
-  if (!is_connected(spatial$adjacency)) {
+  if (.graph_n_components(spatial$adjacency) > 1L) {
     warning(
       "Spatial adjacency graph is not fully connected.\n",
       "This may cause identifiability issues. Consider:\n",

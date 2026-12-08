@@ -102,6 +102,18 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// cpp_graph_component_labels
+Rcpp::IntegerVector cpp_graph_component_labels(Rcpp::IntegerVector ptr, Rcpp::IntegerVector indices);
+RcppExport SEXP _tulpa_cpp_graph_component_labels(SEXP ptrSEXP, SEXP indicesSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< Rcpp::IntegerVector >::type ptr(ptrSEXP);
+    Rcpp::traits::input_parameter< Rcpp::IntegerVector >::type indices(indicesSEXP);
+    rcpp_result_gen = Rcpp::wrap(cpp_graph_component_labels(ptr, indices));
+    return rcpp_result_gen;
+END_RCPP
+}
 // cpp_flatten_3d_rowmajor
 Rcpp::NumericVector cpp_flatten_3d_rowmajor(Rcpp::NumericVector arr, int d1, int d2, int d3);
 RcppExport SEXP _tulpa_cpp_flatten_3d_rowmajor(SEXP arrSEXP, SEXP d1SEXP, SEXP d2SEXP, SEXP d3SEXP) {
@@ -3078,6 +3090,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_tulpa_cpp_aghq_objective_grad", (DL_FUNC) &_tulpa_cpp_aghq_objective_grad, 6},
     {"_tulpa_cpp_aghq_blups", (DL_FUNC) &_tulpa_cpp_aghq_blups, 4},
     {"_tulpa_cpp_aghq_profile_batch", (DL_FUNC) &_tulpa_cpp_aghq_profile_batch, 11},
+    {"_tulpa_cpp_graph_component_labels", (DL_FUNC) &_tulpa_cpp_graph_component_labels, 2},
     {"_tulpa_cpp_flatten_3d_rowmajor", (DL_FUNC) &_tulpa_cpp_flatten_3d_rowmajor, 4},
     {"_tulpa_cpp_spde_rational_roots", (DL_FUNC) &_tulpa_cpp_spde_rational_roots, 4},
     {"_tulpa_cpp_cell_coupling_evaluate", (DL_FUNC) &_tulpa_cpp_cell_coupling_evaluate, 8},

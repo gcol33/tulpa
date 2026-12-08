@@ -25,6 +25,10 @@ cpp_aghq_profile_batch <- function(eta_pts, oracle, nc, full, n_quad, beta_init,
     .Call(`_tulpa_cpp_aghq_profile_batch`, eta_pts, oracle, nc, full, n_quad, beta_init, prior_mean, prior_sd, n_threads, max_iter, hess_step)
 }
 
+cpp_graph_component_labels <- function(ptr, indices) {
+    .Call(`_tulpa_cpp_graph_component_labels`, ptr, indices)
+}
+
 cpp_flatten_3d_rowmajor <- function(arr, d1, d2, d3) {
     .Call(`_tulpa_cpp_flatten_3d_rowmajor`, arr, d1, d2, d3)
 }

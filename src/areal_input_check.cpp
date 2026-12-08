@@ -4,29 +4,20 @@
 #include <RcppEigen.h>
 #include "tulpa_stop.h"
 #include "areal_input_check.h"
+#include <tulpa/graph_components.h>
 
 namespace tulpa {
 
-void check_areal_adjacency(
+static void check_adjacency_structure(
     const Rcpp::IntegerVector& adj_row_ptr,
     const Rcpp::IntegerVector& adj_col_idx,
-    const Rcpp::IntegerVector& n_neighbors,
     int n_spatial_units,
     const char* who
 ) {
-    if (n_spatial_units < 1) {
-        tulpa::stop("%s: n_spatial_units (%d) must be at least 1.",
-                   {who, n_spatial_units});
-    }
     if (static_cast<int>(adj_row_ptr.size()) != n_spatial_units + 1) {
         tulpa::stop("%s: length(adj_row_ptr) (%d) must be n_spatial_units + 1 "
                    "(%d).", {who, static_cast<int>(adj_row_ptr.size()),
                    n_spatial_units + 1});
-    }
-    if (static_cast<int>(n_neighbors.size()) != n_spatial_units) {
-        tulpa::stop("%s: length(n_neighbors) (%d) must equal n_spatial_units "
-                   "(%d).", {who, static_cast<int>(n_neighbors.size()),
-                   n_spatial_units});
     }
     if (adj_row_ptr[0] != 0) {
         tulpa::stop("%s: adj_row_ptr[1] (%d) must be 0 (CSR row pointers are "
@@ -54,4 +45,34 @@ void check_areal_adjacency(
     }
 }
 
+void check_areal_adjacency(
+    const Rcpp::IntegerVector& adj_row_ptr,
+    const Rcpp::IntegerVector& adj_col_idx,
+    const Rcpp::IntegerVector& n_neighbors,
+    int n_spatial_units,
+    const char* who
+) {
+    if (n_spatial_units < 1) {
+        tulpa::stop("%s: n_spatial_units (%d) must be at least 1.",
+                   {who, n_spatial_units});
+    }
+    if (static_cast<int>(n_neighbors.size()) != n_spatial_units) {
+        tulpa::stop("%s: length(n_neighbors) (%d) must equal n_spatial_units "
+                   "(%d).", {who, static_cast<int>(n_neighbors.size()),
+                   n_spatial_units});
+    }
+    check_adjacency_structure(adj_row_ptr, adj_col_idx, n_spatial_units, who);
+}
+
 } // namespace tulpa
+
+// [[Rcpp::export]]
+Rcpp::IntegerVector cpp_graph_component_labels(Rcpp::IntegerVector ptr,
+                                              Rcpp::IntegerVector indices) {
+    if (ptr.size() == 0) Rcpp::stop("A compressed adjacency needs an initial pointer.");
+    const int n = ptr.size() - 1;
+    tulpa::check_adjacency_structure(ptr, indices, n, "cpp_graph_component_labels");
+    std::vector<int> labels;
+    tulpa::label_graph_components(n, ptr.begin(), indices.begin(), 0, labels);
+    return Rcpp::wrap(labels);
+}

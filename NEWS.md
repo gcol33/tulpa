@@ -3,6 +3,8 @@
 * `adjacency()` preserves fractional cell identifiers as matrix labels,
   returns a numeric sparse matrix for edgeless graphs, and rejects fractional
   neighbourhood orders and offsets.
+* Spatial graph validation and intrinsic fields share a sparse connected-component
+  traversal, including for disconnected graphs and isolated nodes.
 
 * Multinomial Laplace covariance and evidence use the returned coefficients.
   Multinomial pointwise log scores remain finite for classes whose

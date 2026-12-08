@@ -74,6 +74,14 @@ test_that("check_adjacency reports connected components (#902)", {
                    list(1:3, 4:6, 7L))
 })
 
+test_that("component membership uses nonzero edges in either triangle", {
+  W <- Matrix::sparseMatrix(i = c(3L, 2L, 1L), j = c(1L, 4L, 2L),
+                            x = c(1, 1, 0), dims = c(5L, 5L))
+  expect_identical(tulpa:::.graph_components(W), list(c(1L, 3L), c(2L, 4L), 5L))
+  expect_identical(tulpa:::.graph_n_components(W), 3L)
+  expect_identical(tulpa:::.graph_n_components(matrix(0, 0L, 0L)), 0L)
+})
+
 test_that("coordinates must be finite and, when scaled, not constant (#909)", {
   skip_on_cran_budget()
   set.seed(1)
