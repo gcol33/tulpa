@@ -466,7 +466,8 @@ re_cov_pc_lkj_prior <- function(n_coefs, prior_sigma = NULL, eta = NULL,
 # columns before any Sigma is formed.
 .logchol_grid_derived_summary <- function(theta_grid, w,
                                           support = .NL_SUPPORT_KINDS,
-                                          within = NULL, designs = list()) {
+                                          within = NULL, designs = list(),
+                                          tgmrf_axes = NULL) {
   if (is.null(theta_grid) || !length(w)) return(NULL)
   tg <- as.matrix(theta_grid)
   if (!is.null(within)) {
@@ -476,7 +477,7 @@ re_cov_pc_lkj_prior <- function(n_coefs, prior_sigma = NULL, eta = NULL,
     support <- "sample"
   }
   cn <- colnames(tg) %||% character(0)
-  lc <- cn[.hp_is_logchol_col(.axis_bare(cn))]
+  lc <- cn[!cn %in% tgmrf_axes & .hp_is_logchol_col(.axis_bare(cn))]
   parts <- list()
   for (pre in unique(.axis_label_prefix(lc))) {
     cols <- .hp_logchol_block_cols(cn, pre)

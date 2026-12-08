@@ -116,42 +116,12 @@
   c(u[1L] - (u[2L] - u[1L]) / 2, u[K] + (u[K] - u[K - 1L]) / 2)
 }
 
-# Natural-scale domain of one axis as `list(bounds, open)`, or NULL where
-# nothing is declared and the axis is treated as unbounded.
-#
-# Two declarations can reach the same axis and both are claims about the same
-# set, so the answer is their INTERSECTION rather than a precedence between
-# them. `.NL_AXIS_DOMAIN` states what the axis NAME fixes on every path that
-# uses it; a spec's own `bounds` states what the block that built the spec knows
-# in addition, which is how the BYM2 mixing weight gets its (0, 1) where the
-# name `rho` alone can only say the upper end. Intersecting keeps both true
-# statements and can only tighten, which is the safe direction for an interval
-# a support is refused outside of. A spec its block declares on its own
-# coordinate (`block_declared`) carries no name-keyed claim at all.
-#
-# A finite endpoint of a spec's `bounds` is treated as OPEN, for the same reason
-# every entry of the registry is: a declared natural support ends where the
-# parameterisation degenerates -- a zero scale, a singular `Q` -- so the
-# endpoint itself is not a value the fit can be evaluated at.
+# A finite endpoint of the natural support is open: the scale or precision
+# degenerates at that endpoint.
 .hyper_axis_domain <- function(spec) {
-  bare <- if (isTRUE(spec[["block_declared"]])) "" else .axis_bare(spec[["name"]])
-  d <- if (nzchar(bare)) .NL_AXIS_DOMAIN[[bare]] else NULL
-  if (is.null(d) && isTRUE(.hyper_axis_scale(bare))) {
-    d <- .NL_AXIS_DOMAIN[[".positive"]]
-  }
-  lo <- -Inf; hi <- Inf; open <- c(TRUE, TRUE); declared <- FALSE
-  if (!is.null(d)) {
-    lo <- d$bounds[1L]; hi <- d$bounds[2L]; open <- d$open; declared <- TRUE
-  }
-  b <- spec[["bounds"]]
-  if (!is.null(b) && length(b) == 2L && !anyNA(b)) {
-    b <- as.numeric(b)
-    if (b[1L] > lo) { lo <- b[1L]; open[1L] <- TRUE }
-    if (b[2L] < hi) { hi <- b[2L]; open[2L] <- TRUE }
-    declared <- TRUE
-  }
-  if (!declared || (!is.finite(lo) && !is.finite(hi))) return(NULL)
-  list(bounds = c(lo, hi), open = open)
+  bounds <- spec[["bounds"]]
+  if (is.null(bounds) || all(is.infinite(bounds))) return(NULL)
+  list(bounds = as.numeric(bounds), open = c(TRUE, TRUE))
 }
 
 # Close a node set's outer cells inside the axis's declared domain.
@@ -211,8 +181,8 @@
 # in two others, so a spec declaring (0, 1) by name alone refuses a grid those
 # families lay legitimately.
 .hyper_spec_bounds <- function(bare) {
-  d <- .hyper_axis_domain(list(name = bare))
-  if (is.null(d)) NULL else d$bounds
+  if (bare %in% c("rho", "rho_car")) return(c(-Inf, 1))
+  if (isTRUE(.hyper_axis_scale(bare))) .NL_DOMAIN_TRANSFORM$positive$bounds
 }
 
 # The `bounds` of a spec whose block adds its own interval (`support`,
@@ -285,7 +255,7 @@
 # domain is unbounded or names no transform.
 .hyper_axis_partition <- function(spec) {
   if (isTRUE(spec$log_scale)) return(NULL)
-  key <- .nl_domain_of_bounds(.hyper_axis_domain(spec)$bounds)
+  key <- spec$domain %||% .nl_domain_of_bounds(.hyper_axis_domain(spec)$bounds)
   if (is.na(key) || identical(key, "unbounded")) return(NULL)
   .NL_DOMAIN_TRANSFORM[[key]]
 }
@@ -724,11 +694,15 @@ tulpa_hyper_copy_slab_density <- function(upper) .hyper_copy_slab_density(upper)
 # quadrature weight, so its nodes stay equally weighted.
 .hyper_axis_scale <- function(bare) {
   if (startsWith(bare, "rho")) return(FALSE)
-  if (bare %in% c("sigma", "sigma2", "alpha", "tau", "range", "lengthscale", "ell",
-                  "s1", "s2", "phi", "phi_gp") ||
-      startsWith(bare, "sigma") || startsWith(bare, "tau") ||
-      startsWith(bare, "phi_")) return(TRUE)
-  NA
+  if (bare == "phi" || startsWith(bare, "phi_")) return(TRUE)
+  field <- if (startsWith(bare, "sigma") || bare %in% c("s1", "s2")) "sigma"
+           else if (startsWith(bare, "tau")) "tau"
+           else if (bare == "ell") "lengthscale"
+           else bare
+  keys <- .nl_field_axis_keys(paste0(field, "_grid"))
+  domains <- vapply(keys, function(k) .NL_GRID[[k]]$domain %||% NA_character_,
+                    character(1))
+  if (length(domains) && all(domains %in% c("positive", "positive_atom"))) TRUE else NA
 }
 
 # Natural-scale support of one axis's continuum: the interval its levels tile on
@@ -1113,7 +1087,7 @@ tulpa_grid_log_quad <- function(theta_grid, specs = NULL,
                               copy_slab = "exponential",
                               close_domain = TRUE, folded_axes = NULL,
                               refining = NULL, axis_support = NULL,
-                              linear_axes = NULL) {
+                              tgmrf_axes = NULL, domains = NULL) {
   if (is.null(theta_grid) || is.null(colnames(theta_grid))) return(NULL)
   theta_grid <- as.matrix(theta_grid)
   if (is.null(specs)) {
@@ -1121,7 +1095,7 @@ tulpa_grid_log_quad <- function(theta_grid, specs = NULL,
     specs <- .joint_axis_specs_from_grid(theta_grid[base, , drop = FALSE],
                                          copy_slab = copy_slab,
                                          folded_axes = folded_axes,
-                                         linear_axes = linear_axes,
+                                         tgmrf_axes = tgmrf_axes, domains = domains,
                                          axis_support = axis_support)
   }
   .hyper_log_quad_weights(theta_grid, specs, close_domain = close_domain,

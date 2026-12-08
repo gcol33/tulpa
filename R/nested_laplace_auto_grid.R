@@ -704,7 +704,8 @@ auto_grid_place <- function(x)
                                              close_domain = FALSE,
                                              refining = res$refining_axis,
                                              axis_support = res$log_hyperprior_support,
-                                             linear_axes = .nl_linear_axes(res)))
+                                             tgmrf_axes = .nl_tgmrf_axes(res),
+                                             domains = .joint_grid_domains(res)))
 }
 
 # One axis's marginal over its own sorted distinct nodes, normalized.
@@ -775,7 +776,7 @@ auto_grid_place <- function(x)
 # / 0.37 / 0.25).
 #
 # A declared point mass is not an endpoint. The copy scale's zero level on its
-# log axis (`.hyper_axis_scale()`'s one rule) is the "no coupling" model: a
+# log continuum is the "no coupling" model: a
 # marginal heaviest there has its mass ON the model the atom states, not past
 # the span, so the axis is not railed. Nor is a continuum heaviest at its
 # lowest node: the atom is the continuum's limit at zero, so the axis's span
@@ -786,7 +787,7 @@ auto_grid_place <- function(x)
     mw <- .nl_axis_marginal_w(res, axis, measure = "inner")
     if (is.null(mw)) return(NULL)
     atom_below <- FALSE
-    if (isTRUE(.hyper_axis_scale(.axis_bare(axis))) &&
+    if (.axis_is_copy(axis, .nl_tgmrf_axes(res)) &&
         any(mw$vals <= 0)) {
         if (mw$vals[which.max(mw$w)] <= 0) return(NULL)
         mw <- .nl_axis_continuum(mw, "log")
@@ -854,7 +855,7 @@ auto_grid_place <- function(x)
 # which is inside the 1.6 headroom the threshold was chosen with.
 #
 # A declared point mass is not part of the resolution: the copy scale's zero
-# level on its log axis (`.hyper_axis_scale()`'s one rule) is a separate model
+# level on its log continuum is a separate model
 # the continuum's spacing says nothing about, so the read is taken over the
 # continuum alone.
 .nl_axis_h_over_sd <- function(res, axis, tag) {
@@ -913,7 +914,8 @@ auto_grid_place <- function(x)
         res$log_quad <- .nl_grid_log_quad(res$theta_grid,
                                           folded_axes = res$log_hyperprior_axes,
                                           axis_support = res$log_hyperprior_support,
-                                          linear_axes = .nl_linear_axes(res))
+                                          tgmrf_axes = .nl_tgmrf_axes(res),
+                                          domains = .joint_grid_domains(res))
     }
     res
 }
@@ -942,7 +944,7 @@ auto_grid_place <- function(x)
     tg <- res$theta_grid
     if (is.null(tg) || is.null(res$log_marginal)) return(character(0))
     designs <- if (is.matrix(tg)) Filter(function(d) identical(d$design, "cpc"),
-        .hp_grid_designs(tg, res$refining_axis)$designs) else list()
+        .hp_grid_designs(tg, res$refining_axis, .nl_tgmrf_axes(res))$designs) else list()
     res$theta_grid <- if (length(designs)) .hp_grid_design_coords(tg, designs) else tg
     cn <- if (is.matrix(tg)) colnames(tg) else (res$theta_names %||% "theta")
     if (is.null(cn)) return(character(0))
@@ -956,7 +958,7 @@ auto_grid_place <- function(x)
 
 .nl_axis_label <- function(res, axes, designs = if (is.null(res$theta_grid))
                             list() else .hp_grid_designs(
-                                res$theta_grid, res$refining_axis)$designs) {
+                                res$theta_grid, res$refining_axis, .nl_tgmrf_axes(res))$designs) {
     labels <- axes
     for (key in names(designs)) {
         if (!identical(designs[[key]]$design, "cpc")) next
@@ -1026,7 +1028,7 @@ auto_grid_place <- function(x)
                                lift_mult = .nl_diag("edge_mass_lift")) {
     mw <- .nl_axis_marginal_w(res, axis, measure = "span")
     sides <- c(1L, 2L)
-    if (!is.null(mw) && isTRUE(.hyper_axis_scale(.axis_bare(axis)))) {
+    if (!is.null(mw) && .axis_is_copy(axis, .nl_tgmrf_axes(res))) {
         mw <- .nl_axis_continuum(mw, "log")
         if (!is.null(mw) && length(mw$w) < 2L) mw <- NULL
         if (isTRUE(.nl_axes_reach_atom(res, axis))) sides <- 2L
@@ -1374,24 +1376,14 @@ auto_grid_place <- function(x)
     if (!length(axes)) return(FALSE)
     cn <- colnames(res$theta_grid) %||% character(0)
     tags <- .joint_axis_tags_raw(res)
-    types <- .joint_axis_walk(res, function(type, axes, block)
-        rep(type, length(axes)), phi = "")
+    if (.k_is_decline(tags)) return(FALSE)
+    declared <- .nl_tgmrf_axes(res)
+    tags <- .joint_ccd_coord_tags(cn, tags, declared)
     for (a in intersect(axes, cn)) {
-        # A free-covariance block's column is read in its block's CPC
-        # coordinates (`.joint_logchol_fires()`); a `rho`, and every axis of a
-        # tgmrf block (its theta, the coordinate its own prior is a density on,
-        # whatever the axis is called), in the coordinate the registry tags it
-        # with for the block owning it (a BYM2 mixing weight on its logit, an
-        # AR(1) autocorrelation on its atanh); every other movable axis on log.
         bare <- .axis_bare(a)
-        j <- match(a, cn)
-        own <- identical(bare, "rho") ||
-            (!.k_is_decline(types) && identical(types[j], "tgmrf"))
-        tag <- if (!own) "log"
-               else if (.k_is_decline(tags)) NA_character_
-               else tags[j]
+        tag <- tags[match(a, cn)]
         if (is.na(tag)) next
-        fires <- if (.hp_is_logchol_col(bare)) .joint_logchol_fires(res, a)
+        fires <- if (!a %in% declared && .hp_is_logchol_col(bare)) .joint_logchol_fires(res, a)
                  else .nl_axis_placement_fires(res, a, tag)
         if (fires) return(TRUE)
     }
@@ -1450,7 +1442,7 @@ auto_grid_place <- function(x)
         m <- tapply(w, v, sum)
         top <- which.max(m)
         if (m[[top]] < mass) next
-        if (isTRUE(.hyper_axis_scale(.axis_bare(a))) &&
+        if (.axis_is_copy(a, .nl_tgmrf_axes(res)) &&
             as.numeric(names(m)[top]) <= 0) next
         out <- c(out, a)
     }
@@ -1467,9 +1459,7 @@ auto_grid_place <- function(x)
 .nl_warn_single_node_axes <- function(res, fn) {
     ax <- res$outer_grid_single_node_axes
     dec <- res$outer_grid_axis_declined %||% character(0)
-    placeable <- vapply(ax, function(a)
-        isTRUE(.hyper_axis_scale(.axis_bare(a))) ||
-            startsWith(a, "phi_"), logical(1))
+    placeable <- .joint_grid_domains(res)[ax] %in% c("positive", "positive_atom")
     ax <- ax[placeable & !(dec[ax] %in% .NL_RAIL_CALLER_HOLDS)]
     if (!length(ax)) return(invisible(res))
     why <- vapply(ax, function(a) {

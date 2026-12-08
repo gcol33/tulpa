@@ -99,7 +99,8 @@
 .nl_placement_mode <- function(tg, w, tags, eval_logpost, set_warm = NULL,
                                axis_nodes = NULL,
                                coord_tags = .joint_ccd_coord_tags(colnames(tg),
-                                                                  tags)) {
+                                                                  tags),
+                               tgmrf_axes = NULL) {
     if (is.null(tg) || !is.matrix(tg) || is.null(w) || length(w) != nrow(tg) ||
         length(tags) != ncol(tg) || anyNA(tags) ||
         !any(is.finite(w) & w > 0)) {
@@ -108,7 +109,7 @@
     cn <- colnames(tg)
     d  <- ncol(tg)
     w[!is.finite(w)] <- 0
-    cpc <- .hp_cpc_blocks(cn %||% character(0))
+    cpc <- .hp_cpc_blocks(cn %||% character(0), tgmrf_axes)
     cpc_cols <- unlist(lapply(cpc, `[[`, "cols"))
     tg <- .hp_grid_design_coords(tg, lapply(cpc, `[[`, "design"))
     x0 <- as.numeric(tg[which.max(w), ])
@@ -237,8 +238,12 @@
 .joint_placement_mode <- function(res, eval_logpost, set_warm = NULL) {
     tags <- .joint_pareto_axis_tags(res)
     if (.k_is_decline(tags)) return(list(declined = .k_decline_label(tags)))
+    tgmrf_axes <- .nl_tgmrf_axes(res)
     .nl_placement_mode(res$theta_grid, res$weights, tags, eval_logpost,
-                       set_warm = set_warm, axis_nodes = res$outer_axis_nodes)
+                       set_warm = set_warm, axis_nodes = res$outer_axis_nodes,
+                       coord_tags = .joint_ccd_coord_tags(colnames(res$theta_grid), tags,
+                                                         tgmrf_axes),
+                       tgmrf_axes = tgmrf_axes)
 }
 
 # The outer mode a placement mode-find reached, per axis, in the shape the

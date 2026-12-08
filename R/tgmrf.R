@@ -32,9 +32,17 @@
 #' @param prior A function `function(theta)` returning a numeric scalar --
 #'   the log-prior density at `theta`, `-Inf` outside its support. `theta` is
 #'   the coordinate this density is written in, and its support is the
-#'   support of every fit: no other argument restricts `theta`.
+#'   support of the model. A declared `theta_domain` describes that support
+#'   to the outer grid.
 #' @param init Numeric vector of starting values for `theta`. Names, if
 #'   present, become the canonical theta names.
+#' @param theta_domain Optional named character vector giving the support of
+#'   selected parameters in the coordinates received by `Q` and `prior`.
+#'   Use `"positive"` for (0, Inf), `"correlation"` for (-1, 1), `"unit"`
+#'   for (0, 1), or `"unbounded"` for the real line. The outer grid places
+#'   levels on log, atanh, logit, or identity coordinates, respectively.
+#'   Undeclared parameters keep their natural coordinate and receive no
+#'   refinement levels. The prior remains a density on the supplied theta.
 #' @param mu Optional function `function(theta)` returning a numeric vector
 #'   of length `n_latent`. Default `NULL` is equivalent to a zero mean.
 #' @param graph Optional sparse matrix specifying the upper bound on `Q`'s
@@ -51,7 +59,7 @@
 #'   per theta axis on the nested-Laplace path (length 1, recycled, or
 #'   `length(init)`), each at least 2. `NULL` (default) takes the engine's
 #'   default node count. The axis spans `grid_span` where supplied, else
-#'   `init` plus or minus a fixed half-width. Unused by NUTS / VI.
+#'   a fixed half-width around `init` on the domain's placement coordinate.
 #' @param obs_idx Optional integer vector mapping each observation to a
 #'   latent slot in `[1, n_latent]`. If `NULL` (default), the fit-time
 #'   driver assumes `N == n_latent` and uses `seq_len(N)` -- i.e. one
@@ -102,7 +110,7 @@ tgmrf <- function(Q, prior, init,
                   grid_span = NULL,
                   obs_idx = NULL,
                   name    = NULL,
-                  n_grid  = NULL) {
+                  n_grid  = NULL, theta_domain = NULL) {
 
   if (!is.function(Q))     stop("`Q` must be a function of theta.",     call. = FALSE)
   if (!is.function(prior)) stop("`prior` must be a function of theta.", call. = FALSE)
@@ -111,6 +119,7 @@ tgmrf <- function(Q, prior, init,
   }
 
   init <- .tgmrf_check_init(init)
+  .tgmrf_check_domain(theta_domain, init)
 
   # Evaluate Q(init) once to (1) catch user errors at registration, (2) infer
   # n_latent, (3) capture the sparsity pattern.
@@ -158,7 +167,7 @@ tgmrf <- function(Q, prior, init,
   .tgmrf_block(Q0, "`Q(init)`", Q = Q, prior = prior, mu = mu, init = init,
                graph = graph, grid_span = grid_span, obs_idx = obs_idx,
                name = name,
-               n_grid = n_grid, backend = "r")
+               n_grid = n_grid, theta_domain = theta_domain, backend = "r")
 }
 
 # A tgmrf block's validated `init`, named theta_1, theta_2, ... when the caller
@@ -171,6 +180,26 @@ tgmrf <- function(Q, prior, init,
   init
 }
 
+.tgmrf_check_domain <- function(theta_domain, init, span = NULL) {
+  if (is.null(theta_domain)) return(invisible(NULL))
+  nm <- names(theta_domain)
+  if (!is.character(theta_domain) || !is.null(dim(theta_domain)) ||
+      is.null(nm) || anyNA(nm) || any(!nzchar(nm)) || anyDuplicated(nm) ||
+      anyDuplicated(names(init)) || any(!nm %in% names(init)) ||
+      any(!theta_domain %in% setdiff(names(.NL_DOMAIN_TRANSFORM), "positive_atom"))) {
+    stop("`theta_domain` must name parameters in `init` and give each one ",
+         "of positive, correlation, unit or unbounded.", call. = FALSE)
+  }
+  for (a in nm) {
+    j <- match(a, names(init))
+    x <- c(init[j], span$lower[j], span$upper[j])
+    if (!all(is.finite(x) & .NL_DOMAIN_TRANSFORM[[theta_domain[[a]]]]$in_domain(x))) {
+      stop("`init` and `grid_span` for ", a, " must lie inside its `theta_domain`.",
+           call. = FALSE)
+    }
+  }
+}
+
 # The block object both constructors return, from the precision at `init`
 # (`Q0`, a sparse matrix) and the callables. `label` names Q(init) in the
 # errors. Checks Q0 for symmetry, captures its sparsity pattern (1 where an
@@ -178,7 +207,7 @@ tgmrf <- function(Q, prior, init,
 # penalised), and validates `graph`, `obs_idx`, `grid_span` and `n_grid` against
 # it.
 .tgmrf_block <- function(Q0, label, Q, prior, mu, init, graph, grid_span, obs_idx,
-                         name, n_grid, backend, extra = list()) {
+                         name, n_grid, theta_domain, backend, extra = list()) {
   n_latent <- nrow(Q0)
   if (n_latent < 1L) {
     stop(label, " must have at least one row/column.", call. = FALSE)
@@ -235,6 +264,7 @@ tgmrf <- function(Q, prior, init,
       stop("`grid_span$lower` and `grid_span$upper` must each have length ",
            theta_dim, ".", call. = FALSE)
     }
+    .tgmrf_check_domain(theta_domain, init, grid_span)
     if (any(grid_span$lower >= grid_span$upper)) {
       stop("`grid_span$lower` must be strictly below `grid_span$upper` for ",
            "every theta.", call. = FALSE)
@@ -249,6 +279,7 @@ tgmrf <- function(Q, prior, init,
       mu          = mu,
       init        = init,
       theta_names = names(init),
+      theta_domain = theta_domain,
       theta_dim   = as.integer(theta_dim),
       n_latent    = as.integer(n_latent),
       pattern     = pattern,

@@ -210,6 +210,7 @@ temporal_ar <- function(time_idx, p = 2L, n_times = NULL,
     Q       = Q_fun,
     prior   = prior_fun,
     init    = init,
+    theta_domain = stats::setNames(rep("unbounded", length(init)), names(init)),
     obs_idx = time_idx,
     name    = name %||% paste0("ar", p)
   )

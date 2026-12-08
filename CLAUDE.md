@@ -132,14 +132,13 @@ counterpart of `nl_grid_axis_unit_interval` for the BYM2 mixing weight.
 **A declared POINT MASS is not a cell, and a proposal tag is not a support.**
 The copy scale is an atom at `alpha = 0` — the "no coupling" model carrying
 `.TULPA_COPY_ATOM_MASS` whatever the node count — plus a log continuum on
-(0, Inf), and the rule identifying it is one: a zero level on a log-scale axis
-(`.hyper_axis_scale()`). Everything that partitions the axis has to take that
+(0, Inf). Its domain is `positive_atom`. Everything that partitions the axis has to take that
 split — the measure (`.hyper_axis_measure()`), the reported support
 (`.hyper_axis_support()`), the CCD's design coordinate
 (`.joint_ccd_coord_tags()`), and the reporting geometry
 (`.joint_axis_geometry()` -> `.nl_atom_split()` / `.nl_atom_compose()`, which
 put the level on `[0, mass]` and the continuum's own read on what is left).
-`.JOINT_AXIS_DOMAIN` maps the outer Pareto-k PROPOSAL tag, and a copy scale's
+`.joint_pareto_block_tags()` selects the outer Pareto-k proposal coordinate. A copy scale's tag
 is `identity` because a proposal has to reach zero; reading that as the axis's
 support gave the level a cell, mirrored its edge half a node spacing below
 zero, and both lost the level's mass and left the support
@@ -299,10 +298,12 @@ re-reads the bound over the merged grid (gcol33/tulpa#948).
 **The joint driver refines through one runner.** `.joint_refine_outer_grid()`
 (`R/nested_laplace_joint_helpers.R`) runs the opt-in boundary / interior pass
 and then the var-of-means consistency pass over the specs and the driver's
-`kernel_fn` closure (`.joint_multi_make_kernel_fn()`). The refinable axes are a
-field SD (`sigma` or `tau`), the copy scale and the per-arm dispersions
-(`.joint_axis_refine_eligible()`, by bare name, so `b2.sigma` is one and
-`b1.phi_gp` is not). How far each moves follows from who wrote its nodes, one
+`kernel_fn` closure (`.joint_multi_make_kernel_fn()`). Each block declares the domain of its outer axes; a
+declared domain admits refinement (`.joint_axis_refine_eligible()`) on its log, atanh, logit, or identity
+coordinate. A free covariance also needs a tensor design. A copy scale has a
+separate atom at zero and a positive continuum. Both tgmrf constructors accept
+a named `theta_domain` vector; omitted parameters retain natural-coordinate
+cells and receive no refinement levels. How far each moves follows from who wrote its nodes, one
 rule (`.joint_axis_refine_modes_by()`) reading provenance through
 `.joint_multi_axis_is_stated()`. A CCD design, the adaptive lattice and a locally CCD-refined grid keep their
 nodes. The specs behind a refined grid's measure are built from its BASE cells
@@ -365,8 +366,8 @@ axis is `b<k>.<hyper>` whatever the block count, and a per-arm dispersion
 `.axis_block()`, `.axis_has_block()`, `.axis_is_dispersion()` read it; no
 other code builds or parses the prefix. The copy scale is a role, not a name
 (`.axis_is_copy()`): an `alpha` axis no block declares itself, so a tgmrf
-block's own `alpha` (in `.nl_linear_axes()`) keeps its natural coordinate and
-carries no name-keyed scale, bound or atom (`spec$block_declared`,
+block's own `alpha` (in `.nl_tgmrf_axes()`) takes its declared domain and
+carries no copy atom (`spec$block_declared`,
 gcol33/tulpa#1262). A
 tgmrf block's per-cell precision is evaluated from its closures at the cells of
 every joint solve (`.joint_tgmrf_at_cells()`). The registry single-block and

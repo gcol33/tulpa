@@ -12,7 +12,7 @@
 #
 # The copy scale is a role, never a name: it is the `b<k>.alpha` axis the copy
 # machinery lays on copy block k. A block that declares its own axes on its own
-# coordinate (a `tgmrf()` block, `.nl_linear_axes()`) may call one of them
+# coordinate (a `tgmrf()` block, `.nl_tgmrf_axes()`) may call one of them
 # `alpha`, and that axis is the block's coordinate (`.axis_is_copy()`).
 
 .AXIS_BLOCK_RE <- "^b([0-9]+)[.]"
@@ -56,7 +56,7 @@
 
 # Whether each label is a copy scale: an `alpha` axis that no block declares
 # itself. `block_declared` are the labels of the axes blocks declare on their
-# own coordinate (`.nl_linear_axes()`).
+# own coordinate (`.nl_tgmrf_axes()`).
 .axis_is_copy <- function(label, block_declared = character(0)) {
   label <- as.character(label)
   .axis_bare(label) == "alpha" & !label %in% block_declared

@@ -15,6 +15,7 @@
 #' `TULPA_REGISTER_TGMRF(id, Q_fn, mu_fn, log_prior_fn)` macro once. See
 #' `inst/examples/tgmrf_periodic_ar1.cpp` for a worked example.
 #'
+#' @inheritParams tgmrf
 #' @param cpp_file Absolute path to the user's `.cpp` file. The file is
 #'   compiled via [Rcpp::sourceCpp()]. The cache key includes the source
 #'   contents and tulpa's registration and ABI headers.
@@ -62,7 +63,7 @@ tgmrf_cpp <- function(cpp_file, id, init,
                       name      = NULL,
                       n_grid    = NULL,
                       cache_dir = tulpa_cache_dir(),
-                      rebuild   = FALSE) {
+                      rebuild   = FALSE, theta_domain = NULL) {
 
   if (!is.null(mu)) {
     stop("Register the C++ mean kernel with TULPA_REGISTER_TGMRF, ",
@@ -79,6 +80,7 @@ tgmrf_cpp <- function(cpp_file, id, init,
          "matching the first argument of TULPA_REGISTER_TGMRF.", call. = FALSE)
   }
   init <- .tgmrf_check_init(init)
+  .tgmrf_check_domain(theta_domain, init)
 
   # ---- 1. Compile (cached) ---------------------------------------------------
   # Make sure the user's `#include <tulpa/tgmrf.h>` resolves. Under an
@@ -177,7 +179,7 @@ tgmrf_cpp <- function(cpp_file, id, init,
   .tgmrf_block(Q0, "Registered Q(init)", Q = Q_wrapper, prior = prior_wrapper,
                mu = mu_field, init = init, graph = graph,
                grid_span = grid_span, obs_idx = obs_idx, name = name,
-               n_grid = n_grid, backend = "cpp",
+               n_grid = n_grid, theta_domain = theta_domain, backend = "cpp",
                extra = list(cpp_id = id,
                             cpp_file = normalizePath(cpp_file, mustWork = FALSE)))
 }

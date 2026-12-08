@@ -1,5 +1,8 @@
 # tulpa 0.8.0
 
+* Joint outer grids refine each axis on its declared domain. `tgmrf()` and
+  `tgmrf_cpp()` accept a named `theta_domain` vector for custom parameters.
+
 * Two-scale nearest-neighbour Gaussian process fits integrate the two field
   variances and correlation lengths with adaptive sparse quadrature when all
   four axes are free. Placement reuses its pilot grid, and field predictions

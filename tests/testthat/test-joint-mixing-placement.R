@@ -23,7 +23,7 @@ test_that("every BYM2 mixing weight the caller left is movable", {
   expect_identical(.joint_movable_mixing_axes(list(prior = stated)), "b1.rho")
   expect_identical(.joint_movable_mixing_axes(list(prior = list(list(type = "icar")))),
                    character(0))
-  expect_true(.joint_axis_refine_eligible("b1.rho"))
+  expect_true(.joint_axis_refine_eligible(.joint_block_domains("bym2", "rho", bym)))
 })
 
 skip_on_cran()

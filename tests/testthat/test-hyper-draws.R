@@ -44,7 +44,10 @@ hd_fit <- function(axes, log_marginal, within = "box_uniform",
   specs <- tulpa:::.joint_axis_specs_from_grid(tg)
   lq <- tulpa:::.hyper_log_quad_weights(tg, specs)
   res <- list(theta_grid = tg, log_marginal = lm, log_quad = lq,
-              integration = integration, prior = list(type = type),
+              integration = integration, prior = list(type = type,
+                theta_domain = c(sigma = "positive", tau = "positive", phi = "positive",
+                                 range = "positive", rho = "unit",
+                                 alpha = "positive_atom")),
               blocks = NULL, axis_offsets = NULL)
   res$weights <- tulpa:::.nl_normalise_weights_safe(lm, "outer grid",
                                                     log_quad = lq)
@@ -227,7 +230,8 @@ hd_refined <- function(within = "box_uniform", r = 0) {
   lm <- lmf(tg)
   res <- list(theta_grid = tg, log_marginal = lm, log_quad = lq,
               refining_axis = refining, integration = "grid",
-              prior = list(type = "bym2"), blocks = NULL, axis_offsets = NULL)
+              prior = list(type = "bym2", theta_domain = c(tau = "positive", rho = "unit")),
+              blocks = NULL, axis_offsets = NULL)
   res$weights <- tulpa:::.nl_normalise_weights_safe(lm, "outer grid",
                                                     log_quad = lq)
   res <- hd_moments(res, within)

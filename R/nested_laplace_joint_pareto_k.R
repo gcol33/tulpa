@@ -384,52 +384,14 @@
 }
 
 
-# Per-axis transform tag for one block. `type` is the (lower-case) block type,
-# `axes` the bare axis names (block prefix already stripped), `block` the prior
-# block that owns them. Returns one tag per axis ("log" / "logit01" / "atanh" /
-# "identity"), NA for an axis whose support cannot be safely transformed:
-#   * `rho` is the BYM2 mixing weight in (0, 1) -> logit and an AR(1)
-#     autocorrelation in (-1, 1) -> atanh. On a proper-CAR block it is the
-#     correlation on the support the block declares (`.hp_axis_support()`),
-#     the positive part of the interval on which D - rho W is positive
-#     definite, which is (0, 1) for every graph (`compute_car_rho_bounds()`):
-#     logit there, and NA on a support the block states otherwise. A
-#     multi-output HSGP's cross-output `rho` declines.
-#   * `rho_car` is the same proper-CAR correlation on the single-block and
-#     copy paths, tagged the same way.
-#   * `alpha` is the unbounded copy coefficient; identity.
-#   * `mcar` axes are the log-Cholesky coordinates of Sigma = L L' (log L_ii on
-#     the diagonal, raw strict-lower L_ij), already unconstrained on all of R,
-#     so every axis is identity (zero Jacobian). This is what lets the joint CCD
-#     mode-centre the Sigma grid (and the outer Pareto-k score it) rather than
-#     decline to the fixed log-Cholesky tensor.
-#   * a `tgmrf` block's theta is the coordinate its own `prior(theta)` is a
-#     density on, and that prior is the block's only statement of support, so
-#     every axis is identity. Its `grid_span` places nodes and says nothing
-#     about the support.
+# A proposal must reach the copy atom at zero. An undeclared tgmrf parameter
+# takes proposals on the coordinate its closure accepts.
 .joint_pareto_block_tags <- function(type, axes, block = list()) {
-    # mcar / miid axes are the log-Cholesky coordinates of Sigma = L L' (log L_ii
-    # on the diagonal, raw strict-lower L_ij), unconstrained on all of R, so
-    # every axis is identity (zero Jacobian).
-    if (type %in% c("mcar", "miid", "tgmrf")) return(rep("identity", length(axes)))
-    own_block <- if (is.list(block)) block else list()
-    own_block$type <- type
-    tag_one <- function(a) {
-        if (a == "alpha") return("identity")
-        if (a == "rho") {
-            return(switch(type, bym2 = "logit01", ar1 = "atanh",
-                          car_proper = .joint_domain_tag(
-                              .hp_axis_support(a, own_block)),
-                          NA_character_))
-        }
-        if (a == "rho_car") return(.joint_domain_tag(.hp_axis_support(a, own_block)))
-        if (a %in% .JOINT_POS_AXES || startsWith(a, "phi_")) return("log")
-        NA_character_
-    }
-    # NA marks an axis whose support is not safely guessable. Returned rather
-    # than collapsed to NULL so a caller can NAME the offending axis in its
-    # decline reason instead of reporting a bare NA k-hat.
-    vapply(axes, tag_one, character(1))
+    d <- .joint_block_domains(type, axes, block)
+    tags <- .domain_tag(d)
+    tags[d %in% "positive_atom" | (type == "tgmrf" & is.na(d))] <- "identity"
+    if (type == "hsgp_mo") tags[axes == "rho"] <- NA_character_
+    tags
 }
 
 # Resolve the per-column unconstraining transforms for a joint result.
@@ -490,7 +452,7 @@
         # Single-block: every non-phi column belongs to the lone prior block;
         # phi_<arm> columns are positive-scale dispersion axes.
         type <- tolower(res$prior$type %||% "")
-        is_phi <- startsWith(cn, "phi_")
+        is_phi <- startsWith(cn, "phi_") & !cn %in% res$prior$theta_names
         if (any(!is_phi)) {
             out[!is_phi] <- per_block(type, bare(which(!is_phi)), res$prior)
         }
@@ -512,23 +474,10 @@
     tags
 }
 
-# The domain each joint-grid axis lives on, for the moment-matched interval a
-# quadrature-design node set is summarized with (`.nl_summary_quantile`). Reads
-# the SAME per-axis registry the outer Pareto-k unconstrains with, so "what
-# coordinate is this axis Gaussian on" has one definition: a positive scale
-# (sigma / tau / range / phi_*) is `positive`, the BYM2 mixing weight is `unit`,
-# an unconstrained coordinate (a copy `alpha`, an MCAR log-Cholesky entry) is
-# `unbounded`. An axis the registry will not guess carries NA, and its summary
-# is withheld rather than guessed.
-.JOINT_AXIS_DOMAIN <- c(log = "positive", logit01 = "unit", atanh = "correlation",
-                        identity = "unbounded")
-
-# The tag whose domain is the interval `bounds` (`.nl_domain_of_bounds()`), NA
-# for an interval that is none of them: the coordinate an axis takes when the
-# block that owns it is what declares its support.
-.joint_domain_tag <- function(bounds) {
-    names(.JOINT_AXIS_DOMAIN)[match(.nl_domain_of_bounds(bounds),
-                                    .JOINT_AXIS_DOMAIN)]
+# Continuum domains indexed by their unconstraining transform.
+.joint_tag_domains <- function() {
+    d <- setdiff(names(.NL_DOMAIN_TRANSFORM), "positive_atom")
+    stats::setNames(d, .domain_tag(d))
 }
 
 # The REPORTING geometry of every joint-grid axis: the domain its continuum is
@@ -540,8 +489,7 @@
 # zero and no log transform does -- but zero is that axis's POINT MASS, the
 # declared "no coupling" model carrying `.TULPA_COPY_ATOM_MASS`, and what is
 # left once it is set aside is a positive scale. Three readers already take that
-# split, all on the one rule `.hyper_axis_scale()` states -- a zero level on a
-# log-scale axis: `.hyper_axis_measure()` weighs the level at its declared
+# split from the copy scale's declared domain: `.hyper_axis_measure()` weighs the level at its declared
 # probability and lays its cell widths over the continuum in log,
 # `.hyper_axis_support()` reports the continuum's span alone, and
 # `.hyper_is_atom_level()` is what a hyperprior folds against.
@@ -555,35 +503,12 @@
 # holding 46% of the posterior (gcol33/tulpa#854).
 .joint_axis_geometry <- function(res) {
     d <- if (is.matrix(res$theta_grid)) ncol(res$theta_grid) else 0L
-    tags <- .joint_axis_tags_raw(res)
-    if (.k_is_decline(tags)) {
-        return(list(domain = rep(NA_character_, d), atom = rep(NA_real_, d)))
-    }
-    doms <- unname(.JOINT_AXIS_DOMAIN[tags])
-    # An axis the proposal registry does not tag -- a proper-CAR or multi-output
-    # `rho` -- still lives on the interval its block declares
-    # (`.hp_axis_support()`): the interval its uniform hyperprior is normalised
-    # over and its cell measure is closed in. Its partition is laid on that
-    # support, so a mirrored edge cannot pass the end of it.
-    decl <- .joint_axis_walk(res, function(type, axes, block) {
-        blk <- block %||% list()
-        blk$type <- type
-        vapply(axes, function(a) .nl_domain_of_bounds(.hp_axis_support(a, blk)),
-               character(1), USE.NAMES = FALSE)
-    }, phi = NA_character_)
-    if (!.k_is_decline(decl)) doms[is.na(doms)] <- decl[is.na(doms)]
-    cn <- colnames(res$theta_grid) %||% rep("", d)
-    # A log-scale axis is a positive one and may carry a zero level. The claim
-    # agrees with the tag on every axis that has both -- `log` already maps to
-    # `positive` -- so the only axis it moves is the one whose tag speaks for
-    # the proposal instead.
-    scl <- vapply(.axis_bare(cn),
-                  function(b) isTRUE(.hyper_axis_scale(b)), logical(1),
-                  USE.NAMES = FALSE)
-    doms[scl] <- "positive"
-    # A continuum the measure integrated down to its atom
-    # (`.hyper_continuum_reaches_atom()`, recorded as a support starting at zero)
-    # is partitioned the same way: its lowest cell runs from the atom up.
+    doms <- unname(.joint_grid_domains(res))
+    if (is.null(doms)) return(list(domain = rep(NA_character_, d), atom = rep(NA_real_, d)))
+    cn <- colnames(res$theta_grid)
+    doms[is.na(doms) & cn %in% .nl_tgmrf_axes(res)] <- "unbounded"
+    scl <- doms %in% c("positive", "positive_atom")
+    doms[doms %in% "positive_atom"] <- "positive"
     doms[scl & .nl_axes_reach_atom(res, cn)] <- "positive_atom"
     list(domain = doms, atom = ifelse(scl, 0, NA_real_))
 }
@@ -866,10 +791,10 @@
 # the coordinate its measure is declared on and the joint CCD designs it in, so
 # a CCD mode-Hessian proposal carries over to the diagnostic rather than being
 # refused for naming another coordinate.
-.joint_pareto_copy_tags <- function(tags, theta_grid) {
+.joint_pareto_copy_tags <- function(tags, theta_grid, block_declared = NULL) {
     cn <- colnames(theta_grid)
     if (is.null(cn)) return(tags)
-    for (j in which(.axis_bare(cn) == "alpha" & tags == "identity")) {
+    for (j in which(.axis_is_copy(cn, block_declared) & tags == "identity")) {
         if (all(as.numeric(theta_grid[, j]) > 0)) tags[j] <- "log"
     }
     tags
@@ -890,7 +815,7 @@
 .joint_pareto_prepare <- function(res, refit_log_marginal, n_samples, proposal) {
     tags <- .joint_pareto_axis_tags(res)
     if (.k_is_decline(tags)) return(tags)
-    tags <- .joint_pareto_copy_tags(tags, res$theta_grid)
+    tags <- .joint_pareto_copy_tags(tags, res$theta_grid, .nl_tgmrf_axes(res))
 
     # Decline before any inner solve when the sample budget cannot reach the
     # GPD-fit floor: a sub-floor `n_samples` would run every

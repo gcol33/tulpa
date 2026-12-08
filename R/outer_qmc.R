@@ -335,7 +335,7 @@
     tg <- .nl_theta_matrix(res)
     if (nrow(tg) == 1L) return(res)
     if (is.null(view)) view <- .hp_design_view(tg,
-        .hp_grid_designs(tg, res$refining_axis)$designs)
+        .hp_grid_designs(tg, res$refining_axis, .nl_tgmrf_axes(res))$designs)
     mapped <- length(view$cols) > 0L
     if (mapped) {
         tg <- view$grid
@@ -346,9 +346,8 @@
     if (length(tags) != ncol(tg) || anyNA(tags)) {
         stop("Importance quadrature requires a transform for every outer axis.", call. = FALSE)
     }
-    for (j in seq_len(ncol(tg))) {
-        if (isTRUE(.hyper_axis_scale(.axis_bare(colnames(tg)[j]))) &&
-            any(tg[, j] == 0)) {
+    for (j in which(.axis_is_copy(colnames(tg), .nl_tgmrf_axes(res)))) {
+        if (any(tg[, j] == 0)) {
             stop("Importance quadrature requires continuous axes; `",
                  colnames(tg)[j], "` declares a point mass at zero.", call. = FALSE)
         }

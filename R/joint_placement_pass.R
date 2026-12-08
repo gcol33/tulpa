@@ -148,7 +148,7 @@
 .joint_fit_in_cpc <- function(res) {
     tg <- res$theta_grid
     if (is.null(tg) || !is.matrix(tg)) return(res)
-    blocks <- .hp_cpc_blocks(colnames(tg) %||% character(0))
+    blocks <- .hp_cpc_blocks(colnames(tg) %||% character(0), .nl_tgmrf_axes(res))
     if (length(blocks)) {
         res$theta_grid <- .hp_grid_design_coords(tg, lapply(blocks, `[[`, "design"))
     }

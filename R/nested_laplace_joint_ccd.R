@@ -733,17 +733,16 @@
 # at 0 plus a log continuum on (0, Inf), so its continuum is designed in
 # log alpha; an affine design on the identity coordinate puts nodes at negative
 # alpha, which is outside the model's support.
-.joint_ccd_coord_tags <- function(axis_names, tags) {
-    tags[.axis_bare(axis_names) == "alpha"] <- "log"
+.joint_ccd_coord_tags <- function(axis_names, tags, block_declared = NULL) {
+    tags[.axis_is_copy(axis_names, block_declared)] <- "log"
     tags
 }
 
 # The copy-scale axes whose supplied levels carry the "no coupling" atom.
-.joint_ccd_atom_axes <- function(axis_names, axis_values) {
-    bare <- .axis_bare(axis_names)
+.joint_ccd_atom_axes <- function(axis_names, axis_values, block_declared = NULL) {
     has_zero <- vapply(axis_values,
                        function(v) any(as.numeric(v) == 0), logical(1))
-    unname(which(bare == "alpha" & has_zero))
+    unname(which(.axis_is_copy(axis_names, block_declared) & has_zero))
 }
 
 # Cap on the mixture components an atom-carrying grid expands into (2^n_atom).
@@ -980,9 +979,12 @@
     declined <- function(reason) finish(list(declined = reason))
     tags <- .joint_ccd_axis_tags(axis_names, axis_offsets, prepared)
     if (is.null(tags)) return(declined("unguessable_axis"))
-    tags <- .joint_ccd_coord_tags(axis_names, tags)
+    block_declared <- .nl_tgmrf_axes(list(theta_grid = matrix(
+        numeric(0), 0L, length(axis_names), dimnames = list(NULL, axis_names)),
+        blocks = prepared, axis_offsets = axis_offsets))
+    tags <- .joint_ccd_coord_tags(axis_names, tags, block_declared)
 
-    atom   <- .joint_ccd_atom_axes(axis_names, axis_values)
+    atom   <- .joint_ccd_atom_axes(axis_names, axis_values, block_declared)
     n_atom <- length(atom)
     if (bitwShiftL(1L, n_atom) > .JOINT_CCD_MAX_COMPONENTS) {
         if (verbose)

@@ -137,7 +137,7 @@
     design <- .nl_validate_outer_design(design, colnames(tg))
     cells <- design$points
     for (j in seq_len(ncol(cells))) {
-        domain <- unname(.JOINT_AXIS_DOMAIN[tags[j]])
+        domain <- unname(.joint_tag_domains()[tags[j]])
         if (length(domain) == 1L && !is.na(domain) &&
             any(!.NL_DOMAIN_TRANSFORM[[domain]]$in_domain(cells[, j]))) {
             stop("`control$outer_design$points` must lie in the ", domain,
@@ -216,7 +216,7 @@
 .nl_outer_design_integrate <- function(res, integration, solve, tags, extend,
                                        prior, cfg) {
     tg <- res$theta_grid
-    view <- .hp_design_view(tg, .hp_grid_designs(tg, res$refining_axis)$designs)
+    view <- .hp_design_view(tg, .hp_grid_designs(tg, res$refining_axis, .nl_tgmrf_axes(res))$designs)
     switch(integration,
         qmc = .nl_qmc_integrate(res, solve, tags, n = cfg$qmc_nodes,
             bounds = vapply(seq_len(ncol(tg)), function(j) {

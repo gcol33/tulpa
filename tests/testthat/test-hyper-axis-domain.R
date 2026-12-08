@@ -339,38 +339,31 @@ skip_on_cran()
 
 test_that("every declared axis domain is a well-formed interval", {
     skip_on_cran()
-    for (key in names(tulpa:::.NL_AXIS_DOMAIN)) {
-        d <- tulpa:::.NL_AXIS_DOMAIN[[key]]
-        expect_true(is.list(d), info = key)
-        expect_identical(sort(names(d)), c("bounds", "open"), info = key)
-        expect_true(is.numeric(d$bounds), info = key)
-        expect_identical(length(d$bounds), 2L, info = key)
-        expect_false(anyNA(d$bounds), info = key)
-        expect_lt(d$bounds[1L], d$bounds[2L])
-        expect_true(is.logical(d$open), info = key)
-        expect_identical(length(d$open), 2L, info = key)
-        expect_false(anyNA(d$open), info = key)
-        # Every endpoint the engine declares today is the value at which the
-        # parameterisation degenerates, so none of them is a member.
-        expect_true(all(d$open), info = key)
+    for (key in names(.NL_DOMAIN_TRANSFORM)) {
+        tr <- .NL_DOMAIN_TRANSFORM[[key]]
+        expect_type(tr$bounds, "double")
+        expect_length(tr$bounds, 2L)
+        expect_lt(tr$bounds[1L], tr$bounds[2L])
+        expect_false(anyNA(tr$bounds))
+        expect_equal(tr$from(tr$to(tr$from(0))), tr$from(0))
     }
     # The values, pinned. `rho` names four different parameters across the
     # families and 1 is an open upper bound of all four, while their lower ends
     # disagree, so only the upper end is claimed by the name; a block that
     # knows which one it holds declares the tighter interval on its own spec.
-    expect_equal(tulpa:::.hyper_axis_domain(list(name = "rho"))$bounds, c(-Inf, 1))
-    expect_equal(tulpa:::.hyper_axis_domain(list(name = "rho_car"))$bounds, c(-Inf, 1))
+    expect_equal(tulpa:::.hyper_axis_domain(hyper_axis_spec("rho", 0.5))$bounds, c(-Inf, 1))
+    expect_equal(tulpa:::.hyper_axis_domain(hyper_axis_spec("rho_car", 0.5))$bounds, c(-Inf, 1))
 
     # The positive family is read off the coordinate declaration rather than
     # from a second list of names.
     for (a in c("sigma", "sigma2", "tau", "range", "lengthscale", "phi_occ",
                 "alpha")) {
         expect_true(isTRUE(tulpa:::.hyper_axis_scale(a)), info = a)
-        dom <- tulpa:::.hyper_axis_domain(list(name = a))
+        dom <- tulpa:::.hyper_axis_domain(hyper_axis_spec(a, 0.5))
         expect_equal(dom$bounds, c(0, Inf), info = a)
     }
     # And an axis nobody classifies carries no domain at all.
-    expect_null(tulpa:::.hyper_axis_domain(list(name = "mcar_logchol_off")))
+    expect_null(tulpa:::.hyper_axis_domain(hyper_axis_spec("mcar_logchol_off", 0)))
 })
 
 test_that("no bounded axis reports a support outside its domain", {
@@ -385,7 +378,7 @@ test_that("no bounded axis reports a support outside its domain", {
     )
     axes <- c("rho", "rho_car", "b1.rho", "b3.rho_car")
     for (axis in axes) {
-        dom <- tulpa:::.hyper_axis_domain(list(name = axis))
+        dom <- tulpa:::.hyper_axis_domain(hyper_axis_spec(axis, 0.5))
         for (nm in names(node_sets)) {
             g <- node_sets[[nm]]
             lab <- paste(axis, nm)

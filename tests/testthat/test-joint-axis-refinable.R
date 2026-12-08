@@ -371,32 +371,34 @@ test_that("control$axis_refine is validated against the fit's own axes", {
     skip_on_cran_budget()
     axes <- c("sigma", "alpha", "phi_y", "b2.L21")
 
-    expect_null(tulpa:::.joint_check_axis_refine(NULL, axes))
-    expect_equal(tulpa:::.joint_check_axis_refine(c(alpha = "none"), axes),
+    check <- function(x, axes) .joint_check_axis_refine(x, axes,
+        function(a) a %in% c("sigma", "alpha", "phi_y"))
+    expect_null(check(NULL, axes))
+    expect_equal(check(c(alpha = "none"), axes),
                  c(alpha = "none"))
-    expect_equal(tulpa:::.joint_check_axis_refine(list(alpha = "densify"), axes),
+    expect_equal(check(list(alpha = "densify"), axes),
                  c(alpha = "densify"))
 
     # One unnamed value applies to every refinable axis, and only to those.
-    blanket <- tulpa:::.joint_check_axis_refine("none", axes)
+    blanket <- check("none", axes)
     expect_equal(sort(names(blanket)), c("alpha", "phi_y", "sigma"))
     expect_true(all(blanket == "none"))
 
-    expect_error(tulpa:::.joint_check_axis_refine(c(alpha = "widen"), axes),
+    expect_error(check(c(alpha = "widen"), axes),
                  "unknown mode")
-    expect_error(tulpa:::.joint_check_axis_refine(c(alfa = "none"), axes),
+    expect_error(check(c(alfa = "none"), axes),
                  "does not have")
     # Asking for nodes on an axis this driver never places any on is an error,
     # not a silent no-op that leaves the caller believing it took effect.
     # A free-covariance block's log-Cholesky column takes levels only on a
     # declared tensor design, which this fit carries none of.
-    expect_error(tulpa:::.joint_check_axis_refine(c(b2.L21 = "extend"), axes),
+    expect_error(check(c(b2.L21 = "extend"), axes),
                  "only \"none\"")
-    expect_equal(tulpa:::.joint_check_axis_refine(c(b2.L21 = "none"), axes),
+    expect_equal(check(c(b2.L21 = "none"), axes),
                  c(b2.L21 = "none"))
-    expect_equal(tulpa:::.joint_check_axis_refine(c(sigma = "densify"), axes),
+    expect_equal(check(c(sigma = "densify"), axes),
                  c(sigma = "densify"))
-    expect_error(tulpa:::.joint_check_axis_refine(c("none", "extend"), axes),
+    expect_error(check(c("none", "extend"), axes),
                  "named by axis")
 })
 
@@ -456,23 +458,21 @@ test_that("axis_span separates the half-node-step term from refinement", {
 # 7. The multi-block driver runs the same passes                               #
 # --------------------------------------------------------------------------- #
 
-test_that("a multi-block axis is eligible by its bare name, a dispersion by its prefix", {
-    skip_on_cran_budget()
-    elig <- tulpa:::.joint_axis_refine_eligible
-    expect_true(all(vapply(c("b1.sigma", "b2.tau", "b2.alpha", "sigma", "tau",
-                             "alpha", "phi_y"), elig, logical(1))))
-    # `phi_gp` is a block's own lengthscale, a positive scale refined on log
-    # like the GP variance and an HSGP lengthscale; only a bare `phi_<arm>` is
-    # a dispersion.
-    expect_true(all(vapply(c("b1.phi_gp", "b1.sigma2", "b1.lengthscale",
-                             "b1.range"), elig, logical(1))))
-    expect_false(tulpa:::.axis_is_dispersion("b1.phi_gp"))
-    # A field's `rho` or proper-CAR `rho_car` takes points on the coordinate
-    # its mode is tagged with; a log-Cholesky column without a declared tensor
-    # design takes none.
-    expect_true(all(vapply(c("b1.rho", "rho", "b2.rho_car", "rho_car"), elig,
-                           logical(1))))
-    expect_false(elig("b2.L21"))
+test_that("refinement requires a declared domain and a tensor design", {
+    domains <- c("positive", "positive_atom", "correlation", "unit", "unbounded")
+    expect_true(all(.joint_axis_refine_eligible(domains)))
+    for (d in c("correlation", "unit")) {
+        x <- c(0.2, 0.5, 0.8)
+        tr <- .NL_DOMAIN_TRANSFORM[[d]]
+        spec <- hyper_axis_spec("custom", x, bounds = tr$bounds)
+        midpoint <- tr$from(mean(tr$to(x[2:3])))
+        expect_equal(.hyper_propose_axis_extension(spec, x, "max", FALSE), midpoint)
+        expect_equal(.hyper_propose_interior_densification(spec, x, 2L,
+                                                           do_right = TRUE), midpoint)
+        expect_equal(.hyper_axis_cell_edges(x, spec)[3L], midpoint)
+    }
+    expect_false(.joint_axis_refine_eligible(NA_character_))
+    expect_false(.joint_axis_refine_eligible("unbounded", tensor = FALSE))
 })
 
 test_that("a multi-block axis's refinement mode follows who wrote its nodes", {

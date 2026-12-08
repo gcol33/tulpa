@@ -13,7 +13,8 @@ NODES <- exp(seq(log(0.15), log(2.0), length.out = 9))
 
 fake_fit <- function(w, nodes = NODES) {
   w <- w / sum(w)
-  list(theta_grid = matrix(nodes, ncol = 1L, dimnames = list(NULL, "sigma")),
+  list(prior = list(type = "iid"),
+       theta_grid = matrix(nodes, ncol = 1L, dimnames = list(NULL, "sigma")),
        log_marginal = log(w), weights = w)
 }
 
@@ -78,8 +79,11 @@ test_that("the regime note says what a boundary-mass axis means", {
 # the label is asking about.
 .em_rho_fit <- function(lm, rho = seq(0.2, 0.95, length.out = 4L)) {
   tg <- matrix(rho, ncol = 1L, dimnames = list(NULL, "rho"))
+  support <- list(rho = c(-2, 1))
   list(theta_grid = tg, log_marginal = lm,
-       log_quad = .nl_grid_log_quad(tg))
+       prior = list(type = "car_proper", rho_bounds = support$rho),
+       log_hyperprior_support = support,
+       log_quad = .nl_grid_log_quad(tg, axis_support = support))
 }
 
 test_that("the boundary label does not weaken where the axis's support closes", {
@@ -177,7 +181,8 @@ test_that("the axis marginal the labels read carries the grid's own measure", {
   # of magnitude wider, so it holds prior mass a node count does not see. The
   # label reads the measure the fit integrates with.
   nodes <- c(0.15, 0.2, 0.25, 0.3, 2.0)
-  f <- list(theta_grid = matrix(nodes, ncol = 1L,
+  f <- list(prior = list(type = "iid"),
+       theta_grid = matrix(nodes, ncol = 1L,
                                 dimnames = list(NULL, "sigma")),
             log_marginal = c(-2, -1, 0, -1, -1.6))
   # Read off the node counts alone, no end carries what a flat marginal would.
@@ -231,7 +236,8 @@ test_that("the span measure drops the closure and nothing else", {
   # An axis whose mirror stays inside its own domain has nothing to drop, so
   # the two measures are identical to the bit -- which is what keeps the
   # wide-outer-cell case above reading the spacing it is about.
-  g <- list(theta_grid = matrix(c(0.15, 0.2, 0.25, 0.3, 2.0), ncol = 1L,
+  g <- list(prior = list(type = "iid"),
+            theta_grid = matrix(c(0.15, 0.2, 0.25, 0.3, 2.0), ncol = 1L,
                                 dimnames = list(NULL, "sigma")),
             log_marginal = c(-2, -1, 0, -1, -1.6))
   g$log_quad <- .nl_grid_log_quad(g$theta_grid)

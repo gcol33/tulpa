@@ -495,7 +495,7 @@ tulpa_hyper_draws <- function(fit, cells = NULL, n = 1000, within = NULL) {
   # A free-covariance block's cells are boxes of the coordinates its grid was
   # declared a tensor in (`.hp_logchol_design()`), so the within-cell read runs
   # there and each draw goes back to the log-Cholesky columns.
-  designs <- .hp_grid_designs(tg, fit$refining_axis)$designs
+  designs <- .hp_grid_designs(tg, fit$refining_axis, .nl_tgmrf_axes(fit))$designs
   tg_d <- .hp_grid_design_coords(tg, designs)
   wc <- .nl_within_cell_setup(
     tg_d, w, lmd, fit$refining_axis, geo$domain, geo$atom,

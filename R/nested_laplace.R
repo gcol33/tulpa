@@ -1083,20 +1083,30 @@ tulpa_nested_laplace <- function(y, n_trials, X, prior = NULL,
         axes <- vector("list", d)
         n_ax <- rep_len(as.integer(p$n_grid %||%
                                      .nl_grid_par("tgmrf_axis", "n")), d)
+        domains <- .joint_block_domains("tgmrf", p$theta_names, p)
+        domains[is.na(domains)] <- "unbounded"
         for (j in seq_len(d)) {
+          tr <- .NL_DOMAIN_TRANSFORM[[domains[j]]]
           if (!is.null(p$grid_span)) {
-            lo <- p$grid_span$lower[j]
-            hi <- p$grid_span$upper[j]
+            lo <- tr$to(p$grid_span$lower[j])
+            hi <- tr$to(p$grid_span$upper[j])
           } else {
             hw <- .nl_grid_par("tgmrf_axis", "half_width")
-            lo <- p$init[j] - hw
-            hi <- p$init[j] + hw
+            lo <- tr$to(p$init[j]) - hw
+            hi <- tr$to(p$init[j]) + hw
           }
-          axes[[j]] <- seq(lo, hi, length.out = n_ax[j])
+          axes[[j]] <- tr$from(seq(lo, hi, length.out = n_ax[j]))
         }
         names(axes) <- p$theta_names
         gr <- do.call(expand.grid, axes)
         p$theta_grid_built <- as.matrix(gr)
+      }
+      for (a in names(p$theta_domain)[!is.na(p$theta_domain)]) {
+        tr <- .NL_DOMAIN_TRANSFORM[[p$theta_domain[[a]]]]
+        nodes <- p$theta_grid_built[, match(a, p$theta_names)]
+        if (!all(is.finite(nodes) & tr$in_domain(nodes))) {
+          stop("Grid for ", a, " must lie inside its `theta_domain`.", call. = FALSE)
+        }
       }
       p
     },
@@ -1149,29 +1159,14 @@ tulpa_nested_laplace <- function(y, n_trials, X, prior = NULL,
   off
 }
 
-# Grid columns a block declares on their own natural coordinate whatever their
-# names: a tgmrf() block's theta, laid evenly in theta by the registry
-# (`.NL_REGISTRY$tgmrf$theta`) and carrying the user's prior as a density on
-# theta. Read off the result's block layout (`blocks`, `axis_offsets`), so the
-# cell measure of such an axis is its width in theta rather than undeclared.
-.NL_LINEAR_AXIS_BLOCKS <- "tgmrf"
-
-.nl_linear_axes <- function(res) {
-  tg <- .nl_theta_matrix(res)
-  blocks <- res$blocks
-  ao <- as.integer(res$axis_offsets)
-  if (is.null(tg) || !is.list(blocks) || length(ao) != length(blocks) + 1L) {
-    return(NULL)
-  }
-  cn <- colnames(tg)
-  out <- character(0)
-  for (b in seq_along(blocks)) {
-    if (ao[b + 1L] <= ao[b]) next
-    if (tolower(blocks[[b]]$type %||% "") %in% .NL_LINEAR_AXIS_BLOCKS) {
-      out <- c(out, cn[(ao[b] + 1L):ao[b + 1L]])
-    }
-  }
-  out
+# User-owned axis labels in this layout, including undeclared parameters.
+.nl_tgmrf_axes <- function(res) {
+  if (is.null(res$blocks) && !identical(res$prior$type, "tgmrf")) return(NULL)
+  res$theta_grid <- .nl_theta_matrix(res)
+  owner <- .joint_axis_walk(res, function(type, axes, block) rep(type, length(axes)),
+                            phi = "")
+  if (.k_is_decline(owner)) return(NULL)
+  colnames(res$theta_grid)[owner == "tgmrf"]
 }
 
 # The outer grid's cell measure, its weights and its log evidence, set together
@@ -1197,7 +1192,7 @@ tulpa_nested_laplace <- function(y, n_trials, X, prior = NULL,
   base  <- !nzchar(.hyper_slice_home(refining, nrow(tg)))
   specs <- .joint_axis_specs_from_grid(
     tg[base, , drop = FALSE], folded_axes = res$log_hyperprior_axes,
-    linear_axes = .nl_linear_axes(res),
+    tgmrf_axes = .nl_tgmrf_axes(res), domains = .joint_grid_domains(res),
     axis_support = res$log_hyperprior_support)
   res$log_quad     <- .hyper_log_quad_weights(tg, specs, refining = refining)
   res$axis_support <- .hyper_grid_supports(tg, specs, refining = refining)
@@ -2038,7 +2033,7 @@ tulpa_normalise_weights_safe <- function(lm, what = "grids / data",
   # A scale or precision axis reaches a logarithm. A copy scale's zero level is
   # a declared point mass, not a node of its log continuum.
   for (f in setdiff(grep("_grid$", names(p), value = TRUE), "alpha_grid")) {
-    if (isTRUE(.hyper_axis_scale(sub("_grid$", "", f))) && is.numeric(p[[f]])) {
+    if (.joint_block_domains(type, sub("_grid$", "", f), p) %in% "positive" && is.numeric(p[[f]])) {
       .nl_check_axis_interval(p, f, 0, Inf, "a scale or precision")
     }
   }

@@ -201,7 +201,7 @@ hyper_axis_spec <- function(name, grid, log_prior = NULL,
     log_prior = log_prior,
     log_prior_coord = log_prior_coord,
     log_scale = log_scale,
-    bounds    = bounds,
+    bounds    = if (missing(bounds)) .hyper_spec_bounds(.axis_bare(name)) else bounds,
     refinable = isTRUE(refinable),
     extend    = isTRUE(as.logical(extend))
   )
@@ -263,4 +263,39 @@ print.tulpa_hyper_axis_spec <- function(x, ...) {
          ".", call. = FALSE)
   }
   out
+}
+
+# The domain of each outer coordinate owned by a block. Vector grid fields
+# inherit their family's axis declaration. Matrix fields declare each column.
+.joint_block_domains <- function(type, axes, block = list()) {
+    if (!is.list(block)) block <- list()
+    if (type == "tgmrf" || !is.null(block$theta_domain)) {
+        domains <- block$theta_domain %||% character()
+        return(unname(domains[axes]))
+    }
+    vapply(axes, function(a) {
+        if (.axis_is_copy(a)) return(.NL_GRID$copy_alpha$domain)
+        if (type %in% c("mcar", "miid")) return("unbounded")
+        field <- if (type == "hsgp_mo" && a == "ell") "lengthscale_grid"
+                 else paste0(a, "_grid")
+        key <- .nl_path_axis_key(type, "copy", field)
+        if (identical(key, "car_rho") || (type == "car_proper" && a == "rho_car")) {
+            return(.nl_domain_of_bounds(block$rho_bounds %||%
+                                         .nl_grid_par("car_rho", "bounds")))
+        }
+        if (is.null(key)) return(NA_character_)
+        .NL_GRID[[key]]$domain %||% NA_character_
+    }, character(1), USE.NAMES = FALSE)
+}
+
+.joint_grid_domains <- function(res) {
+    res$theta_grid <- .nl_theta_matrix(res)
+    d <- .joint_axis_walk(res, .joint_block_domains, phi = "positive")
+    if (.k_is_decline(d)) return(NULL)
+    stats::setNames(d, colnames(res$theta_grid))
+}
+
+.domain_tag <- function(domain) {
+    vapply(domain, function(d) .NL_DOMAIN_TRANSFORM[[d]]$tag %||% NA_character_,
+           character(1), USE.NAMES = FALSE)
 }

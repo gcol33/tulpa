@@ -36,9 +36,8 @@ no axis names.
 }
 \description{
 Rebuilds each axis's declared spec (support, log/linear coordinate,
-prior) from a \code{theta_grid}'s columns, keyed off column names -- the same
-metadata the multi-block joint driver recovers rather than carrying a
-second description of the axes it already assembled. A column holding one
+prior) using the column convention for a standalone matrix. Fitted models
+obtain their domains from the block that owns each axis. A column holding one
 value across every cell is treated as a fixed setting rather than an axis
 (e.g. a fixed NB-size node) and dropped. Intended for a caller that needs
 an axis's declared span, coordinate or prior off a settled grid without

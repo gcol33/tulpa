@@ -15,7 +15,8 @@ tgmrf_cpp(
   name = NULL,
   n_grid = NULL,
   cache_dir = tulpa_cache_dir(),
-  rebuild = FALSE
+  rebuild = FALSE,
+  theta_domain = NULL
 )
 }
 \arguments{
@@ -36,6 +37,14 @@ per-user location under \code{tools::R_user_dir("tulpa", "cache")}.}
 
 \item{rebuild}{Force a recompile even if the cached DLL is up to date.
 Default \code{FALSE}.}
+
+\item{theta_domain}{Optional named character vector giving the support of
+selected parameters in the coordinates received by \code{Q} and \code{prior}.
+Use \code{"positive"} for (0, Inf), \code{"correlation"} for (-1, 1), \code{"unit"}
+for (0, 1), or \code{"unbounded"} for the real line. The outer grid places
+levels on log, atanh, logit, or identity coordinates, respectively.
+Undeclared parameters keep their natural coordinate and receive no
+refinement levels. The prior remains a density on the supplied theta.}
 }
 \value{
 An object of class \code{c("tgmrf", "tulpa_latent_block")} with the

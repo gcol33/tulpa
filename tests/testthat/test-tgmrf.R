@@ -1,3 +1,28 @@
+test_that("theta_domain validates parameter names, support and initial values", {
+  make <- function(domain) tgmrf(Q = function(theta) Matrix::Diagonal(3L),
+    prior = function(theta) 0, init = c(alpha = 0, scale = 1), theta_domain = domain)
+  expect_error(make(c(scale = "bounded")), "theta_domain")
+  expect_error(make(c(tau = "positive")), "theta_domain")
+  expect_error(make(c(scale = "positive", scale = "unbounded")), "theta_domain")
+  expect_error(make(c(alpha = "positive")), "theta_domain")
+  block <- make(c(scale = "positive"))
+  expect_identical(.joint_block_domains("tgmrf", c("alpha", "scale"), block),
+                   c(NA_character_, "positive"))
+  for (domain in list(NULL, c(alpha = "correlation"))) {
+    block <- make(domain)
+    tg <- cbind(b1.alpha = c(-0.4, 0, 0.6))
+    layout <- list(theta_grid = tg, axis_offsets = 0:1, blocks = list(block))
+    own <- .nl_tgmrf_axes(layout)
+    spec <- .joint_axis_specs_from_grid(tg, domains = .joint_grid_domains(layout),
+                                        tgmrf_axes = own)[[1L]]
+    expect_null(spec$atom_mass)
+    expect_identical(spec$refinable, !is.null(domain))
+    expect_length(.joint_ccd_atom_axes(colnames(tg), list(tg[, 1]), own), 0L)
+    expect_identical(.joint_ccd_coord_tags(colnames(tg), .joint_axis_tags_raw(layout), own),
+                     if (is.null(domain)) "identity" else "atanh")
+  }
+})
+
 test_that("custom latent block arguments cannot silently change the model", {
   expect_error(tgmrf(function(theta) Matrix::Diagonal(3),
                      function(theta) 0, c(a = 1), obs_idx = c(1, 2.5)), "obs_idx")

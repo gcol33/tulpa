@@ -65,12 +65,9 @@ tulpa_theta_matrix <- function(res) .nl_theta_matrix(res)
 .nl_axis_geometry <- function(res, type = NULL) {
   tg <- .nl_theta_matrix(res)
   if (is.null(tg)) return(NULL)
-  .joint_axis_geometry(list(
-    theta_grid   = tg,
-    axis_offsets = res$axis_offsets,
-    blocks       = res$blocks,
-    axis_support = res$axis_support,
-    prior        = if (is.null(type)) res$prior else list(type = type)))
+  res$theta_grid <- tg
+  if (is.null(res$prior$type)) res$prior$type <- type
+  .joint_axis_geometry(res)
 }
 
 # One axis's coordinates and masses split into its declared POINT MASS and its
@@ -718,11 +715,9 @@ tulpa_theta_matrix <- function(res) .nl_theta_matrix(res)
   if (is.null(bounds) || length(bounds) != 2L || anyNA(bounds)) {
     return(if (isTRUE(log_scale)) "positive" else NA_character_)
   }
-  b <- as.numeric(bounds)
-  if (b[1L] == 0 && b[2L] == 1)    return("unit")
-  if (b[1L] == -1 && b[2L] == 1)   return("correlation")
-  if (b[1L] == 0 && is.infinite(b[2L]) && b[2L] > 0) return("positive")
-  if (all(is.infinite(b)))         return("unbounded")
+  for (key in names(.NL_DOMAIN_TRANSFORM)) {
+    if (identical(as.numeric(bounds), .NL_DOMAIN_TRANSFORM[[key]]$bounds)) return(key)
+  }
   NA_character_
 }
 
@@ -748,21 +743,26 @@ tulpa_theta_matrix <- function(res) .nl_theta_matrix(res)
 # quantity's own scale onto the unbounded coordinate, in forms that stay finite
 # far into the tails (`sech^2 u = 4 e^(-2|u|) / (1 + e^(-2|u|))^2`).
 .NL_DOMAIN_TRANSFORM <- list(
-  positive    = list(to = log,      from = exp,
+  positive    = list(bounds = c(0, Inf), tag = "log",
+                     to = log,      from = exp,
                      in_domain = function(x) x > 0,
                      log_dfrom = function(u) u),
-  positive_atom = list(to = log,    from = exp,
+  positive_atom = list(bounds = c(0, Inf), tag = "log",
+                       to = log, from = exp,
                        in_domain = function(x) x > 0, floor = 0,
                        log_dfrom = function(u) u),
-  correlation = list(to = atanh,    from = tanh,
+  correlation = list(bounds = c(-1, 1), tag = "atanh",
+                     to = atanh,    from = tanh,
                      in_domain = function(x) abs(x) < 1,
                      log_dfrom = function(u)
                        log(4) - 2 * abs(u) - 2 * log1p(exp(-2 * abs(u)))),
-  unit        = list(to = stats::qlogis, from = stats::plogis,
+  unit        = list(bounds = c(0, 1), tag = "logit01",
+                     to = stats::qlogis, from = stats::plogis,
                      in_domain = function(x) x > 0 & x < 1,
                      log_dfrom = function(u)
                        -abs(u) - 2 * log1p(exp(-abs(u)))),
-  unbounded   = list(to = identity, from = identity,
+  unbounded   = list(bounds = c(-Inf, Inf), tag = "identity",
+                     to = identity, from = identity,
                      in_domain = function(x) rep(TRUE, length(x)),
                      log_dfrom = function(u) rep(0, length(u)))
 )

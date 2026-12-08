@@ -164,29 +164,27 @@
 # ============================================================================
 .hyper_propose_axis_extension <- function(spec, lev, side,
                                           extend_ok = .hyper_axis_may_extend(spec)) {
-  log_scale <- .hyper_axis_is_log_scale(spec)
-  bounds    <- .hyper_axis_bounds(spec)
-  mid <- if (log_scale)
-    function(a, b) exp(0.5 * (log(a) + log(b))) else
-    function(a, b) 0.5 * (a + b)
-  if (side == "max") {
-    edge      <- lev[length(lev)]
-    neighbour <- lev[length(lev) - 1L]
-    densify   <- mid(neighbour, edge)
-    extend1   <- if (log_scale) edge * (edge / neighbour)
-                 else            edge + (edge - neighbour)
-    extend2   <- if (log_scale) extend1 * (edge / neighbour)
-                 else            extend1 + (edge - neighbour)
-  } else {
-    edge      <- lev[1L]
-    neighbour <- lev[2L]
-    densify   <- mid(edge, neighbour)
-    extend1   <- if (log_scale) edge * (edge / neighbour)
-                 else            edge - (neighbour - edge)
-    extend2   <- if (log_scale) extend1 * (edge / neighbour)
-                 else            extend1 - (neighbour - edge)
+  bounds <- .hyper_axis_bounds(spec)
+  tr <- .hyper_level_transform(spec)
+  edge_idx <- if (side == "max") length(lev) else 1L
+  next_idx <- if (side == "max") edge_idx - 1L else 2L
+  edge <- lev[edge_idx]
+  neighbour <- lev[next_idx]
+  u <- tr$to(edge)
+  v <- tr$to(neighbour)
+  mid <- tr$from(0.5 * (u + v))
+  pts <- mid
+  if (isTRUE(extend_ok)) {
+    if (.hyper_axis_is_log_scale(spec)) {
+      ratio <- edge / neighbour
+      ext <- edge * ratio
+      pts <- c(mid, ext, ext * ratio)
+    } else {
+      step <- u - v
+      pts <- c(mid, tr$from(u + step), tr$from((u + step) + step))
+    }
   }
-  pts <- if (isTRUE(extend_ok)) c(densify, extend1, extend2) else densify
+  pts <- pts[is.finite(pts)]
   pts <- .hyper_clip_to_node_limit(pts, spec)
   if (!is.null(bounds)) {
     pts <- pts[pts > bounds[1L] & pts < bounds[2L]]
@@ -208,10 +206,8 @@
 .hyper_propose_interior_densification <- function(spec, lev, mode_idx,
                                                   do_left = FALSE,
                                                   do_right = FALSE) {
-  log_scale <- .hyper_axis_is_log_scale(spec)
-  mid <- if (log_scale)
-    function(a, b) exp(0.5 * (log(a) + log(b))) else
-    function(a, b) 0.5 * (a + b)
+  tr <- .hyper_level_transform(spec)
+  mid <- function(a, b) tr$from(0.5 * (tr$to(a) + tr$to(b)))
   pts <- numeric(0)
   if (do_left  && mode_idx > 1L)              pts <- c(pts, mid(lev[mode_idx - 1L], lev[mode_idx]))
   if (do_right && mode_idx < length(lev))     pts <- c(pts, mid(lev[mode_idx], lev[mode_idx + 1L]))
@@ -263,7 +259,8 @@
   p <- exp(lm - m)
   p[!is.finite(p)] <- 0
   p <- p / sum(p)
-  u <- .hyper_axis_coord(v, spec)
+  tr <- .hyper_level_transform(spec)
+  u <- tr$to(v)
   # A marginal whose density peaks on an outermost level is truncated by the
   # span, not under-resolved inside it: bisecting towards that level only
   # shrinks its box, and what serves it is the edge-closing extension
@@ -278,7 +275,7 @@
   idx <- which(pick)
   idx <- idx[order(-gap[idx])]
   u_mid <- 0.5 * (u[idx] + u[idx + 1L])
-  if (.hyper_axis_is_log_scale(spec)) exp(u_mid) else u_mid
+  tr$from(u_mid)
 }
 
 # Does an axis marginal's density peak on an outermost continuum level?
@@ -372,37 +369,17 @@
   }
 }
 
-# The coordinate an axis's points are laid on when no placement mode names one
-# (`.joint_pareto_fwd()` tags): the one the door's transform registry gives the
-# axis (`spec$tag`, as the placement pass lays it), else log on a log-scale or a
-# positive axis, logit on a unit interval, atanh on a correlation, the natural
-# value otherwise. Every point laid on it maps back inside the axis's open
-# domain.
+# Placement coordinates for the continuum; the measure integrates bounded
+# axes in their natural units over cells partitioned on this coordinate.
 .hyper_axis_tag <- function(spec) {
-  if (is.character(spec$tag) && length(spec$tag) == 1L && !is.na(spec$tag)) {
-    return(spec$tag)
-  }
-  if (.hyper_axis_is_log_scale(spec)) return("log")
-  dom <- .hyper_axis_domain(spec)
-  if (is.null(dom)) return("identity")
-  b <- dom$bounds
-  if (identical(b, c(0, 1))) return("logit01")
-  if (identical(b, c(-1, 1))) return("atanh")
-  if (identical(b, c(0, Inf))) return("log")
-  "identity"
+  .hyper_level_transform(spec)$tag
 }
 
-# Attach each axis's coordinate (`spec$tag`, read by `.hyper_axis_tag()`) from
-# a door's per-column transform tags, named by axis. An axis the door's
-# registry leaves NA, and a door that declined to tag its grid at all, keep the
-# spec's own reading.
-.hyper_specs_with_tags <- function(specs, tags) {
-  if (is.null(tags) || .k_is_decline(tags) || is.null(names(tags))) return(specs)
-  lapply(specs, function(sp) {
-    t <- if (sp$name %in% names(tags)) tags[[sp$name]] else NA_character_
-    if (!is.na(t)) sp$tag <- t
-    sp
-  })
+.hyper_level_transform <- function(spec) {
+  pt <- .hyper_axis_partition(spec)
+  if (!is.null(pt)) return(pt)
+  if (.hyper_axis_is_log_scale(spec)) .NL_DOMAIN_TRANSFORM$positive
+  else .NL_DOMAIN_TRANSFORM$unbounded
 }
 
 # The grid's own reading of an axis's location and spread, in the shape a
@@ -478,7 +455,7 @@
   w <- w / sum(w)
   lev <- sort(unique(v[cont]))
   box <- c(sum(w[v == lev[1L]]), sum(w[v == lev[length(lev)]])) / 2
-  dom <- .JOINT_AXIS_DOMAIN[[.hyper_axis_tag(spec)]] %||% NA_character_
+  dom <- .joint_tag_domains()[[.hyper_axis_tag(spec)]] %||% NA_character_
   ld <- as.numeric(log_marginal)
   ld[!is.finite(ld)] <- -Inf
   rc <- .nl_lq_reconstruct(v[cont], w[cont], dom,

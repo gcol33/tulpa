@@ -63,6 +63,7 @@
 test_that("an axis left on one node is recorded and, when unheld, warned", {
     res <- list(
         theta_grid = cbind(b1.sigma = c(0.5, 0.5, 0.5), b2.tau = c(1, 2, 4)),
+        blocks = list(list(type = "iid"), list(type = "icar")), axis_offsets = 0:2,
         weights = c(0.2, 0.5, 0.3),
         outer_axis_nodes = list(b1.sigma = c(0.25, 0.5, 1), b2.tau = c(1, 2, 4)))
     expect_identical(tulpa:::.nl_single_node_axes(res), "b1.sigma")

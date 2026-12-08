@@ -17,20 +17,25 @@
 #   Q_{i, i+1} = Q_{i+1, i} = -tau * rho
 skip_on_cran()
 
-make_ar1_tgmrf <- function(n, theta_grid_matrix, grid_span = NULL) {
+make_ar1_tgmrf <- function(n, theta_grid_matrix, grid_span = NULL, natural = FALSE) {
+  tau_prior <- .hp_axis_default("tau", list(type = "ar1"))$fn
+  rho_prior <- .hp_axis_default("rho", list(type = "ar1"))$fn
   blk <- tgmrf(
     Q = function(theta) {
-      tau <- exp(theta[1]); rho <- tanh(theta[2])
+      tau <- if (natural) theta[1] else exp(theta[1])
+      rho <- if (natural) theta[2] else tanh(theta[2])
       d <- c(tau, rep(tau * (1 + rho^2), n - 2L), tau)
       o <- rep(-tau * rho, n - 1L)
       M <- Matrix::bandSparse(n, k = c(-1L, 0L, 1L),
                               diagonals = list(o, d, o))
       methods::as(methods::as(M, "generalMatrix"), "CsparseMatrix")
     },
-    prior  = function(theta) 0,    # flat prior on theta so log_marginal at
-                                   # each grid point matches built-in AR1
-                                   # (which uses an implicit flat prior).
-    init   = c(log_tau = 0, atanh_rho = atanh(0.5)),
+    prior = if (natural) function(theta)
+      tau_prior(theta[1]) - log(theta[1]) + rho_prior(theta[2])
+      else function(theta) 0,
+    init = if (natural) c(precision = 1, dependence = 0.5)
+           else c(log_tau = 0, atanh_rho = atanh(0.5)),
+    theta_domain = if (natural) c(dependence = "correlation", precision = "positive"),
     grid_span = grid_span,
     name   = "ar1_user"
   )
@@ -67,7 +72,7 @@ test_that("tgmrf AR1 matches built-in AR1 modes", {
   tau_grid <- c(0.8, 1.2, 2.0)
   rho_grid <- c(0.2, 0.5, 0.7)
   gr <- expand.grid(tau = tau_grid, rho = rho_grid)
-  control <- list(max_iter = 100L, tol = 1e-10, axis_refine = "none")
+  control <- list(max_iter = 100L, tol = 1e-10)
 
   builtin <- tulpa_nested_laplace(
     y = y, n_trials = rep(1L, n), X = X,
@@ -82,9 +87,9 @@ test_that("tgmrf AR1 matches built-in AR1 modes", {
     control = control
   )
 
-  theta_grid_matrix <- cbind(log_tau = log(gr$tau),
-                             atanh_rho = atanh(gr$rho))
-  blk <- make_ar1_tgmrf(n, theta_grid_matrix)
+  theta_grid_matrix <- as.matrix(gr)
+  colnames(theta_grid_matrix) <- c("precision", "dependence")
+  blk <- make_ar1_tgmrf(n, theta_grid_matrix, natural = TRUE)
   user <- tulpa_nested_laplace(
     y = y, n_trials = rep(1L, n), X = X,
     prior = list(blk),
@@ -92,8 +97,14 @@ test_that("tgmrf AR1 matches built-in AR1 modes", {
     control = control
   )
 
-  expect_equal(unname(builtin$theta_grid), unname(as.matrix(gr)))
-  expect_equal(unname(user$theta_grid), unname(theta_grid_matrix))
+  expect_gt(nrow(builtin$theta_grid), nrow(gr))
+  expect_identical(unname(user$theta_grid), unname(builtin$theta_grid))
+  expect_equal(user$weights, builtin$weights)
+  expect_equal(user$log_evidence, builtin$log_evidence)
+  old_grid <- cbind(log_tau = log(gr$tau), atanh_rho = atanh(gr$rho))
+  undeclared <- tulpa_nested_laplace(y, rep(1L, n), X,
+    prior = make_ar1_tgmrf(n, old_grid), family = "poisson", control = control)
+  expect_identical(unname(undeclared$theta_grid), unname(old_grid))
   expect_equal(dim(user$modes), dim(builtin$modes))
 
   # z columns: 2..n+1.

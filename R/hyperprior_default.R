@@ -189,24 +189,17 @@ tulpa_spde_log_hyperprior <- function(range, sigma, sp, hyperprior = "proper") {
   as.numeric(p$prior_sigma %||% p$default_sigma_prior %||% .nl_scale_anchor())[1:2]
 }
 
-# The natural-scale interval a BLOCK defines one of its axes on, as
-# `c(lower, upper)`, or NULL where the block adds nothing to what the axis name
-# already fixes (`.NL_AXIS_DOMAIN`). The name `rho` is a BYM2 mixing weight on
-# (0, 1), a proper-CAR correlation on the adjacency eigenvalue interval, and an
-# AR1 or multi-output correlation on (-1, 1), so only the block can say which.
+# The natural support supplied by a bounded latent block. Proper CAR may
+# use the interval determined by the adjacency eigenvalues.
 # The uniform densities of `.hp_axis_default()` are normalised over this
 # interval, and the axis spec closes its outer cells inside it
 # (`.joint_axis_specs()`), so the prior and the cell measure hold one support.
 .hp_axis_support <- function(bare, block = list()) {
   type <- tolower(block$type %||% "")
-  b <- switch(paste(type, bare, sep = ":"),
-    "bym2:rho"       = c(0, 1),
-    "car_proper:rho" = block$rho_bounds %||% .nl_grid_par("car_rho", "bounds"),
-    "hsgp_mo:rho"    = c(-1, 1),
-    "ar1:rho"        = c(-1, 1),
-    if (identical(bare, "rho_car"))
-      block$rho_bounds %||% .nl_grid_par("car_rho", "bounds"))
-  if (is.null(b)) NULL else as.numeric(b)[1:2]
+  if (type == "car_proper" && bare %in% c("rho", "rho_car"))
+    return(as.numeric(block$rho_bounds %||% .nl_grid_par("car_rho", "bounds")))
+  domain <- .joint_block_domains(type, bare, block)
+  if (domain %in% c("unit", "correlation")) .NL_DOMAIN_TRANSFORM[[domain]]$bounds
 }
 
 # The upper tail a density on a field SD takes on the axis `bare` it is carried
@@ -553,11 +546,11 @@ tulpa_spde_log_hyperprior <- function(range, sigma, sp, hyperprior = "proper") {
 # cells laid as declared (`refining` tags the cells a refinement pass added),
 # keyed by `.hp_logchol_key()`. `complete` is FALSE when some block among the
 # grid's columns has no design, so its cells are boxes of no coordinates.
-.hp_grid_designs <- function(tg, refining = NULL) {
+.hp_grid_designs <- function(tg, refining = NULL, tgmrf_axes = NULL) {
   tg <- as.matrix(tg)
   declared <- if (length(refining) == nrow(tg)) !nzchar(refining)
               else rep(TRUE, nrow(tg))
-  d <- .hp_logchol_designs(tg[declared, , drop = FALSE])
+  d <- .hp_logchol_designs(tg[declared, , drop = FALSE], setdiff(colnames(tg), tgmrf_axes))
   ok <- vapply(d, function(x) !is.null(x$design), logical(1))
   list(designs = d[ok], complete = all(ok))
 }
@@ -594,9 +587,9 @@ tulpa_spde_log_hyperprior <- function(range, sigma, sp, hyperprior = "proper") {
 # `.hp_logchol_block_cols()` order and its "cpc" design record, keyed by
 # `.hp_logchol_key()`. These are the blocks a placement searches and lays in the
 # CPC coordinates.
-.hp_cpc_blocks <- function(cn) {
+.hp_cpc_blocks <- function(cn, tgmrf_axes = NULL) {
   out <- list()
-  lc <- cn[.hp_is_logchol_col(.axis_bare(cn))]
+  lc <- cn[!cn %in% tgmrf_axes & .hp_is_logchol_col(.axis_bare(cn))]
   for (pre in unique(.axis_label_prefix(lc))) {
     cols <- .hp_logchol_block_cols(cn, pre)
     if (is.null(cols) || length(cols) < 3L) next
@@ -716,11 +709,11 @@ tulpa_spde_log_hyperprior <- function(range, sigma, sp, hyperprior = "proper") {
 
 # A caller's `prior_sigma` is a density on a field's SD, and a field carries its
 # scale either as that SD (`sigma`) or as its precision (`tau`): one axis under
-# tau = sigma^-2 (`.JOINT_FIELD_SD_AXES`). The role reaches both spellings,
+# tau = sigma^-2. The role reaches both spellings,
 # and on a precision the density is carried by the change of variables,
 # |d sigma / d tau| = tau^(-3/2) / 2.
 .hp_role_axes <- function(role) {
-  if (identical(role, "sigma")) .JOINT_FIELD_SD_AXES else role
+  if (identical(role, "sigma")) c("sigma", "tau") else role
 }
 
 .hp_role_density_on <- function(fn, bare) {
@@ -772,10 +765,12 @@ tulpa_spde_log_hyperprior <- function(range, sigma, sp, hyperprior = "proper") {
     bare <- .axis_bare(col)
     bo   <- block_of(col)
     # A tgmrf block's own `prior(theta)` is its hyperprior, folded inside the
-    # kernel at every cell (`log_prior_theta_per_grid`), so nothing is added
-    # here and the axis is covered.
-    if (identical(tolower(bo$block$type %||% ""), "tgmrf")) {
-      return(list(fn = function(x) numeric(length(x))))
+    # kernel at every cell (`log_prior_theta_per_grid`).
+    if (!.axis_is_dispersion(col) && identical(tolower(bo$block$type %||% ""), "tgmrf")) {
+      domain <- .joint_block_domains("tgmrf", bare, bo$block)
+      # The kernel includes the prior density on theta. With cells measured
+      # in log(theta), carry that density by d theta / d log(theta).
+      return(list(fn = if (identical(domain, "positive")) log else function(x) numeric(length(x))))
     }
     role <- if (.axis_is_dispersion(col)) "phi"
             else if (identical(bare, "alpha")) "alpha"
@@ -784,16 +779,15 @@ tulpa_spde_log_hyperprior <- function(range, sigma, sp, hyperprior = "proper") {
     fn <- if (is.na(role)) NULL else
       .hp_role_density_on(user_fn(role, bo$index), bare)
     if (!is.null(fn)) {
-      log_scale <- isTRUE(.hyper_axis_scale(bare))
       is_alpha  <- identical(role, "alpha")
       return(c(if (identical(role, "sigma")) .hp_sd_density_tail(bare, bo$block),
                list(support = .hp_axis_support(bare, bo$block), fn = function(x) {
-        lp <- .hyper_prior_carry(x, fn, log_scale, "natural")
+        lp <- .hyper_prior_carry(x, fn, TRUE, "natural")
         # The copy scale's zero is its declared point mass, which the density
         # does not describe (gcol33/tulpa#624, gcol33/tulpa#626).
         if (is_alpha) {
           lp[.hyper_is_atom_level(x, list(atom_mass = copy_atom_mass,
-                                          log_scale = log_scale))] <- 0
+                                          log_scale = TRUE))] <- 0
         }
         lp
       })))

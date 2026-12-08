@@ -1034,20 +1034,19 @@
 # declared atom mass, and the caller's hyperprior roles
 # (`.joint_multi_hp_specs()`), with each free-covariance block measured under
 # the design `logchol` declares (`.joint_multi_declared_axes()`), and a tgmrf
-# block's axes measured on the natural coordinate it declares them on
-# (`.nl_linear_axes()` over `blocks`). The one construction behind the weights
+# block's axes measured on their declared coordinate
+# (`.nl_tgmrf_axes()` over `blocks`). The one construction behind the weights
 # and the screen that ranks the cells before any is solved.
 .joint_multi_measure_specs <- function(grid, folded_axes, joint_grid,
                                        axis_offsets, B, fn_sigma, fn_alpha,
                                        fn_phi, copy_slab, copy_atom_mass,
                                        logchol, axis_refine = NULL,
                                        axis_support = NULL, blocks = NULL) {
+    layout <- list(theta_grid = joint_grid, blocks = blocks, axis_offsets = axis_offsets)
     specs <- .joint_axis_specs_from_grid(
         grid, copy_slab = copy_slab, folded_axes = folded_axes,
         logchol = logchol, axis_refine = axis_refine,
-        linear_axes = .nl_linear_axes(list(theta_grid = joint_grid,
-                                           blocks = blocks,
-                                           axis_offsets = axis_offsets)),
+        tgmrf_axes = .nl_tgmrf_axes(layout), domains = .joint_grid_domains(layout),
         axis_support = axis_support)
     specs <- lapply(specs, function(sp) {
         if (!is.null(sp$atom_mass)) sp$atom_mass <- copy_atom_mass
@@ -1119,6 +1118,7 @@
     named <- colnames(joint_grid)[vapply(entries, function(e) e[["col"]],
                                          integer(1))]
     lapply(specs, function(sp) {
+        if (isTRUE(sp$block_declared)) return(sp)
         j <- match(sp$name, named)
         if (is.na(j)) return(sp)
         # The joint driver's hyperprior families are densities on the axis's
@@ -1170,7 +1170,7 @@
 # free-covariance block's design. Read off the declared per-block grids rather
 # than any evaluated grid, so the tensor, a CCD design and every batch the driver
 # evaluates share one answer.
-.joint_multi_declared_axes <- function(block_grids, axis_names,
+.joint_multi_declared_axes <- function(block_grids, axis_names, blocks,
                                        phi_axes = NULL) {
     offsets <- cumsum(c(0L, vapply(block_grids, ncol, integer(1))))
     latent  <- character(0)
@@ -1179,9 +1179,11 @@
         if (!ncol(block_grids[[b]])) next
         g <- block_grids[[b]]
         colnames(g) <- as.character(axis_names)[(offsets[b] + 1L):offsets[b + 1L]]
-        d <- .hp_declare(g)
-        latent  <- c(latent, d$axes)
-        logchol <- c(logchol, d$logchol)
+        axes <- .hp_integrated_axes(g)
+        latent <- c(latent, axes)
+        if (tolower(blocks[[b]]$type) %in% c("mcar", "miid")) {
+            logchol <- c(logchol, .hp_logchol_designs(g, axes))
+        }
     }
     phi <- if (length(phi_axes)) {
         active <- vapply(phi_axes, function(v) length(unique(v)) > 1L, logical(1))
@@ -1477,7 +1479,13 @@
     grids <- lapply(per_block, function(x) x$grid)
     list(
         grids        = grids,
-        prepared     = lapply(per_block, function(x) x$prepared),
+        prepared     = lapply(per_block, function(x) {
+            block <- x$prepared
+            axes <- colnames(x$grid)
+            block$theta_domain <- stats::setNames(
+                .joint_block_domains(tolower(block$type), axes, block), axes)
+            block
+        }),
         axis_offsets = as.integer(c(0L, cumsum(vapply(grids, ncol, integer(1))))),
         axis_names   = unlist(lapply(seq_along(grids), function(b) {
             cn <- colnames(grids[[b]])
@@ -1666,7 +1674,7 @@
     phi_axes <- .normalise_phi_grid(phi_grid, arm_names)
     has_phi  <- !is.null(phi_axes) &&
                 any(vapply(phi_axes, length, integer(1)) > 0L)
-    hp_declared  <- .joint_multi_declared_axes(block_grids, axis_names, phi_axes)
+    hp_declared  <- .joint_multi_declared_axes(block_grids, axis_names, prepared, phi_axes)
 
     # How far each axis may be refined follows from where its nodes came from
     # (`.joint_axis_refine_modes_by()`):
@@ -1678,13 +1686,17 @@
     refine_axes <- c(as.character(axis_names),
                      if (has_phi) paste0("phi_", names(phi_axes)[
                          vapply(phi_axes, length, integer(1)) > 0L]))
-    refine_tags <- stats::setNames(.joint_axis_tags_raw(list(
-        theta_grid = matrix(numeric(0), 0L, length(refine_axes),
-                            dimnames = list(NULL, refine_axes)),
-        axis_offsets = axis_offsets, blocks = prepared)), refine_axes)
-    refine_eligible <- function(a)
-        .joint_axis_refine_eligible(a, logchol = hp_declared$logchol,
-                                    tag = refine_tags[[a]])
+    layout <- list(theta_grid = matrix(numeric(0), 0L, length(refine_axes),
+                                       dimnames = list(NULL, refine_axes)),
+                   axis_offsets = axis_offsets, blocks = prepared)
+    domains <- .joint_grid_domains(layout)
+    declared_axes <- .nl_tgmrf_axes(layout)
+    refine_eligible <- function(a) {
+        lc <- hp_declared$logchol[[.hp_logchol_key(.axis_label_prefix(a))]]
+        tensor <- a %in% declared_axes || !.hp_is_logchol_col(.axis_bare(a)) ||
+            !is.null(lc$design)
+        .joint_axis_refine_eligible(domains[[a]], tensor)
+    }
     axis_is_stated <- function(a) .joint_multi_axis_is_stated(
         a, prior_list, grid_auto, copy, as.integer(cp$copy_blocks_zero) + 1L,
         phi_grid, arm_names, phi_auto)
@@ -2199,9 +2211,6 @@
             fn_sigma, fn_alpha, fn_phi, copy_slab, copy_atom_mass,
             logchol = view$logchol, axis_refine = axis_refine_modes,
             axis_support = hp_base$support, blocks = prepared)
-        refine_specs <- .hyper_specs_with_tags(refine_specs, .joint_axis_tags_raw(
-            list(theta_grid = view$grid, axis_offsets = axis_offsets,
-                 blocks = prepared)))
         ref <- .joint_refine_outer_grid(
             view$grid, grid_lm, grid_extras, refine_specs,
             function(new_cells, ...) refine_kernel(view$to_columns(new_cells), ...),
@@ -2366,7 +2375,8 @@
         # tensor is evenly spaced wherever refinement engages, so one cell's
         # measure serves every node; an uneven base has no single value to share.
         base_specs <- .joint_axis_specs_from_grid(
-            base_grid, copy_slab = copy_slab,
+            base_grid, copy_slab = copy_slab, domains = domains,
+            tgmrf_axes = .nl_tgmrf_axes(layout),
             folded_axes = res$log_hyperprior_axes,
             axis_support = res$log_hyperprior_support)
         base_lq <- .hyper_log_quad_weights(base_grid, base_specs, absolute = TRUE)
@@ -2869,7 +2879,7 @@
     support <- match.arg(support)
     within  <- .nl_within_cell_mode(within)
     # The block layout the per-axis reads find each axis's block through
-    # (`.nl_linear_axes()`).
+    # (`.nl_tgmrf_axes()`).
     res$blocks       <- res$blocks %||% prepared
     res$axis_offsets <- res$axis_offsets %||% axis_offsets
     # An outer quadrature that carries its own posterior (`outer_posterior`, the
@@ -2931,10 +2941,9 @@
     # Supplied whatever the support: a moment rule needs the domain to form its
     # interval at all, and a density read needs it to place its outer cell edges
     # inside the quantity's own support.
-    geo <- .joint_axis_geometry(list(theta_grid = joint_grid,
-                                     axis_offsets = axis_offsets,
-                                     blocks = prepared,
-                                     axis_support = res$axis_support))
+    layout <- list(theta_grid = joint_grid, axis_offsets = axis_offsets,
+                   blocks = prepared, axis_support = res$axis_support)
+    geo <- .joint_axis_geometry(layout)
     qs <- .nl_axis_quantiles(joint_grid, res$log_marginal,
                               res$refining_axis, weights = int_weights,
                               log_quad = if (is.null(int_weights)) res$log_quad,
@@ -2951,7 +2960,8 @@
     # block was declared a tensor in some coordinates (`.hp_logchol_design()`):
     # the cells are boxes of those coordinates, so the within-cell read runs
     # there and each point goes back to the log-Cholesky columns.
-    lc <- .hp_grid_designs(joint_grid, res$refining_axis)
+    tgmrf_axes <- .nl_tgmrf_axes(layout)
+    lc <- .hp_grid_designs(joint_grid, res$refining_axis, tgmrf_axes)
     lc_tensor <- length(lc$designs) > 0L && lc$complete
     res$hyper_derived <- .logchol_grid_derived_summary(
         joint_grid, w, support,
@@ -2962,6 +2972,6 @@
                                   specs = .hp_specs_off_designs(
                                       res$outer_axis_specs, joint_grid,
                                       lc$designs)),
-        designs = lc$designs)
+        designs = lc$designs, tgmrf_axes = tgmrf_axes)
     .nl_attach_interval_provenance(res, qs, joint_grid, geo$domain, geo$atom)
 }

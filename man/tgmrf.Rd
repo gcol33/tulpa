@@ -15,7 +15,8 @@ tgmrf(
   grid_span = NULL,
   obs_idx = NULL,
   name = NULL,
-  n_grid = NULL
+  n_grid = NULL,
+  theta_domain = NULL
 )
 
 \method{print}{tgmrf}(x, ...)
@@ -31,7 +32,8 @@ to infer \code{n_latent} and capture the sparsity pattern.}
 \item{prior}{A function \verb{function(theta)} returning a numeric scalar --
 the log-prior density at \code{theta}, \code{-Inf} outside its support. \code{theta} is
 the coordinate this density is written in, and its support is the
-support of every fit: no other argument restricts \code{theta}.}
+support of the model. A declared \code{theta_domain} describes that support
+to the outer grid.}
 
 \item{init}{Numeric vector of starting values for \code{theta}. Names, if
 present, become the canonical theta names.}
@@ -63,7 +65,15 @@ observation per latent slot, in row order.}
 per theta axis on the nested-Laplace path (length 1, recycled, or
 \code{length(init)}), each at least 2. \code{NULL} (default) takes the engine's
 default node count. The axis spans \code{grid_span} where supplied, else
-\code{init} plus or minus a fixed half-width. Unused by NUTS / VI.}
+a fixed half-width around \code{init} on the domain's placement coordinate.}
+
+\item{theta_domain}{Optional named character vector giving the support of
+selected parameters in the coordinates received by \code{Q} and \code{prior}.
+Use \code{"positive"} for (0, Inf), \code{"correlation"} for (-1, 1), \code{"unit"}
+for (0, 1), or \code{"unbounded"} for the real line. The outer grid places
+levels on log, atanh, logit, or identity coordinates, respectively.
+Undeclared parameters keep their natural coordinate and receive no
+refinement levels. The prior remains a density on the supplied theta.}
 
 \item{x}{A \code{tgmrf} block.}
 

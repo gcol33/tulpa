@@ -85,31 +85,31 @@
     # Field amplitude (SD) of an areal / iid latent block. The engine's most
     # widely shared axis: bym2 and iid in the registry, all three single-block
     # joint areal backends, and every multi-block copy block's donor axis.
-    field_sd       = list(lo = 0.1,  hi = 3,    n = 5L),
+    field_sd       = list(domain = "positive", lo = 0.1,  hi = 3,    n = 5L),
 
     # Intrinsic-GMRF precision (icar / rw1 / rw2). Wide (two decades) and
     # 9-node because a precision posterior on an intrinsic field is poorly
     # located a priori -- there is no scale in the prior to anchor it.
-    gmrf_tau       = list(lo = 0.3,  hi = 30,   n = 9L),
+    gmrf_tau       = list(domain = "positive", lo = 0.3,  hi = 30,   n = 9L),
 
     # Proper-CAR precision: the same decade span at 5 nodes, because the axis
     # is crossed with a correlation axis (a 9 x 5 tensor is 45 inner solves).
-    car_tau        = list(lo = 0.3,  hi = 30,   n = 5L),
+    car_tau        = list(domain = "positive", lo = 0.3,  hi = 30,   n = 5L),
 
     # AR1 precision: narrower than the intrinsic axis -- a stationary AR1 field
     # has a finite marginal variance, so the plausible precision range is
     # tighter -- and crossed with `ar1_rho`.
-    ar1_tau        = list(lo = 0.5,  hi = 20,   n = 5L),
+    ar1_tau        = list(domain = "positive", lo = 0.5,  hi = 20,   n = 5L),
 
     # GP marginal variance and lengthscale, shared by nngp and hsgp (the same
     # Matern covariance under two approximations, so the same default support).
-    gp_var         = list(lo = 0.05, hi = 2,    n = 5L),
-    gp_lengthscale = list(lo = 0.05, hi = 1.5,  n = 5L),
+    gp_var         = list(domain = "positive", lo = 0.05, hi = 2,    n = 5L),
+    gp_lengthscale = list(domain = "positive", lo = 0.05, hi = 1.5,  n = 5L),
 
     # Multi-output HSGP: 4 axes cross into one tensor, so each is coarse (3
     # nodes) and narrow -- 3^4 = 81 cells at these settings already.
-    mo_field_sd    = list(lo = 0.3,  hi = 1.5,  n = 3L),
-    mo_lengthscale = list(lo = 0.1,  hi = 1.0,  n = 3L),
+    mo_field_sd    = list(domain = "positive", lo = 0.3,  hi = 1.5,  n = 3L),
+    mo_lengthscale = list(domain = "positive", lo = 0.1,  hi = 1.0,  n = 3L),
 
     # Copy coefficient (the scale at which one arm's field is transferred to
     # another). Exact 0 is prepended so the no-transfer base model is IN the
@@ -122,7 +122,7 @@
     # beta arm, n_sim = 300, family-wise 95% band): 9/11 and 7/11 parameters
     # inside at J = 3 / 10 with five nodes, 11/11 at both with nine, and 11/11
     # again with 21 at twice the wall time (gcol33/tulpa#858).
-    copy_alpha     = list(lo = 0.1,  hi = 3,    n = 9L, prepend = 0),
+    copy_alpha     = list(domain = "positive_atom", lo = 0.1,  hi = 3,    n = 9L, prepend = 0),
 
     # BYM2 mixing weight: proportion of the field variance that is spatially
     # structured. Nodes placed at interpretable proportions, weighted toward
@@ -141,15 +141,15 @@
     # 95% level, 0.189 -> 0.088 at 80% and 0.081 -> 0.099 at 50%, mean |median
     # bias| 0.058 -> 0.041, at a mean 95% width of 0.494 against 0.487 -- so the
     # span is not bought with wider intervals.
-    bym2_rho       = list(nodes = c(0.2, 0.5, 0.8, 0.95, 0.99, 0.999)),
+    bym2_rho       = list(domain = "unit", nodes = c(0.2, 0.5, 0.8, 0.95, 0.99, 0.999)),
 
     # AR1 autocorrelation: nodes concentrated near 1, where the temporal
     # likelihood changes fastest.
-    ar1_rho        = list(nodes = c(0.0, 0.4, 0.7, 0.9, 0.97)),
+    ar1_rho        = list(domain = "correlation", nodes = c(0.0, 0.4, 0.7, 0.9, 0.97)),
 
     # Multi-output cross-field correlation: symmetric about 0 (no sign is
     # expected a priori), coarse for the same tensor-size reason as above.
-    mo_rho         = list(nodes = c(-0.4, 0.0, 0.4)),
+    mo_rho         = list(domain = "correlation", nodes = c(-0.4, 0.0, 0.4)),
 
     # MCAR / miid free Sigma: nodes are placed in the marginal SDs and the
     # canonical partial correlations and converted to log-Cholesky (see
@@ -187,7 +187,7 @@
     # the weighted field even though the PC prior disfavours it.
     # `centre_range` places the range axis on a block that carries neither a
     # range prior nor coordinates; its range axis then declines a density.
-    spde_registry = list(data_dependent = TRUE, n = 5L, span = 1.4,
+    spde_registry = list(domain = "positive", data_dependent = TRUE, n = 5L, span = 1.4,
                          centre_range = 1),
 
     # SPDE range / marginal SD of a fit_spde() field: the first-pass axes the
@@ -1681,48 +1681,6 @@ tulpa_grid_axis <- function(key, n = NULL) .nl_grid_axis(key, n)
 )
 
 .nl_axis_refine <- function(par) .settings_get(.NL_AXIS_REFINE, par, "axis-refinement setting")
-
-# --- natural domain of a bounded outer axis ----------------------------------
-#
-# The set of values an axis's parameter is DEFINED on. This is a fact of the
-# parameterisation, not of any grid: a proper-CAR precision `Q = D - rho W` is
-# positive definite only for `rho < 1 / lambda_max`, and `lambda_max(D^-1 W)` is
-# 1 on any connected graph, so 1 bounds that axis above whatever the adjacency
-# is. A quadrature rule may place its nodes anywhere inside such a domain, but
-# the cell EDGES it closes the outermost nodes with are an extrapolation half a
-# node step past them, and an extrapolation has no reason of its own to stay
-# inside. Declaring the domain is what lets `.hyper_axis_support()` refuse to
-# report a support outside it (gcol33/tulpa#657), so the class of bug is
-# unreachable rather than repaired one axis at a time.
-#
-# Keyed on the BARE axis name -- a multi-block grid prefixes its columns with
-# the block that owns them (`b1.rho_car`) -- so every claim here has to hold for
-# that name on every path that uses it. `rho` names four different parameters
-# across the families: the BYM2 mixing weight on (0, 1), the proper-CAR
-# correlation on the adjacency eigenvalue interval, the AR1 autocorrelation and
-# a multi-output cross-field correlation on (-1, 1). Their upper end is 1 in all
-# four; their lower ends disagree (0, `1 / lambda_min`, -1), and `1 / lambda_min`
-# can sit below -1, so only the upper end is stated here. A spec built by a
-# block that knows which of the four it holds declares the tighter interval
-# itself through `hyper_axis_spec(bounds = )`, and the two are intersected.
-#
-# `open` says whether the endpoint is a member of the domain. Every endpoint
-# here is open: it is the value at which the parameterisation degenerates -- a
-# singular `Q` at `rho = 1`, a zero scale -- so a support reaching it is one no
-# sampler can be handed. A closed endpoint would be one the model can be
-# evaluated AT; the field exists so such an axis is expressible in this table
-# rather than as a branch in the support rule.
-#
-# `.positive` is not an axis name (the leading dot marks a pseudo-entry, as in
-# `.NL_FAMILY_AXES`): it is the domain of every axis integrated in log.
-# `.hyper_axis_scale()` already holds which names those are, and a quantity
-# integrated in log is a positive one, so membership is read off that function
-# rather than from a second name list drifting against it.
-.NL_AXIS_DOMAIN <- list(
-    rho       = list(bounds = c(-Inf, 1),  open = c(TRUE, TRUE)),
-    rho_car   = list(bounds = c(-Inf, 1),  open = c(TRUE, TRUE)),
-    .positive = list(bounds = c(0, Inf),   open = c(TRUE, TRUE))
-)
 
 # --- joint CCD placement cost ------------------------------------------------
 #

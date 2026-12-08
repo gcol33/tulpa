@@ -41,7 +41,8 @@ test_that("a tgmrf block's axis is read off the posterior, not the start box", {
     blk <- function() tgmrf(
         Q = function(theta) Matrix::Diagonal(G, exp(-2 * theta[1])),
         prior = function(theta) stats::dnorm(theta[1], 0, 1, log = TRUE),
-        init = c(log_sigma = 0), obs_idx = g, name = "iid")
+        init = c(log_sigma = 0), theta_domain = c(log_sigma = "unbounded"),
+        obs_idx = g, name = "iid")
     fit_with <- function(b, control = list()) suppressWarnings(tulpa(
         y ~ x + latent(b), data = d, family = "poisson",
         mode = "nested_laplace", control = control))

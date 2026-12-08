@@ -99,12 +99,13 @@ test_that("tgmrf_cpp() compiles, registers, and fits a periodic-AR1 sim", {
     cpp_file = cpp_file,
     id       = "tgmrf_periodic_ar1",
     init     = init,
-    grid_span = grid_span,
+    grid_span = grid_span, theta_domain = c(log_sigma = "unbounded"),
     name     = "periodic_ar1_cpp"
   )
 
   expect_s3_class(blk, "tgmrf")
   expect_s3_class(blk, "tulpa_latent_block")
+  expect_identical(blk$theta_domain, c(log_sigma = "unbounded"))
   expect_identical(blk$backend, "cpp")
   expect_identical(blk$cpp_id, "tgmrf_periodic_ar1")
   expect_identical(blk$n_latent, n)

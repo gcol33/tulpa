@@ -75,7 +75,7 @@
                       axis_offsets[b])
     bare <- .axis_bare(axis_names[span])
     if (type == "iid") {
-      j <- match(TRUE, bare %in% .JOINT_FIELD_SD_AXES)
+      j <- match(TRUE, bare %in% .hp_role_axes("sigma"))
       if (is.na(j) || length(span) != 1L) refuse("an iid block without one scale axis")
       w <- if (is.null(spec$svc_weight)) rep(1, N) else spec$svc_weight[[1L]]
       Z[[b]] <- matrix(as.numeric(w), N, 1L)

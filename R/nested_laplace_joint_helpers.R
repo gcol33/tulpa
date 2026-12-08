@@ -318,59 +318,10 @@
     axes
 }
 
-# Which axes the joint refinement machinery can place nodes on at all. This is
-# a property of the DRIVER -- a block's positive scales (`.JOINT_POS_AXES`: the
-# field SD, a GP variance, lengthscale or range), its correlation, the copy
-# coefficient and the per-arm dispersions are the axes its passes know how to
-# propose on, each on a coordinate the transform registry names -- not of where
-# the nodes came from, which is the separate question
-# `.joint_multi_axis_is_stated()` answers.
-#
-# A multi-block grid prefixes the axes a block owns (`b2.sigma`) and leaves the
-# per-arm dispersions bare (`phi_<arm>`), so a `phi_`-prefixed name is a
-# dispersion only when no block prefix is present: `b1.phi_gp` is a block's own
-# lengthscale. The field SD is `sigma` on a field-SD parameterisation and `tau`
-# on a precision one, and the two are one axis under `tau = 1 / sigma^2`. A
-# field's `rho` (a BYM2 mixing weight, an AR(1) autocorrelation) or `rho_car`
-# (a proper-CAR correlation) takes the passes' points on the coordinate its
-# mode is tagged with, logit or atanh, which keeps every point inside its open
-# interval.
-.JOINT_FIELD_SD_AXES <- c("sigma", "tau")
-# Positive-scale axes integrated on the log scale (theta = exp(u), Jacobian
-# d theta / d u = theta, log-Jacobian u). Per-arm dispersion axes carry the
-# `phi_` prefix and join this set by name.
-.JOINT_POS_AXES <- c("sigma", "tau", "sigma2", "phi_gp", "ell", "lengthscale",
-                     "range", "sigma_spatial", "sigma_occ", "sigma_pos",
-                     "sigma_1", "sigma_2")
-.JOINT_REFINABLE_BLOCK_AXES <- c(.JOINT_POS_AXES, "alpha", "rho", "rho_car")
-
-#
-# The registry door refines its field SD axes only
-# (`.nl_refinable_registry_axes()`, `.JOINT_FIELD_SD_AXES`).
-#
-# A free-covariance block's column takes levels when the block's declared grid
-# is a tensor in some coordinates (`.hp_logchol_designs()` record of the fit):
-# the refinement runs on the grid in those coordinates (`.hp_design_view()`),
-# so a level is a level of the declared tensor, in its own measure.
-#
-# `tag` is the coordinate the transform registry gives the axis for the block
-# that owns it (`.joint_axis_tags_raw()`), NA where it names none or the caller
-# has no block layout to read it from. An axis the registry gives a coordinate
-# is refinable whatever it is called: a tgmrf block's theta is the coordinate
-# its own prior is a density on, the identity, and its axes carry the names
-# the block chose.
-.joint_axis_refine_eligible <- function(axis, logchol = NULL,
-                                        tag = NA_character_) {
-    if (.axis_has_block(axis)) {
-        bare <- .axis_bare(axis)
-        if (.hp_is_logchol_col(bare)) {
-            d <- logchol[[.hp_logchol_key(.axis_label_prefix(axis))]]
-            return(!is.null(d$design))
-        }
-        return(!is.na(tag) || bare %in% .JOINT_REFINABLE_BLOCK_AXES)
-    }
-    !is.na(tag) || axis %in% .JOINT_REFINABLE_BLOCK_AXES ||
-        .axis_is_dispersion(axis)
+# A declared domain admits refinement. A free covariance also needs a
+# tensor design on which an added point represents a level.
+.joint_axis_refine_eligible <- function(domain, tensor = TRUE) {
+    !is.na(domain) & tensor
 }
 
 # One entry of the user-facing `phi_grid` argument, by arm name. The argument is
@@ -411,7 +362,7 @@
 # both joint drivers resolve their modes through, each supplying only how it
 # reads provenance off its own call.
 .joint_axis_refine_modes_by <- function(axes, is_stated, user = NULL,
-                                        eligible = .joint_axis_refine_eligible) {
+                                        eligible = function(a) TRUE) {
     out <- stats::setNames(rep("none", length(axes)), axes)
     for (a in axes) {
         if (!eligible(a)) next
@@ -481,7 +432,7 @@
 # cannot place any on: a knob that quietly does nothing is how a caller comes to
 # believe a range was honoured when it was not.
 .joint_check_axis_refine <- function(x, axis_names,
-                                     eligible_fn = .joint_axis_refine_eligible) {
+                                     eligible_fn) {
     if (is.null(x)) return(NULL)
     if (is.list(x)) x <- unlist(x, use.names = TRUE)
     if (!is.character(x) || !length(x) || anyNA(x)) {
@@ -527,27 +478,15 @@
 # The mode one axis ends up at. Absent provenance -- a spec list rebuilt from an
 # assembled grid, which no refinement pass reads -- keeps the driver's
 # eligibility as the answer.
-.joint_axis_refine_mode <- function(axis_refine, axis) {
+.joint_axis_refine_mode <- function(axis_refine, axis, eligible) {
     if (!is.null(axis_refine) && axis %in% names(axis_refine)) {
         return(as.character(axis_refine[[axis]]))
     }
-    if (.joint_axis_refine_eligible(axis)) .nl_axis_refine("placed") else "none"
+    if (eligible) .nl_axis_refine("placed") else "none"
 }
 
-# Generic axis-spec adapter (Step 3).
-#
-# Builds the list of `hyper_axis_spec` objects the generic refinement / consistency
-# helpers (`R/hyper_grid_refine.R`) consume from the joint driver's paired-vector
-# `grids` + copy state. The spec's `grid` field is informational (refinement reads
-# the per-cell axis values from `theta_grid[, axis]` directly), but populating it
-# with the sorted unique levels keeps the spec object self-describing.
-#
-# Hardcoded metadata captures what the legacy joint helpers `.axis_is_log_scale`,
-# `.axis_bounds`, `.axis_refinement_order` encoded by name -- the same set, in
-# one place. `axis_refine` carries the one piece of metadata that is NOT a
-# property of the axis's name: how far each axis may be refined, which follows
-# from where its nodes came from and so is resolved by
-# `.joint_axis_refine_modes_by()` in the driver.
+# Per-axis specs for the cell measure and refinement passes. Block and arm
+# declarations supply the domain; node provenance supplies the refinement mode.
 # `user_priors` carries the caller's regularizing hyperpriors, named by the axis
 # each applies to (`sigma`, `alpha`, `phi` -- the last matching every `phi_<arm>`
 # axis), matching how `.joint_hyperprior()` folds them into `log_marginal`. An axis with one keeps the flat-over-declared-span measure,
@@ -560,37 +499,36 @@
                               copy_slab = "exponential",
                               axis_refine = NULL,
                               folded_axes = NULL,
-                              linear_axes = NULL,
-                              axis_support = NULL) {
+                              tgmrf_axes = NULL,
+                              axis_support = NULL, domains = NULL) {
     copy_slab <- .hyper_check_copy_slab(copy_slab)
     axes <- .joint_spec_axis_names(grids, cp)
+    # A matrix supplied on its own uses the public column convention.
+    if (is.null(domains)) {
+        domains <- stats::setNames(rep(NA_character_, length(axes)), axes)
+        for (a in setdiff(axes, tgmrf_axes)) {
+            bounds <- .hyper_bounds_meet(.hyper_spec_bounds(.axis_bare(a)),
+                                         axis_support[[a]], grids[[a]])
+            axis_support[a] <- list(bounds)
+            domains[a] <- if (.axis_is_copy(a)) "positive_atom" else .nl_domain_of_bounds(bounds)
+        }
+    }
     lapply(axes, function(a) {
-        # The scale, the domain and the point-mass metadata of an engine-named
-        # axis are resolved on its hyperparameter name (`.axis_bare()`): an
-        # axis's support does not change because the block it is laid on is
-        # the second one. Which axes refine, and in what order, stays keyed on
-        # the full label. `linear_axes` are axes whose block declares them on
-        # their own natural coordinate whatever they are called (a tgmrf()
-        # block's theta, `.nl_linear_axes()`): nothing keyed on a name applies
-        # to them, and an `alpha` among them is that block's coordinate, never
-        # the copy scale.
         bare <- .axis_bare(a)
-        block_declared <- a %in% linear_axes
-        copy <- .axis_is_copy(a, linear_axes)
-        scale_known <- if (block_declared) FALSE else .hyper_axis_scale(bare)
-        log_scale <- isTRUE(scale_known)
-        # `axis_support` is the interval the block that owns the axis defines it
-        # on (the hyperprior record's `support`, keyed by the full axis name),
-        # which the name alone cannot give: `rho` is a BYM2 mixing weight on
-        # (0, 1) in one family and a correlation reaching below zero in others.
-        bounds <- .hyper_bounds_meet(if (!block_declared) .hyper_spec_bounds(bare),
+        block_declared <- a %in% tgmrf_axes
+        copy <- .axis_is_copy(a, tgmrf_axes)
+        domain <- unname(domains[a])
+        bounds <- .hyper_bounds_meet(.NL_DOMAIN_TRANSFORM[[domain]]$bounds,
                                      axis_support[[a]], grids[[a]])
+        log_scale <- domain %in% c("positive", "positive_atom")
+        unweighted <- !block_declared && ((is.na(domain) && is.null(bounds)) ||
+            (identical(domain, "unbounded") && .hp_is_logchol_col(bare)))
         # How far refinement may move this axis: whether it participates at all,
         # and whether it may place a node past the nodes it was given. Both come
         # from `axis_refine`, resolved from the caller's provenance one level up
         # -- deciding by axis NAME would opt a caller's stated nodes into being
         # extended (gcol33/tulpa#658).
-        mode <- .joint_axis_refine_mode(axis_refine, a)
+        mode <- .joint_axis_refine_mode(axis_refine, a, .joint_axis_refine_eligible(domain))
         # A free-covariance block that folds no density (a flat hyperprior)
         # carries the flat measure on its CPC coordinates, a log SD or an atanh
         # partial correlation, which is improper on each of them: the support
@@ -624,7 +562,8 @@
         spec$block_declared <- block_declared
         # An axis this table does not classify keeps equal node weights, which
         # is what the engine integrated before any coordinate was declared.
-        if (is.na(scale_known)) spec$unweighted <- TRUE
+        spec$domain <- domain
+        if (unweighted) spec$unweighted <- TRUE
         # A flat measure on a log axis is improper, so the support is a prior
         # choice. The incoming grid is what the user declared, so the support is
         # its span widened by half a node step at each end: that is the region
@@ -670,10 +609,8 @@
     })
 }
 
-# Axis specs for a grid that is already assembled, keyed off its column names.
-# The multi-block driver builds its grid before any spec list exists, so it
-# recovers the same metadata from the columns rather than carrying a second
-# description of the same axes. `logchol` is each free-covariance block's
+# The assembled grid supplies nodes, the layout supplies block domains, and
+# `logchol` supplies each free-covariance block's
 # declared design (`.hp_logchol_designs()`), stamped on the block's specs as
 # `logchol_design`; it defaults to the design `theta_grid` itself declares, and a
 # caller measuring a grid it did not declare -- a subset of the declared tensor
@@ -681,9 +618,8 @@
 #' Rebuild axis specs from an already-assembled outer grid
 #'
 #' Rebuilds each axis's declared spec (support, log/linear coordinate,
-#' prior) from a `theta_grid`'s columns, keyed off column names -- the same
-#' metadata the multi-block joint driver recovers rather than carrying a
-#' second description of the axes it already assembled. A column holding one
+#' prior) using the column convention for a standalone matrix. Fitted models
+#' obtain their domains from the block that owns each axis. A column holding one
 #' value across every cell is treated as a fixed setting rather than an axis
 #' (e.g. a fixed NB-size node) and dropped. Intended for a caller that needs
 #' an axis's declared span, coordinate or prior off a settled grid without
@@ -737,8 +673,8 @@ tulpa_joint_axis_specs_from_grid <- function(
                                         folded_axes = NULL,
                                         logchol = .hp_logchol_designs(theta_grid),
                                         axis_refine = NULL,
-                                        linear_axes = NULL,
-                                        axis_support = NULL) {
+                                        tgmrf_axes = NULL,
+                                        axis_support = NULL, domains = NULL) {
     if (is.null(theta_grid) || is.null(colnames(theta_grid))) return(NULL)
     theta_grid <- as.matrix(theta_grid)
     grids <- stats::setNames(
@@ -756,10 +692,10 @@ tulpa_joint_axis_specs_from_grid <- function(
     specs <- .joint_axis_specs(grids, list(has_copy = TRUE), copy_slab = copy_slab,
                                folded_axes = folded_axes,
                                axis_refine = axis_refine,
-                               linear_axes = linear_axes,
+                               tgmrf_axes = tgmrf_axes, domains = domains,
                                axis_support = axis_support)
     lapply(specs, function(sp) {
-        if (.hp_is_logchol_col(.axis_bare(sp$name))) {
+        if (!isTRUE(sp$block_declared) && .hp_is_logchol_col(.axis_bare(sp$name))) {
             sp$logchol_design <- logchol[[.hp_logchol_key(.axis_label_prefix(sp$name))]]
         }
         sp
