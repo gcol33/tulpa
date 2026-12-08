@@ -1,6 +1,6 @@
 # latent_effects() reads a latent(tgmrf()) block's per-coordinate posterior as
 # the grid mixture of each cell's loading, the construction field_effects()
-# uses. The mixture means are linear in the cell modes, so the fixed part, the
+# uses. The mixture means are linear in the cell means, so the fixed part, the
 # field and the block add up to the in-sample linear predictor's mean exactly.
 
 test_that("latent_effects() returns the block's mixture and adds up to eta", {
@@ -28,10 +28,9 @@ test_that("latent_effects() returns the block's mixture and adds up to eta", {
   expect_error(latent_effects(fit, "nope"), "block names")
 
   fe <- field_effects(fit)
-  w <- fit$weights; w <- w / sum(w)
-  b <- as.numeric(crossprod(w, fit$modes[, 1:2]))
+  b <- coef(fit)
   pl <- posterior_linpred(fit, summary = TRUE)
   expect_equal(pl$estimate,
-               b[1] + b[2] * d$x + fe$estimate[d$region] + le$estimate,
+               b[["(Intercept)"]] + b[["x"]] * d$x + fe$estimate[d$region] + le$estimate,
                tolerance = 1e-6)
 })
