@@ -73,6 +73,8 @@ test_that("tulpa_bar_field_replicate validates its inputs", {
                "same length")
   expect_error(tulpa_bar_field_replicate(adj, c(1L, 5L, 2L, 3L), rep("a", 4L)),
                "1-based indices")
+  expect_error(tulpa_bar_field_replicate(adj, c(1.75, 2), c("a", "b")),
+               "1-based indices")
   expect_error(tulpa_bar_field_replicate(matrix(0, 2, 3), 1:2, c("a", "b")),
                "square")
 })

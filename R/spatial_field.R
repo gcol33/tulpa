@@ -400,16 +400,15 @@ tulpa_bar_field_replicate <- function(adjacency, node, by) {
   if (nrow(adj) != ncol(adj)) {
     stop("`adjacency` must be square.", call. = FALSE)
   }
-  node <- as.integer(node)
   if (length(node) != length(by)) {
     stop("`node` and `by` must have the same length (one entry per ",
          "observation).", call. = FALSE)
   }
-  if (anyNA(node) || min(node) < 1L || max(node) > nrow(adj)) {
+  if (!.valid_integer_vector(node, lower = 1L, upper = nrow(adj))) {
     stop("`node` must be 1-based indices into the adjacency graph (1..",
          nrow(adj), ").", call. = FALSE)
   }
-  .bar_field_replicate(adj, node, by)
+  .bar_field_replicate(adj, as.integer(node), by)
 }
 
 

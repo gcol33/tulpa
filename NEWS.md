@@ -3,6 +3,8 @@
 * `adjacency()` preserves fractional cell identifiers as matrix labels,
   returns a numeric sparse matrix for edgeless graphs, and rejects fractional
   neighbourhood orders and offsets.
+* `tulpa_bar_field_replicate()` rejects fractional node indices before assigning
+  observations to graph replicas.
 * Spatial graph validation and intrinsic fields share a sparse connected-component
   traversal, including for disconnected graphs and isolated nodes.
 
