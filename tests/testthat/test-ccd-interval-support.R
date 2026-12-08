@@ -117,7 +117,7 @@ test_that(".joint_axis_domains names each joint axis's coordinate", {
     .joint_axis_domains(mk(c("iid", "iid"), list("sigma", "sigma"))),
     c("positive", "positive"))
   expect_identical(
-    .joint_axis_domains(mk("bym2", list(c("tau", "rho")))),
+    .joint_axis_domains(mk("bym2", list(c("sigma", "rho")))),
     c("positive", "unit"))
   expect_identical(
     .joint_axis_domains(mk("mcar", list(c("L11", "L21", "L22")))),
