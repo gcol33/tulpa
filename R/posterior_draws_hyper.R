@@ -455,7 +455,7 @@
 #'                             family = "binomial",
 #'                             control = list(progress = FALSE))
 #' th <- tulpa_hyper_draws(fit, n = 200)
-#' quantile(th[, "tau"], c(0.025, 0.5, 0.975))
+#' quantile(th[, "b1.tau"], c(0.025, 0.5, 0.975))
 #' }
 #' @export
 tulpa_hyper_draws <- function(fit, cells = NULL, n = 1000, within = NULL) {
