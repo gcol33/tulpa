@@ -240,8 +240,7 @@ adjacency.stars <- function(x, type = c("queen", "rook"),
 # neighbours: 4, 12, 24, ...). order = 1 recovers the classic 8 / 4 stencils.
 # Returns a list of length-2 integer offset vectors, origin excluded.
 .stencil_offsets <- function(type, order) {
-  order <- as.integer(order)
-  if (length(order) != 1L || is.na(order) || order < 1L) {
+  if (length(order) != 1L || !.valid_integer_vector(order, lower = 1L)) {
     stop("`order` must be a single positive integer (the neighbourhood ring ",
          "count).", call. = FALSE)
   }
@@ -270,9 +269,11 @@ adjacency.stars <- function(x, type = c("queen", "rook"),
     if (length(o) != 2L) {
       stop("each `offsets` entry must be length 2 (dx, dy).", call. = FALSE)
     }
-    oi <- as.integer(round(as.numeric(o)))
-    if (anyNA(oi)) stop("`offsets` has non-numeric / NA entries.", call. = FALSE)
-    oi
+    if (!.valid_integer_vector(o)) {
+      stop("Each `offsets` entry must contain whole-number lattice steps.",
+           call. = FALSE)
+    }
+    as.integer(o)
   })
   offsets <- offsets[vapply(offsets, function(o) !all(o == 0L), logical(1))]
   if (!length(offsets)) {
@@ -378,16 +379,8 @@ adjacency.stars <- function(x, type = c("queen", "rook"),
 # are supplied by the callers (offset stencils come in +/- pairs; st_relate is
 # symmetric), so duplicates are collapsed and the result is binarised.
 .adj_from_edges <- function(from, to, n) {
-  if (length(from) == 0L) {
-    return(methods::as(Matrix::sparseMatrix(i = integer(0), j = integer(0),
-                                             dims = c(n, n)), "CsparseMatrix"))
-  }
-  W <- Matrix::sparseMatrix(i = from, j = to, x = 1, dims = c(n, n),
-                            use.last.ij = TRUE)
-  W <- methods::as(W, "CsparseMatrix")
-  W <- methods::as(W, "generalMatrix")
-  if (length(W@x)) W@x[] <- 1
-  W
+  Matrix::sparseMatrix(i = from, j = as.integer(to), x = rep.int(1, length(from)),
+                       dims = c(n, n), use.last.ij = TRUE)
 }
 
 .adj_resolve_ids <- function(id, data, n) {
@@ -423,7 +416,7 @@ adjacency.stars <- function(x, type = c("queen", "rook"),
   # columns, so a unit column holding them resolves by name wherever the
   # matrix travels (`.resolve_spatial_idx()`), including after
   # `as.matrix(g$adjacency)`. Positional ids already resolve as indices.
-  if (!is.numeric(ids) || !identical(as.integer(ids), seq_len(nrow(W)))) {
+  if (!is.numeric(ids) || !all(ids == seq_len(nrow(W)))) {
     dimnames(W) <- list(as.character(ids), as.character(ids))
   }
   structure(

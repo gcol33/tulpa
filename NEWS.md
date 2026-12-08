@@ -1,5 +1,9 @@
 # tulpa 0.8.0
 
+* `adjacency()` preserves fractional cell identifiers as matrix labels,
+  returns a numeric sparse matrix for edgeless graphs, and rejects fractional
+  neighbourhood orders and offsets.
+
 * Multinomial Laplace covariance and evidence use the returned coefficients.
   Multinomial pointwise log scores remain finite for classes whose
   probabilities underflow.

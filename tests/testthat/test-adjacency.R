@@ -65,6 +65,29 @@ test_that("adjacency errors on missing coords, duplicates, and bad ids", {
   expect_error(adjacency(bad, id = "cell"), "duplicate")
 })
 
+test_that("fractional cell identifiers survive as matrix labels", {
+  grid <- data.frame(x = 1:3, y = 0, cell = (1:3) + 0.25)
+  g <- adjacency(grid, id = "cell")
+  expect_identical(dimnames(g$adjacency), rep(list(as.character(grid$cell)), 2L))
+  labels <- factor(grid$cell[c(3, 1)], levels = rev(grid$cell))
+  expect_identical(tulpa:::.resolve_spatial_idx(labels, 3L, g$adjacency),
+                   c(3L, 1L))
+})
+
+test_that("an edgeless lattice returns the documented numeric sparse matrix", {
+  grid <- data.frame(x = 1:3, y = 1:3)
+  g <- suppressMessages(adjacency(grid, type = "rook"))
+  expect_s4_class(g$adjacency, "dgCMatrix")
+  expect_equal(Matrix::nnzero(g$adjacency), 0)
+  expect_identical(dim(g$adjacency), c(3L, 3L))
+})
+
+test_that("lattice stencils require whole ring counts and offsets", {
+  grid <- expand.grid(x = 1:3, y = 1:3)
+  expect_error(adjacency(grid, order = 1.5), "order")
+  expect_error(adjacency(grid, offsets = list(c(0, 0.75))), "offsets")
+})
+
 test_that("check_adjacency reports non-square and id mismatches", {
   expect_warning(rns <- check_adjacency(matrix(0, 2, 3)), "not square")
   expect_false(rns$square)
