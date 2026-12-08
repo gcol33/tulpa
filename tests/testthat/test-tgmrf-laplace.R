@@ -67,6 +67,7 @@ test_that("tgmrf AR1 matches built-in AR1 modes", {
   tau_grid <- c(0.8, 1.2, 2.0)
   rho_grid <- c(0.2, 0.5, 0.7)
   gr <- expand.grid(tau = tau_grid, rho = rho_grid)
+  control <- list(max_iter = 100L, tol = 1e-10, axis_refine = "none")
 
   builtin <- tulpa_nested_laplace(
     y = y, n_trials = rep(1L, n), X = X,
@@ -78,7 +79,7 @@ test_that("tgmrf AR1 matches built-in AR1 modes", {
            rho_grid = gr$rho)
     ),
     family = "poisson",
-    control = list(max_iter = 100L, tol = 1e-10)
+    control = control
   )
 
   theta_grid_matrix <- cbind(log_tau = log(gr$tau),
@@ -88,9 +89,11 @@ test_that("tgmrf AR1 matches built-in AR1 modes", {
     y = y, n_trials = rep(1L, n), X = X,
     prior = list(blk),
     family = "poisson",
-    control = list(max_iter = 100L, tol = 1e-10)
+    control = control
   )
 
+  expect_equal(unname(builtin$theta_grid), unname(as.matrix(gr)))
+  expect_equal(unname(user$theta_grid), unname(theta_grid_matrix))
   expect_equal(dim(user$modes), dim(builtin$modes))
 
   # z columns: 2..n+1.
