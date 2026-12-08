@@ -15,6 +15,33 @@
 
 namespace tulpa {
 
+// Owned column-major inputs for the cell workers.
+template <typename T>
+class NngpMatrix {
+    std::vector<T> values_;
+    int rows_, cols_;
+public:
+    template <int RTYPE>
+    explicit NngpMatrix(const Rcpp::Matrix<RTYPE>& m)
+        : values_(m.begin(), m.end()), rows_(m.nrow()), cols_(m.ncol()) {}
+    int nrow() const { return rows_; }
+    int ncol() const { return cols_; }
+    const T& operator()(int i, int j) const {
+        return values_[static_cast<std::size_t>(j) * rows_ + i];
+    }
+};
+
+struct NngpNeighbours {
+    NngpMatrix<double> coords;
+    NngpMatrix<int> indices;
+    NngpMatrix<double> distances;
+    std::vector<int> order;
+
+    NngpNeighbours(const Rcpp::NumericMatrix& xy, const Rcpp::IntegerMatrix& idx,
+                   const Rcpp::NumericMatrix& dist, const Rcpp::IntegerVector& ord)
+        : coords(xy), indices(idx), distances(dist), order(ord.begin(), ord.end()) {}
+};
+
 // Covariance value at distance `d`.
 //
 // PRECONDITION: sigma2 > 0 and phi > 0. Both Matern branches divide by phi, so
@@ -51,10 +78,7 @@ void batch_nngp_scatter(
     const std::vector<double>& w,
     int n_spatial, int nn,
     double sigma2, double phi_gp, int cov_type,
-    const Rcpp::NumericMatrix& coords,
-    const Rcpp::IntegerMatrix& nn_idx,
-    const Rcpp::NumericMatrix& nn_dist,
-    const Rcpp::IntegerVector& nn_order,
+    const NngpNeighbours& neighbours,
     std::vector<double>& cond_mean_out,
     std::vector<double>& cond_var_out,
     bool& gpu_used,
@@ -108,8 +132,8 @@ inline void apply_nngp_full_prior_sparse(
     const std::vector<double>& w_block,
     const std::vector<double>& alpha,
     const std::vector<double>& cv,
-    const Rcpp::IntegerMatrix& nn_idx,
-    const Rcpp::IntegerVector& nn_order,
+    const NngpMatrix<int>& nn_idx,
+    const std::vector<int>& nn_order,
     int n_spatial, int nn, int gp_start
 ) {
     std::vector<int> nb_obs(nn);
@@ -169,8 +193,8 @@ inline void apply_nngp_full_prior_sparse(
 // Pushes pairs into `pattern` (the builder dedups + sorts).
 void make_nngp_prior_sparsity_pattern(
     std::vector<std::pair<int,int>>& pattern,
-    const Rcpp::IntegerMatrix& nn_idx,
-    const Rcpp::IntegerVector& nn_order,
+    const NngpMatrix<int>& nn_idx,
+    const std::vector<int>& nn_order,
     int n_spatial, int nn, int gp_start
 );
 

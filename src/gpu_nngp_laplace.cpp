@@ -11,14 +11,15 @@ void batch_nngp_scatter(
     const std::vector<double>& w,
     int n_spatial, int nn,
     double sigma2, double phi_gp, int cov_type,
-    const Rcpp::NumericMatrix& coords,
-    const Rcpp::IntegerMatrix& nn_idx,
-    const Rcpp::NumericMatrix& nn_dist,
-    const Rcpp::IntegerVector& nn_order,
+    const NngpNeighbours& neighbours,
     std::vector<double>& cond_mean_out,
     std::vector<double>& cond_var_out,
     bool& gpu_used,
     std::vector<double>* alpha_out) {
+    const auto& coords = neighbours.coords;
+    const auto& nn_idx = neighbours.indices;
+    const auto& nn_dist = neighbours.distances;
+    const auto& nn_order = neighbours.order;
     // The neighbour tables, the ordering and the coordinates all arrive from R
     // and are used below as raw array offsets -- one of them (`obs_idx`) as the
     // offset of a WRITE into cond_mean_out / cond_var_out, where an out-of-range
@@ -162,8 +163,8 @@ void batch_nngp_scatter(
 
 void make_nngp_prior_sparsity_pattern(
     std::vector<std::pair<int,int>>& pattern,
-    const Rcpp::IntegerMatrix& nn_idx,
-    const Rcpp::IntegerVector& nn_order,
+    const NngpMatrix<int>& nn_idx,
+    const std::vector<int>& nn_order,
     int n_spatial, int nn, int gp_start
 ) {
     for (int i_nngp = 0; i_nngp < n_spatial; i_nngp++) {

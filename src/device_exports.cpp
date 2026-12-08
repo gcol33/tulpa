@@ -486,11 +486,12 @@ Rcpp::List cpp_device_nngp(Rcpp::NumericVector w, Rcpp::NumericMatrix coords,
     if (repetitions <= 0 || w.size() != coords.nrow()) tulpa::stop("invalid NNGP input dimensions");
     DeviceSession session(tulpa::device::parse_choice(choice));
     std::vector<double> field(w.begin(), w.end()), mean, variance, alpha;
+    const tulpa::NngpNeighbours neighbours(coords, nn_idx, nn_dist, nn_order);
     bool used = false;
     const auto start = std::chrono::steady_clock::now();
     for (int i = 0; i < repetitions; ++i) {
         tulpa::batch_nngp_scatter(field, coords.nrow(), nn_idx.ncol(), sigma2, phi,
-            cov_type, coords, nn_idx, nn_dist, nn_order, mean, variance, used, &alpha);
+            cov_type, neighbours, mean, variance, used, &alpha);
         device_check(session.policy->failure());
     }
     const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count() / repetitions;

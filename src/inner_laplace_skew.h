@@ -423,20 +423,19 @@ inline void inner_mean_shift_store(Result& result,
                                    const std::vector<double>& delta,
                                    const std::string& declined,
                                    const std::vector<double>& pre_center_x,
+                                   Rcpp::NumericVector& work,
                                    CenterFn center_fn) {
   result.inner_mean_shift.clear();
   result.inner_mean_shift_declined = declined;
   if (delta.empty()) return;
   const int n_x = static_cast<int>(pre_center_x.size());
-  Rcpp::NumericVector x0(n_x), x1(n_x);
-  for (int j = 0; j < n_x; j++) {
-    x0[j] = pre_center_x[j];
-    x1[j] = pre_center_x[j] + delta[j];
-  }
-  center_fn(x0);
-  center_fn(x1);
-  result.inner_mean_shift.assign(n_x, 0.0);
-  for (int j = 0; j < n_x; j++) result.inner_mean_shift[j] = x1[j] - x0[j];
+  std::copy(pre_center_x.begin(), pre_center_x.end(), work.begin());
+  center_fn(work);
+  result.inner_mean_shift.assign(work.begin(), work.begin() + n_x);
+  for (int j = 0; j < n_x; j++) work[j] = pre_center_x[j] + delta[j];
+  center_fn(work);
+  for (int j = 0; j < n_x; j++)
+    result.inner_mean_shift[j] = work[j] - result.inner_mean_shift[j];
 }
 
 // The right-hand side of the mean shift over a joint cell's rows,
@@ -968,7 +967,7 @@ inline void joint_cell_variance_pass(
     const std::vector<double>& pre_center_x, bool readable,
     const int* Qp, const int* Qi, const double* Qx, int n_x, int nnz,
     const CellConstraintRows& cons, SparseCholeskySolver& solver,
-    CenterFn center_fn
+    Rcpp::NumericVector& work, CenterFn center_fn
 ) {
   std::string why = shift.declined;
   std::vector<double> delta;
@@ -976,7 +975,7 @@ inline void joint_cell_variance_pass(
   if (!req.keep_var && !form) {
     // The variances were asked for only to form a shift this cell declines.
     if (shift.wanted)
-      inner_mean_shift_store(result, delta, why, pre_center_x, center_fn);
+      inner_mean_shift_store(result, delta, why, pre_center_x, work, center_fn);
     return;
   }
   RowLoadings loadings;
@@ -1009,7 +1008,7 @@ inline void joint_cell_variance_pass(
     }
   }
   if (shift.wanted)
-    inner_mean_shift_store(result, delta, why, pre_center_x, center_fn);
+    inner_mean_shift_store(result, delta, why, pre_center_x, work, center_fn);
   if (!req.keep_var) result.eta_var.clear();
 }
 

@@ -729,7 +729,7 @@ inline void joint_newton_finalize_sparse(
             H_builder.col_ptr.data(), H_builder.row_idx.data(),
             H_values_at_mode.data(), n_x,
             static_cast<int>(H_values_at_mode.size()), cell_cons,
-            *scratch.extract_solver,
+            *scratch.extract_solver, scratch.x_try,
             [&](Rcpp::NumericVector& xv) { center_effects_fn(xv); });
     }
 

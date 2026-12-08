@@ -502,7 +502,7 @@ LaplaceResult laplace_newton_solve_ll(
                     inner_skew_store(result, sk, probe);
                     inner_mean_shift_store(
                         result, sk.mean_shift, sk.mean_shift_declined,
-                        pre_center_x,
+                        pre_center_x, scratch.x_try,
                         [&](Rcpp::NumericVector& xv) { center_effects_fn(xv); });
 
                     // The likelihood-agnostic inner k-hat over the same probed subspace,

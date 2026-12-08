@@ -1,5 +1,8 @@
 # tulpa 0.8.0
 
+* Threaded joint Laplace fits reuse worker-local buffers for latent mean
+  shifts and factor tilts, keeping R allocation on the calling thread.
+
 * Multi-scale spatial fits extract per-location variances in batches and
   reuse the nearest-neighbour Hessian layout across Newton iterations.
 

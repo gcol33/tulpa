@@ -2938,7 +2938,14 @@ Rcpp::List tulpa::run_multi_block_nested_laplace_joint_sparse_impl(
     const std::vector<int> factor_blocks = factor_block_indices(blocks);
     const std::vector<int> factor_coords = factor_curvature_coords(parsed, blocks);
     std::vector<std::vector<Curvature3Oracle>> factor_l3_pool;
+    std::vector<Rcpp::NumericVector> tilt_x_pool;
+    std::vector<std::vector<Rcpp::NumericVector>> tilt_eta_pool;
     if (!factor_blocks.empty()) {
+        tilt_eta_pool.resize(n_outer);
+        for (auto& etas : tilt_eta_pool) {
+            tilt_x_pool.emplace_back(n_x);
+            for (const auto& arm : arms) etas.emplace_back(arm.N);
+        }
         factor_l3_pool.resize(n_outer);
         for (int t = 0; t < n_outer; t++) {
             factor_l3_pool[t].resize(n_arms);
@@ -3254,12 +3261,11 @@ Rcpp::List tulpa::run_multi_block_nested_laplace_joint_sparse_impl(
         };
         if (factor_blocks.empty()) return solve_once(prev_mode, true);
 
-        std::vector<Rcpp::NumericVector> tilt_etas(n_arms);
-        for (int k = 0; k < n_arms; k++)
-            tilt_etas[k] = Rcpp::NumericVector(arms[k].N);
         factor_tilt_at = [&](const std::vector<double>& xs,
                              std::vector<double>& out) -> bool {
-            Rcpp::NumericVector xv(xs.begin(), xs.end());
+            auto& xv = tilt_x_pool[slot];
+            auto& tilt_etas = tilt_eta_pool[slot];
+            std::copy(xs.begin(), xs.end(), xv.begin());
             compute_eta_joint(xv, tilt_etas);
             return factor_score_marginal_tilt(
                 xv, tilt_etas, arms, parsed, specs_use.views,

@@ -73,7 +73,7 @@ LatentBlock make_nngp_block(
 
     // Materialize per-arm spatial_idx vectors at factory time.
     auto sidx_per_arm =
-        std::make_shared<std::vector<Rcpp::IntegerVector>>(n_arms);
+        std::make_shared<std::vector<std::vector<int>>>(n_arms);
     for (int k = 0; k < n_arms; k++) {
         Rcpp::IntegerVector sidx = spatial_idx_per_arm[k];
         int N_k = n_obs_per_arm[k];
@@ -100,7 +100,7 @@ LatentBlock make_nngp_block(
                            n_spatial});
             }
         }
-        (*sidx_per_arm)[k] = sidx;
+        (*sidx_per_arm)[k].assign(sidx.begin(), sidx.end());
     }
 
     // Per-cell NNGP state (nl_cell_cache.h): (alpha, cv) are rebuilt by
@@ -115,6 +115,12 @@ LatentBlock make_nngp_block(
     };
     auto cell_cache = std::make_shared<NlCellCache<NngpCellState>>();
 
+    auto neighbours = std::make_shared<NngpNeighbours>(coords, nn_idx, nn_dist, nn_order);
+    struct CellParameters { double sigma2, phi; };
+    auto parameters = std::make_shared<std::vector<CellParameters>>(theta_grid.nrow());
+    for (int k = 0; k < theta_grid.nrow(); ++k)
+        (*parameters)[k] = {theta_grid(k, axis_sigma2), theta_grid(k, axis_phi_gp)};
+
     LatentBlock block;
     block.start = start;
     block.size  = n_spatial;
@@ -123,7 +129,7 @@ LatentBlock make_nngp_block(
     block.d_fac        = [](int) -> double { return 1.0; };
 
     block.idx = [sidx_per_arm](int i, int k_arm) -> int {
-        const Rcpp::IntegerVector& sidx = (*sidx_per_arm)[k_arm];
+        const auto& sidx = (*sidx_per_arm)[k_arm];
         if (i < 0 || i >= static_cast<int>(sidx.size())) return -1;
         return static_cast<int>(sidx[i]);
     };
@@ -131,11 +137,8 @@ LatentBlock make_nngp_block(
     // Rebuild (alpha, cv) for cell k. batch_nngp_scatter is well-defined on
     // w = 0 (alpha and cv are functions of (coords, nn_idx, nn_dist, sigma2,
     // phi_gp, cov_type) only; cm carries the w-dependence and we ignore it).
-    block.prep = [cell_cache, n_spatial, nn, cov_type, coords, nn_idx,
-                   nn_dist, nn_order, axis_sigma2, axis_phi_gp,
-                   theta_grid](int k_grid) -> bool {
-        double sigma2 = theta_grid(k_grid, axis_sigma2);
-        double phi_gp = theta_grid(k_grid, axis_phi_gp);
+    block.prep = [cell_cache, n_spatial, nn, cov_type, neighbours, parameters](int k_grid) -> bool {
+        const auto [sigma2, phi_gp] = (*parameters)[k_grid];
         if (!(sigma2 > 0.0) || !(phi_gp > 0.0)) return false;
         auto& st = cell_cache->claim();
         st.alpha.assign(static_cast<size_t>(n_spatial) * nn, 0.0);
@@ -144,7 +147,7 @@ LatentBlock make_nngp_block(
         std::vector<double> w_zero(n_spatial, 0.0);
         bool gpu_used = false;
         batch_nngp_scatter(w_zero, n_spatial, nn, sigma2, phi_gp, cov_type,
-                            coords, nn_idx, nn_dist, nn_order,
+                            *neighbours,
                             st.cm, st.cv, gpu_used, &st.alpha);
         cell_cache->publish(k_grid);
         return true;
@@ -152,16 +155,15 @@ LatentBlock make_nngp_block(
 
     // Pattern: full NN_K-shaped fill, normalized to lower triangle by the
     // builder's init().
-    block.add_prior_pattern = [start, n_spatial, nn, nn_idx, nn_order](
+    block.add_prior_pattern = [start, n_spatial, nn, neighbours](
         std::vector<std::pair<int,int>>& out
     ) {
-        make_nngp_prior_sparsity_pattern(out, nn_idx, nn_order,
+        make_nngp_prior_sparsity_pattern(out, neighbours->indices, neighbours->order,
                                           n_spatial, nn, start);
     };
 
     auto plans = std::make_shared<std::vector<NngpScatterPlan>>(nl_cell_cache_slots());
-    block.add_prior_sparse = [cell_cache, plans, start, n_spatial, nn, nn_idx,
-                               nn_order](
+    block.add_prior_sparse = [cell_cache, plans, start, n_spatial, nn, neighbours](
         SparseHessianBuilder& H, DenseVec& grad,
         const Rcpp::NumericVector& x, int k_grid
     ) {
@@ -175,14 +177,14 @@ LatentBlock make_nngp_block(
         }
         NngpScatterWriter writer{H, plan};
         apply_nngp_full_prior_sparse(grad, writer, w, st.alpha, st.cv,
-                                      nn_idx, nn_order, n_spatial, nn, start);
+                                      neighbours->indices, neighbours->order, n_spatial, nn, start);
     };
 
     // The prior scatters through the sparse builder only, so
     // blocks_require_sparse() sends every fit carrying the block to the sparse
     // Newton (the single-arm multi-block driver routes it there too).
 
-    block.log_prior = [cell_cache, start, n_spatial, nn, nn_idx, nn_order](
+    block.log_prior = [cell_cache, start, n_spatial, nn, neighbours](
         const Rcpp::NumericVector& x, int k_grid
     ) -> double {
         const auto& st = cell_cache->find(k_grid);
@@ -192,6 +194,8 @@ LatentBlock make_nngp_block(
         // summed over the n_spatial sites in nn_order. Matches the legacy
         // formula in the nested NNGP grid fit.
         double lp = 0.0;
+        const auto& nn_idx = neighbours->indices;
+        const auto& nn_order = neighbours->order;
         const double* alpha_data = st.alpha.data();
         for (int i_nngp = 0; i_nngp < n_spatial; i_nngp++) {
             int obs_focal = nn_order[i_nngp];

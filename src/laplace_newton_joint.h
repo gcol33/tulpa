@@ -702,7 +702,7 @@ inline void joint_newton_finalize_dense(
         joint_cell_variance_pass(result, *eta_var, shift, pre_center_x,
                                  /*readable=*/false, nullptr, nullptr, nullptr,
                                  n_x, 0, CellConstraintRows(),
-                                 *scratch.extract_solver, center_fold);
+                                 *scratch.extract_solver, scratch.x_try, center_fold);
     }
     if ((store_Q || want_block || want_eta_var) && hessian_pd_at_mode) {
         TULPA_PROFILE_PHASE(PHASE_HESSIAN_EXTRACT);
@@ -727,7 +727,7 @@ inline void joint_newton_finalize_dense(
                 result, *eta_var, shift, pre_center_x, /*readable=*/true,
                 csc_p.data(), csc_i.data(), csc_x.data(), n_x,
                 static_cast<int>(csc_x.size()), cell_cons,
-                *scratch.extract_solver, center_fold);
+                *scratch.extract_solver, scratch.x_try, center_fold);
         }
         if (store_Q) {
             result.Q_csc_p = std::move(csc_p);

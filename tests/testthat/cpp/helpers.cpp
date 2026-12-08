@@ -1920,16 +1920,17 @@ Rcpp::List cpp_test_nngp_prior_scatter(
 ) {
   std::vector<double> w_block(w.begin(), w.end());
   std::vector<double> cond_mean, cv, alpha;
+  const tulpa::NngpNeighbours neighbours(coords, nn_idx, nn_dist, nn_order);
   bool gpu_used = false;
   // (alpha, cv) do not depend on w: the conditional regression weights and
   // variances are functions of the covariance alone. Pass w through anyway so
   // the call matches how the block factory builds them.
   tulpa::batch_nngp_scatter(w_block, n_spatial, nn, sigma2, phi_gp, cov_type,
-                            coords, nn_idx, nn_dist, nn_order,
+                            neighbours,
                             cond_mean, cv, gpu_used, &alpha);
 
   std::vector<std::pair<int,int>> pattern;
-  tulpa::make_nngp_prior_sparsity_pattern(pattern, nn_idx, nn_order,
+  tulpa::make_nngp_prior_sparsity_pattern(pattern, neighbours.indices, neighbours.order,
                                           n_spatial, nn, /*gp_start=*/0);
   tulpa::SparseHessianBuilder H_builder;
   H_builder.init(n_spatial, pattern);
@@ -1937,7 +1938,7 @@ Rcpp::List cpp_test_nngp_prior_scatter(
   tulpa::DenseVec grad_sparse(n_spatial, 0.0);
   const tulpa::HessianPatternGuard guard;
   tulpa::apply_nngp_full_prior_sparse(grad_sparse, H_builder, w_block, alpha,
-                                      cv, nn_idx, nn_order, n_spatial, nn,
+                                      cv, neighbours.indices, neighbours.order, n_spatial, nn,
                                       /*gp_start=*/0);
   const double dropped = (double) guard.dropped();
 
