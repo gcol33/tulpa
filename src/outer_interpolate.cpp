@@ -170,6 +170,118 @@ Rcpp::NumericMatrix cpp_nl_mixture_quantiles(Rcpp::NumericMatrix mu,
     return out;
 }
 
+// Invert successive conditional CDFs of a positive multilinear density on a
+// regular unit cube. Each marginal integrates the trailing linear segments
+// exactly by the trapezoidal rule.
+// [[Rcpp::export]]
+Rcpp::List cpp_outer_multilinear_read(Rcpp::NumericMatrix uniform,
+                                      Rcpp::NumericVector density, int order) {
+    const int d = uniform.ncol();
+    if (d != 4 || order < 2) tulpa::stop("Invalid multilinear read dimensions.");
+    std::array<std::size_t, 4> stride = {1, 0, 0, 0};
+    const auto size = static_cast<std::size_t>(density.size());
+    for (int j = 1; j < d; ++j) {
+        if (stride[j - 1] > size / order) tulpa::stop("Incomplete read density tensor.");
+        stride[j] = stride[j - 1] * order;
+    }
+    if (stride.back() > size / order || stride.back() * order != size)
+        tulpa::stop("The read density must cover the entire tensor.");
+    std::array<std::vector<double>, 4> marginal;
+    marginal.back().assign(density.begin(), density.end());
+    for (double y : marginal.back())
+        if (!(y > 0) || !std::isfinite(y)) tulpa::stop("Invalid read density.");
+    for (int j = d - 1; j > 0; --j) {
+        marginal[j - 1].resize(stride[j]);
+        for (std::size_t i = 0; i < stride[j]; ++i) {
+            double sum = 0;
+            for (int k = 0; k < order; ++k)
+                sum += marginal[j][i + k * stride[j]] *
+                    (k == 0 || k + 1 == order ? 0.5 : 1.0);
+            marginal[j - 1][i] = sum / (order - 1);
+        }
+    }
+    Rcpp::NumericMatrix points(uniform.nrow(), d);
+    Rcpp::NumericVector jacobian(uniform.nrow());
+    std::vector<double> height(order), area(order);
+    for (int row = 0; row < uniform.nrow(); ++row) {
+        std::array<std::size_t, 16> index{};
+        std::array<double, 16> weight{};
+        weight[0] = 1;
+        int corners = 1;
+        for (int j = 0; j < d; ++j) {
+            for (int k = 0; k < order; ++k) {
+                height[k] = 0;
+                for (int h = 0; h < corners; ++h)
+                    height[k] += weight[h] * marginal[j][index[h] + k * stride[j]];
+                area[k] = k ? area[k - 1] + (height[k - 1] + height[k]) / 2 : 0;
+            }
+            const double u = uniform(row, j);
+            if (!(u >= 0 && u <= 1)) tulpa::stop("Read coordinates must be in [0, 1].");
+            const double target = u * area.back();
+            const int bin = std::min(order - 2, static_cast<int>(
+                std::upper_bound(area.begin() + 1, area.end(), target) - area.begin()) - 1);
+            const double mass = target - area[bin];
+            const double a = height[bin], b = height[bin + 1];
+            const double h = std::sqrt(std::max(0.0, a * a + 2 * (b - a) * mass));
+            const double t = std::clamp(2 * mass / (a + h), 0.0, 1.0);
+            points(row, j) = (bin + t) / (order - 1);
+            jacobian[row] += std::log(area.back() / (order - 1)) -
+                std::log((1 - t) * a + t * b);
+            for (int c = 0; c < corners; ++c) {
+                index[c] += bin * stride[j];
+                index[c + corners] = index[c] + stride[j];
+                weight[c + corners] = weight[c] * t;
+                weight[c] *= 1 - t;
+            }
+            corners *= 2;
+        }
+    }
+    return Rcpp::List::create(Rcpp::_["points"] = points, Rcpp::_["log_jacobian"] = jacobian);
+}
+
+// The squared radius sums the two exponential-reference semivariances at
+// their fields' RMS pair distances. The angle allocates this sum. At fixed
+// lengths converting each semivariance to variance translates its log, with
+// unit Jacobian. A field at one location uses its marginal variance.
+// The reference density is relative to d log(var1) d log(phi1)
+// d log(var2) d log(phi2), the measure of the marginal kernel.
+// [[Rcpp::export]]
+Rcpp::List cpp_outer_gp_polar(Rcpp::NumericMatrix q, double center, double scale,
+                              Rcpp::NumericVector lengths, Rcpp::NumericVector distance,
+                              bool inverse = false) {
+    if (q.ncol() != 4 || lengths.size() != 2 || distance.size() != 2 || !(scale > 0))
+        tulpa::stop("Invalid two-field polar quadrature coordinates.");
+    Rcpp::NumericMatrix points(q.nrow(), 4);
+    Rcpp::NumericVector log_density(q.nrow());
+    const double pi = std::acos(-1.0);
+    for (int i = 0; i < q.nrow(); ++i) {
+        std::array<double, 2> fraction_var;
+        double log_length_density = 0;
+        for (int k = 0; k < 2; ++k) {
+            const double x = q(i, 2 * k + 1);
+            const double v = inverse ? x / (x + lengths[k]) : x;
+            const double phi = inverse ? x : lengths[k] * v / (1 - v);
+            fraction_var[k] = distance[k] > 0 ? -std::expm1(-distance[k] / phi) : 1;
+            points(i, 2 * k + 1) = inverse ? v : phi;
+            log_length_density += std::log(v) + std::log1p(-v);
+        }
+        const double z = inverse ? (0.5 * std::log(q(i, 0) * fraction_var[0] +
+            q(i, 2) * fraction_var[1]) - center) / scale : q(i, 0);
+        const double fraction = inverse ?
+            2 * std::atan2(std::sqrt(q(i, 2) * fraction_var[1]),
+                           std::sqrt(q(i, 0) * fraction_var[0])) / pi : q(i, 2);
+        const double radius = std::exp(center + scale * z);
+        const double angle = 0.5 * pi * fraction;
+        const double cs = std::cos(angle), sn = std::sin(angle);
+        points(i, 0) = inverse ? z : std::pow(radius * cs, 2) / fraction_var[0];
+        points(i, 2) = inverse ? fraction : std::pow(radius * sn, 2) / fraction_var[1];
+        log_density[i] = -0.5 * (std::log(2 * pi) + z * z) -
+            std::log(2 * pi * scale) + std::log(cs * sn) + log_length_density;
+    }
+    return Rcpp::List::create(Rcpp::_["points"] = points,
+                              Rcpp::_["log_density"] = log_density);
+}
+
 // [[Rcpp::export]]
 Rcpp::NumericMatrix cpp_outer_read_design(int n, int d, int shift_seed) {
     if (n < 1 || d < 1 || d > tulpa::SOBOL_MAX_DIM)

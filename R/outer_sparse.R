@@ -47,29 +47,41 @@
     native <- NULL
     keys <- character(0)
     tensors <- new.env(hash = TRUE, parent = emptyenv())
-    tensor <- function(index) {
-        key <- .nl_sparse_key(index)
-        if (exists(key, tensors, inherits = FALSE)) return(tensors[[key]])
-        grid <- .nl_sparse_tensor(rules, index)
-        names <- .nl_outer_point_key(grid$points)
-        at <- match(names, keys)
-        missing <- which(is.na(at))
+    populate <- function(indices) {
+        ids <- vapply(indices, .nl_sparse_key, character(1))
+        take <- !ids %in% ls(tensors, all.names = TRUE) & !duplicated(ids)
+        if (!any(take)) return(invisible(NULL))
+        grids <- lapply(indices[take], function(index) .nl_sparse_tensor(rules, index))
+        all_points <- do.call(rbind, lapply(grids, `[[`, "points"))
+        point_keys <- .nl_outer_point_key(all_points)
+        missing <- which(!point_keys %in% keys & !duplicated(point_keys))
         if (length(missing)) {
-            fresh <- grid$points[missing, , drop = FALSE]
+            fresh <- all_points[missing, , drop = FALSE]
             physical_points <- physical(fresh)
             result <- .nl_outer_solve(physical_points, solve, TRUE)
             native <<- if (is.null(native)) result else .nl_bind_cell_results(native,
                 list(list(res = result, n = length(missing))), nrow(points))
-            at[missing] <- nrow(points) + seq_along(missing)
             points <<- rbind(points, fresh)
             cells <<- rbind(cells, physical_points)
-            keys <<- c(keys, names[missing])
+            keys <<- c(keys, point_keys[missing])
         }
-        grid$rows <- at
-        tensors[[key]] <- grid
-        grid
+        at <- match(point_keys, keys)
+        offset <- 0L
+        for (i in seq_along(grids)) {
+            grid <- grids[[i]]
+            grid$rows <- at[offset + seq_len(nrow(grid$points))]
+            offset <- offset + nrow(grid$points)
+            tensors[[ids[take][i]]] <- grid
+        }
+        invisible(NULL)
     }
-    list(tensor = tensor, state = function() list(points = points, cells = cells, native = native))
+    tensor <- function(index) {
+        key <- .nl_sparse_key(index)
+        if (!exists(key, tensors, inherits = FALSE)) populate(list(index))
+        tensors[[key]]
+    }
+    list(tensor = tensor, populate = populate,
+         state = function() list(points = points, cells = cells, native = native))
 }
 
 .nl_sparse_prediction <- function(grid, values, query, rows, groups, previous = NULL) {
@@ -247,15 +259,36 @@
          resolution = resolution, residual = fit$residual)
 }
 
-.nl_sparse_read_design <- function(transform, n, d, df, seed = 761L) {
-    groups <- rep(seq_len(8L), each = n / 8L)
-    query <- do.call(rbind, lapply(seq_len(8L), function(g)
-        cpp_outer_read_design(n / 8L, d, seed + g)))
-    query[, 3:d] <- stats::qt(query[, 3:d, drop = FALSE], df)
+.nl_sparse_read_design <- function(transform, n, d, df, seed = 761L,
+                                   shifts = seq_len(8L)) {
+    width <- n %/% length(shifts)
+    groups <- rep(shifts, each = width)
+    query <- do.call(rbind, lapply(shifts, function(g)
+        cpp_outer_read_design(width, d, seed + g)))
+    if (!isTRUE(transform$unit_read))
+        query[, 3:d] <- stats::qt(query[, 3:d, drop = FALSE], df)
     read <- transform$read(query)
     cells <- transform$physical(read$query)
     list(query = read$query, cells = cells, log_q = transform$log_density(read$query),
          u = log(cells), correction = read$correction, groups = groups)
+}
+
+.nl_sparse_add_shifts <- function(groups, maximum, error, remaining, family) {
+    # Equal-sized independent shifts give a standard error proportional to
+    # 1/sqrt(groups). The simultaneous t critical value also changes with df.
+    # This forecast sizes the next sample. Its measured error decides convergence.
+    critical <- function(n) stats::qt(1 - .05 / (2 * family), n - 1L)
+    current <- critical(groups)
+    meets <- function(n) isTRUE(all(error * (critical(n) / current) *
+                                    sqrt(groups / n) <= remaining))
+    if (!meets(maximum)) return(min(2 * groups, maximum))
+    lo <- groups + 1L
+    hi <- maximum
+    while (lo < hi) {
+        mid <- lo + (hi - lo) %/% 2L
+        if (meets(mid)) hi <- mid else lo <- mid + 1L
+    }
+    lo
 }
 
 .nl_sparse_read_action <- function(n, maximum, grid, read, tolerance,
@@ -280,6 +313,26 @@
     })
     cpp_outer_sparse_compile(terms, values, n,
         if (is.null(previous)) NULL else previous$pointer)
+}
+
+.nl_sparse_frontier_probe <- function(weights, groups, stratify) {
+    by_group <- split(seq_along(weights), groups)
+    if (!stratify) {
+        rows <- unlist(lapply(by_group, utils::head, 256L), use.names = FALSE)
+        return(list(rows = rows, weights = weights[rows] / sum(weights[rows])))
+    }
+    # Equal masses of the posterior and the reference retain support for a
+    # coarser interpolant wherever the fitted interpolant has little mass.
+    proposal <- (weights + 1 / length(weights)) / 2
+    group_mass <- vapply(by_group, function(i) sum(proposal[i]), numeric(1L))
+    count <- max(1L, 2048L %/% length(by_group))
+    strata <- (seq_len(count) - .5) / count
+    rows <- unlist(lapply(by_group, function(i) {
+        cdf <- cumsum(proposal[i]) / sum(proposal[i])
+        i[findInterval(strata, c(0, cdf), all.inside = TRUE)]
+    }), use.names = FALSE)
+    mass <- weights[rows] / proposal[rows] * rep(group_mass, each = length(strata))
+    list(rows = rows, weights = mass / sum(mass))
 }
 
 .nl_aghq_integrate <- function(res, solve, prior, cfg) {
@@ -317,14 +370,16 @@
     fitted_read_grid <- NULL
     read_generation <- 0L
     read_seed <- 761L
+    next_read_seed <- 2761L
     read_history <- list()
     compiled <- NULL
     compiled_key <- NULL
+    read_prefix <- NULL
     on.exit(if (!is.null(compiled)) cpp_outer_sparse_clear(compiled$pointer), add = TRUE)
     repeat {
         boundary <- Filter(function(index) !any(vapply(c(accepted, active), function(other)
             all(other >= index) && any(other > index), logical(1))), boundary)
-        for (index in active) cache$tensor(index)
+        cache$populate(active)
         state <- cache$state()
         native <- state$native
         native$theta_grid <- state$cells
@@ -332,6 +387,8 @@
         native$weights <- rep(1 / length(ratio), length(ratio))
         moments <- .nested_fixed_moments(native, include_zero = TRUE)
         values <- matrix(ratio, ncol = 1L)
+        if (!is.null(transform$reference))
+            values[, 1L] <- ratio - transform$reference(state$points)
         if (!is.null(moments)) values <- cbind(values, moments$mu, log(moments$var))
         indices <- c(accepted, active)
         grid_key <- paste(sort(vapply(indices, .nl_sparse_key, character(1))), collapse = ";")
@@ -341,7 +398,14 @@
             compiled <- .nl_sparse_compile(combination, cache, values, nrow(query), compiled)
             compiled_key <- key
         }
-        interpolated <- cpp_outer_sparse_evaluate(compiled$pointer, query)
+        if (is.null(read_prefix)) {
+            interpolated <- cpp_outer_sparse_evaluate(compiled$pointer, query)
+        } else {
+            at <- seq.int(nrow(read_prefix) + 1L, nrow(query))
+            interpolated <- rbind(read_prefix, cpp_outer_sparse_evaluate(
+                compiled$pointer, query[at, , drop = FALSE]))
+            read_prefix <- NULL
+        }
         log_weight <- interpolated[, 1L] + read$correction - log(nrow(query))
         weights <- .nl_normalise_weights_safe(log_weight)
         integral <- .nl_sparse_integral(indices, cache, ratio)
@@ -362,37 +426,41 @@
         hyper_sd <- sqrt(colSums(weights * sweep(u, 2L, hyper_mean)^2))
         p <- if (is.null(moments)) 0L else ncol(moments$mu)
         read_fixed <- if (p) list(mu = interpolated[, 1L + seq_len(p), drop = FALSE],
-            var = exp(interpolated[, 1L + p + seq_len(p), drop = FALSE]))
+            var = exp(interpolated[, 1L + p + seq_len(p), drop = FALSE]), summary = fixed$alternative)
+        n_groups <- max(groups)
+        width <- nrow(query) %/% n_groups
         read_error <- .nl_outer_read_error(u, log_weight, groups,
-            rep(nrow(query) / 8L, 8L), fixed = read_fixed)
+            rep(width, n_groups), fixed = read_fixed)
         read_budget <- max(c(read_error$hyper_quantiles, read_error$fixed_quantiles))
-        probe <- unlist(lapply(seq_len(8L), function(g)
-            utils::head(which(groups == g), 256L)))
-        probe_weights <- weights[probe] / sum(weights[probe])
+        sample <- .nl_sparse_frontier_probe(weights, groups, isTRUE(transform$unit_read))
+        probe <- sample$rows
+        probe_weights <- sample$weights
         frontier <- c(active, boundary)
         conditional_surplus <- numeric(length(frontier))
         hyper_surplus <- matrix(0, 3L, d)
         hyper_cdf <- lapply(seq_len(d), function(j)
             vapply(hyper[, j], function(x) as.numeric(u[probe, j] <= x), numeric(length(probe))))
+        if (p) {
+            probe_mu <- read_fixed$mu[probe, , drop = FALSE]
+            probe_var <- read_fixed$var[probe, , drop = FALSE]
+            fixed_cdf <- .nl_sparse_fixed_features(probe_mu, probe_var, fixed$alternative$quantiles)
+            fixed_probability <- colSums(probe_weights * fixed_cdf)
+        }
         surplus <- vapply(seq_along(frontier), function(i) {
             index <- frontier[[i]]
             delta <- .nl_sparse_interpolate(.nl_sparse_combination(list(index)), cache,
-                values, query, predictions, rows = probe, groups = 8L)
+                values, query, predictions, rows = probe, groups = n_groups)
             lower_weights <- .nl_normalise_weights_safe(log(probe_weights) - delta[, 1L])
             differences <- vapply(hyper_cdf, function(cdf)
                 as.numeric(crossprod(lower_weights - probe_weights, cdf)), numeric(3L))
             hyper_surplus <<- hyper_surplus + abs(differences)
             if (!is.null(moments)) {
-                p <- ncol(moments$mu)
-                mu <- interpolated[probe, 1L + seq_len(p), drop = FALSE]
-                variance <- exp(interpolated[probe, 1L + p + seq_len(p), drop = FALSE])
-                cdf <- .nl_sparse_fixed_features(mu, variance, fixed$alternative$quantiles)
                 lower_cdf <- .nl_sparse_fixed_features(
-                    mu - delta[, 1L + seq_len(p), drop = FALSE],
-                    variance * exp(-delta[, 1L + p + seq_len(p), drop = FALSE]),
+                    probe_mu - delta[, 1L + seq_len(p), drop = FALSE],
+                    probe_var * exp(-delta[, 1L + p + seq_len(p), drop = FALSE]),
                     fixed$alternative$quantiles)
                 conditional_surplus[i] <<- max(abs(colSums(lower_weights * lower_cdf) -
-                                                       colSums(probe_weights * cdf)))
+                                                       fixed_probability))
             }
             max(abs(differences))
         }, numeric(1))
@@ -434,46 +502,85 @@
         grid_budget <- quantile_error + fixed$resolution + fixed$residual
         promote <- !full_read && (!length(active) || (length(history) >= 2L &&
             grid_budget <= cfg$tol))
+        if (isTRUE(transform$unit_read) && !full_read && length(active))
+            promote <- grid_budget <= cfg$tol && quadrature_error <= cfg$evidence_tol
         allocation <- .nl_sparse_read_action(nrow(query), cfg$read_max_nodes,
             c(grid_budget, quadrature_error + normalizer_discrepancy),
             c(read_budget, read_error$log_evidence), c(cfg$tol, cfg$evidence_tol), previous_read,
             refit = !identical(fitted_read_grid, grid_key))
         grow <- full_read && identical(allocation$action, "grow")
         refresh <- full_read && identical(allocation$action, "refresh")
+        grid_resolved <- grid_budget <= cfg$tol &&
+            quadrature_error + normalizer_discrepancy <= cfg$evidence_tol
+        if (full_read && isTRUE(transform$unit_read) && grid_resolved && !refresh &&
+            read_budget > cfg$tol - grid_budget && nrow(query) < cfg$read_max_nodes)
+            grow <- TRUE
         read_history[[length(read_history) + 1L]] <- c(points = nrow(state$points),
-            read_nodes = nrow(query), ess = 1 / sum(weights^2), max_weight = max(weights),
+            read_nodes = nrow(query), read_shifts = n_groups, ess = 1 / sum(weights^2),
+            max_weight = max(weights),
             quantile_grid = grid_budget, quantile_read = read_budget,
             evidence_grid = quadrature_error, evidence_read = read_error$log_evidence,
             normalizer_discrepancy = normalizer_discrepancy,
             goal = allocation$goal,
             promote = promote, refresh = refresh, grow = grow)
-        if (promote || refresh || grow) {
-            if (promote || refresh) {
-                parameters <- transform$adapt_read(cells, weights)
-                transform$read_center <- parameters$center
-                transform$read_L <- parameters$L
+        pilot_read <- !full_read && isTRUE(transform$unit_read) && read_generation == 0L &&
+            quadrature_error <= cfg$evidence_tol && !promote
+        if (promote || refresh || grow || pilot_read) {
+            if (promote || refresh || pilot_read) {
+                if (isTRUE(transform$unit_read)) {
+                    if (!identical(fitted_read_grid, grid_key)) {
+                        transform$adapt_read(function(q)
+                            cpp_outer_sparse_evaluate(compiled$pointer, q)[, 1L], cfg$read_nodes)
+                        fitted_read_grid <- grid_key
+                    }
+                } else {
+                    parameters <- transform$adapt_read(cells, weights)
+                    transform$read_center <- parameters$center
+                    transform$read_L <- parameters$L
+                }
                 read_generation <- read_generation + 1L
-                read_seed <- 2761L + 8L * (read_generation - 1L)
+                read_seed <- next_read_seed
                 if (refresh) fitted_read_grid <- grid_key
             }
             count <- if (grow) min(2 * nrow(query), cfg$read_max_nodes) else
-                if (refresh) nrow(query) else cfg$read_nodes
+                if (refresh || pilot_read) nrow(query) else cfg$read_nodes
+            append_shifts <- grow && isTRUE(transform$unit_read) &&
+                n_groups < cfg$read_max_nodes %/% width
+            shifts <- if (refresh) seq_len(n_groups) else seq_len(8L)
+            if (append_shifts) {
+                total <- .nl_sparse_add_shifts(n_groups, cfg$read_max_nodes %/% width,
+                    c(read_budget, read_error$log_evidence),
+                    c(cfg$tol - grid_budget, cfg$evidence_tol - quadrature_error - normalizer_discrepancy),
+                    1L + 3L * (d + p))
+                count <- total * width
+                shifts <- seq.int(n_groups + 1L, total)
+            }
             previous_read <- if (grow) list(nodes = nrow(query),
                 error = c(read_budget, read_error$log_evidence)) else NULL
             if (isTRUE(cfg$progress)) {
                 cat("READ", count, "error", read_budget, "ESS", 1 / sum(weights^2), "\n")
                 flush.console()
             }
-            all_read <- .nl_sparse_read_design(transform, count, d, cfg$read_df,
-                seed = read_seed)
+            if (append_shifts) {
+                extra <- .nl_sparse_read_design(transform, length(shifts) * width, d,
+                    cfg$read_df, seed = read_seed, shifts = shifts)
+                all_read <- Map(function(a, b) if (is.matrix(a)) rbind(a, b) else c(a, b),
+                                all_read, extra)
+                read_prefix <- interpolated
+            } else {
+                all_read <- .nl_sparse_read_design(transform, count, d, cfg$read_df,
+                    seed = read_seed, shifts = shifts)
+            }
+            next_read_seed <- max(next_read_seed, read_seed + max(shifts))
             query <- all_read$query
             cells <- all_read$cells
             log_q <- all_read$log_q
             u <- all_read$u
             read$correction <- all_read$correction
             groups <- all_read$groups
-            full_read <- TRUE
-            if (!grow) predictions <- new.env(hash = TRUE, parent = emptyenv())
+            full_read <- !pilot_read
+            if (!grow || append_shifts || length(shifts) != n_groups)
+                predictions <- new.env(hash = TRUE, parent = emptyenv())
             next
         }
         quantile_error <- quantile_error + read_budget +
@@ -516,7 +623,10 @@
                 "positive", fixed$residual, "read", nrow(query), format(Sys.time()), "\n")
             flush.console()
         }
-        if (converged || !length(active)) break
+        read_exhausted <- isTRUE(transform$unit_read) && grid_resolved &&
+            nrow(query) >= cfg$read_max_nodes &&
+            (read_budget >= cfg$tol || read_error$log_evidence >= cfg$evidence_tol)
+        if (converged || read_exhausted || !length(active)) break
         previous <- list(hyper = hyper, log_quadrature = log_quadrature, full_read = full_read)
         previous_read <- NULL
         active_surplus <- if (allocation$goal == 2L)
@@ -534,10 +644,24 @@
         accepted <- c(accepted, active[selected])
         active <- active[-selected]
         active <- c(active, .nl_sparse_frontier(accepted, active, maximum))
+        if (isTRUE(transform$unit_read) && full_read && cfg$read_nodes > 4096L &&
+            length(active) && !grid_resolved) {
+            # Use a prefix of each scramble to rank native refinements. The
+            # complete read certifies the resulting posterior at the same nodes.
+            at <- unlist(lapply(seq_len(8L), function(g) utils::head(which(groups == g), 512L)))
+            query <- query[at, , drop = FALSE]
+            cells <- cells[at, , drop = FALSE]
+            log_q <- log_q[at]
+            u <- u[at, , drop = FALSE]
+            read$correction <- read$correction[at]
+            groups <- groups[at]
+            full_read <- FALSE
+        }
     }
     local <- cpp_outer_nearest_partition(state$points, query, weights)
     partition <- .nl_outer_coupling(local, native$weights)
     log_quad <- -log(nrow(query)) - log_q + read$correction
+    if (!is.null(transform$reference)) log_quad <- log_quad - transform$reference(query)
     native$outer_posterior <- list(points = cells, weights = weights, partition = partition,
         log_marginal = log(weights) + log_z - log_quad, log_quad = log_quad)
     native$outer_quadrature <- list(method = "aghq_log_spline", construction = "adaptive_smolyak",

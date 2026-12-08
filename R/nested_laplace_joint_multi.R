@@ -1559,7 +1559,7 @@
                                   grid_auto = list(),
                                   phi_auto = NULL,
                                   n_quad = 1L,
-                                  timer = NULL) {
+                                  timer = NULL, design_seed = NULL) {
     tm <- timer %||% .tulpa_timer()
     integration <- match.arg(integration, c("auto", "ccd", "grid",
                                              "grid_adaptive", .NL_OUTER_DESIGNS))
@@ -2061,13 +2061,21 @@
             screen_only      = pilot_screen && tol_prune > 0)
     }
     tm$mark("setup")
-    res <- .joint_main_grid_solve(function() call_kernel_with_tol(prune_tol))
-    # Safety gate: fall back to the full grid when the
-    # cheap-pass ranking is unreliable rather than silently returning a
-    # pruned answer.
-    if (as.numeric(prune_tol) > 0) {
-        res <- .joint_prune_safety_gate(
-            res, resolve_full = function() call_kernel_with_tol(0.0))
+    if (use_design && !is.null(design_seed$result) &&
+        identical(joint_grid, design_seed$grid) &&
+        identical(prune_tol, design_seed$prune_tol) && !pilot_screen) {
+        res <- design_seed$result
+    } else {
+        res <- .joint_main_grid_solve(function() call_kernel_with_tol(prune_tol))
+        if (as.numeric(prune_tol) > 0) {
+            res <- .joint_prune_safety_gate(
+                res, resolve_full = function() call_kernel_with_tol(0.0))
+        }
+        if (!is.null(design_seed) && !use_design && !pilot_screen) {
+            design_seed$grid <- joint_grid
+            design_seed$prune_tol <- prune_tol
+            design_seed$result <- res
+        }
     }
     tm$mark("grid")
 
@@ -2294,6 +2302,11 @@
                 fixed_block = isTRUE(retain),
                 n_threads_outer = n_threads_outer))
             r <- if (retain) evaluate() else .nl_without_fitted_var(evaluate())
+            if (retain && !is.null(r$cov_block_per_grid)) {
+                r$weights <- as.numeric(is.finite(r$log_marginal))
+                r <- .joint_attach_grid_fixed(r, fixed_layout$n_fixed)
+                r$weights <- NULL
+            }
             if (retain && field_marginals) {
                 if (is.null(r$Q_csc_n)) {
                     r$Q_csc_n <- fb_layout$n_x

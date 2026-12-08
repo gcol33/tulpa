@@ -1,5 +1,10 @@
 # tulpa 0.8.0
 
+* Two-scale nearest-neighbour Gaussian process fits integrate the two field
+  variances and correlation lengths with adaptive sparse quadrature when all
+  four axes are free. Placement reuses its pilot grid, and field predictions
+  start each sampled cell at its fitted latent mode.
+
 * Threaded joint Laplace fits reuse worker-local buffers for latent mean
   shifts and factor tilts, keeping R allocation on the calling thread.
 

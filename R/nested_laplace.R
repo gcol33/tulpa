@@ -327,8 +327,13 @@
 #'   * `adaptive_grid` (`FALSE`), `adaptive_grid_edge_thresh` (`0.02`),
 #'     `adaptive_grid_max_passes` (`1L`) -- the opt-in boundary / interior pass,
 #'     on the same axes.
-#'   * `integration` (`"aghq"` for a local/regional HSGP field, `"qmc"` for
-#'     a local/regional NNGP field, `"grid"` otherwise) -- `"aghq"` uses
+#'   * `integration` defaults to `"aghq"` for local/regional HSGP fields
+#'     and pairs of local/regional NNGP blocks with freely extending axes.
+#'     Other multiscale layouts use `"qmc"`. The ordinary default is `"grid"`.
+#'     For NNGP pairs, the variance coordinates use the sum and allocation of
+#'     the two exponential-reference semivariances at the root mean square
+#'     distance between sites. The other coordinates are the two correlation
+#'     lengths. For HSGP fields it uses
 #'     nested Genz-Keister quadrature in jointly standardized coordinates.
 #'     A smooth logit shift centres the regional prior-CDF coordinates at
 #'     their placement posterior medians. A normal quantile transform maps
@@ -2382,7 +2387,8 @@ tulpa_normalise_weights_safe <- function(lm, what = "grids / data",
 # size (a dense == sparse check).
 .nl_solve_cells <- function(cargs, prior_list, theta, likelihood = NULL,
                             compute_skew = FALSE, skew_idx = NULL,
-                            debias = NULL, cila = NULL, force_sparse = FALSE) {
+                            debias = NULL, cila = NULL, force_sparse = FALSE,
+                            x_init_per_cell = NULL) {
   prior_list <- .nl_tgmrf_default_obs_idx(prior_list, length(cargs$y))
 
   per_block <- lapply(prior_list, .nl_block_axis_grid)
@@ -2437,6 +2443,7 @@ tulpa_normalise_weights_safe <- function(lm, what = "grids / data",
     tol         = cargs$tol,
     n_threads   = cargs$n_threads,
     x_init_nullable = cargs$x_init_nullable,
+    x_init_per_cell = x_init_per_cell,
     store_Q     = isTRUE(cargs$store_Q),
     prune_tol   = 0,
     force_sparse = isTRUE(force_sparse),

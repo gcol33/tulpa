@@ -190,12 +190,12 @@
 # The integration a multi-block prior asks for: `requested` when the caller
 # named one, `"user"` when the caller supplied an outer design, else `default`.
 # An outer design and user integration go together, and the adaptive sparse
-# rule needs a local and a regional HSGP block with four free axes.
+# rule needs local and regional GP blocks with four free axes.
 .nl_outer_integration <- function(requested, cfg, prior, default, choices) {
     integration <- match.arg(requested %||%
         if (!is.null(cfg$outer_design)) "user" else default, choices)
     if (identical(integration, "aghq") && is.null(.nl_aghq_blocks(prior))) {
-        stop("`control$integration = \"aghq\"` requires local and regional HSGP blocks ",
+        stop("`control$integration = \"aghq\"` requires local and regional GP blocks ",
              "with four free axes.", call. = FALSE)
     }
     if (identical(integration, "user") != !is.null(cfg$outer_design)) {

@@ -1,10 +1,12 @@
 .nl_aghq_blocks <- function(prior) {
     if (!.is_multi_block_prior(prior) || length(prior) < 2L || !all(vapply(prior, function(p)
-        tolower(p$type %||% "") %in% c("hsgp", "iid"), logical(1)))) return(NULL)
+        tolower(p$type %||% "") %in% c("hsgp", "nngp", "iid"), logical(1)))) return(NULL)
     names <- vapply(prior, function(p) p$name %||% "", character(1))
-    if (!all(c("local", "regional") %in% names) ||
-        !all(vapply(prior[match(c("local", "regional"), names)],
-            function(p) identical(tolower(p$type), "hsgp"), logical(1)))) return(NULL)
+    if (!all(c("local", "regional") %in% names)) return(NULL)
+    types <- vapply(prior, function(p) tolower(p$type), character(1))
+    gp <- types[match(c("local", "regional"), names)]
+    if (!(all(gp == "hsgp") && !any(types == "nngp")) &&
+        !(length(prior) == 2L && all(gp == "nngp"))) return(NULL)
     grids <- lapply(prior, function(p) .nl_block_axis_grid(p)$grid)
     free <- all(vapply(grids, function(grid) {
         ncol(grid) > 0L && all(grid > 0) &&
@@ -142,16 +144,84 @@
     base
 }
 
+.nl_nngp_outer_transport <- function(res, prior, columns) {
+    ix <- unlist(columns, use.names = FALSE)
+    grid <- res$theta_grid[, ix, drop = FALSE]
+    weights <- res$weights
+    block <- match(c("local", "regional"), vapply(prior, function(p) p$name, character(1)))
+    # The mean squared pairwise distance is twice the sum of coordinate variances.
+    distance <- vapply(prior[block], function(p) {
+        coords <- p$coords
+        if (is.null(coords) || nrow(coords) < 2L) return(0)
+        sqrt(2 * sum(apply(coords, 2L, stats::var)))
+    }, numeric(1L))
+    lengths <- vapply(c(2L, 4L), function(j)
+        .nl_wtd_quantile(grid[, j], weights, .5, outside = "clamp"), numeric(1L))
+    radius <- cpp_outer_gp_polar(grid, 0, 1, lengths, distance, inverse = TRUE)$points[, 1L]
+    center <- sum(weights * radius)
+    scale <- sqrt(sum(weights * (radius - center)^2))
+    if (!is.finite(scale) || scale == 0) scale <- stats::sd(radius)
+    map <- function(q) cpp_outer_gp_polar(q, center, scale, lengths, distance)
+    physical <- function(q) {
+        p <- map(q)$points[, order(ix), drop = FALSE]
+        colnames(p) <- colnames(res$theta_grid)
+        p
+    }
+    refs <- unlist(lapply(prior[block], function(p) lapply(c("sigma2", "phi_gp"),
+        function(axis) .hp_axis_default(axis, p)$fn)), recursive = FALSE)
+    log_prior <- function(points)
+        Reduce(`+`, lapply(seq_along(refs), function(j) refs[[j]](points[, j])))
+    reference <- function(q) {
+        m <- map(q)
+        log_prior(m$points) - m$log_density
+    }
+    proposal <- NULL
+    pairs <- list(1:2, 3:4)
+    axes <- Map(function(at, b) .nl_gp_regional_transport(
+        grid[, at, drop = FALSE], weights, prior[[b]], normal = FALSE), pairs, block)
+    coordinates <- function(u) {
+        v <- lapply(pairs, function(at) u[, at, drop = FALSE])
+        points <- do.call(cbind, Map(function(a, x) a$physical(x), axes, v))
+        density <- Reduce(`+`, Map(function(a, x) a$log_density(x), axes, v))
+        list(query = cpp_outer_gp_polar(points, center, scale, lengths, distance, inverse = TRUE)$points,
+             correction = log_prior(points) - density)
+    }
+    adapt_read <- function(evaluate, n) {
+        size <- max(2L, as.integer(n^.25))
+        axis <- seq(0, 1, length.out = size)
+        axis[c(1L, size)] <- c(.25, size - 1.25) / (size - 1)
+        u <- as.matrix(expand.grid(rep(list(axis), 4L), KEEP.OUT.ATTRS = FALSE))
+        q <- coordinates(u)
+        lp <- evaluate(q$query) + q$correction
+        h <- .nl_normalise_weights_safe(lp)
+        # A uniform cell's mass gives the proposal positive density everywhere.
+        proposal <<- list(order = size, height = h / mean(h) + 1 / length(h))
+        list()
+    }
+    read <- function(u) {
+        if (is.null(proposal)) return(coordinates(u))
+        m <- cpp_outer_multilinear_read(u, proposal$height, proposal$order)
+        q <- coordinates(m$points)
+        q$correction <- q$correction + m$log_jacobian
+        q
+    }
+    list(physical = physical, log_density = function(q) map(q)$log_density,
+         reference = reference, unit_read = TRUE, read = read, adapt_read = adapt_read,
+         evaluations = 0L, normal_axes = c(TRUE, FALSE, FALSE, FALSE))
+}
+
 .nl_aghq_transform <- function(res, prior, solve, read_df, read_variance = 2) {
     blocks <- .nl_aghq_blocks(prior)
     if (is.null(blocks)) {
-        stop("Quadrature requires local and regional HSGP blocks with four free axes.",
+        stop("Quadrature requires local and regional GP blocks with four free axes.",
              call. = FALSE)
     }
     local <- blocks$local
     regional <- blocks$regional
     columns <- lapply(c(local, regional), function(b)
         (res$axis_offsets[b] + 1L):res$axis_offsets[b + 1L])
+    if (identical(tolower(prior[[local]]$type), "nngp"))
+        return(.nl_nngp_outer_transport(res, prior, columns))
     mode <- .nl_fit_outer_mode(res)
     evaluations <- 0L
     if (is.null(mode)) {

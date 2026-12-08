@@ -1606,12 +1606,17 @@ tulpa_nested_laplace_joint <- function(responses,
     }
     ckpt_loaded0 <- .nl_checkpoint_loaded()
 
+    design_seed <- if (!is.null(design)) new.env(parent = emptyenv())
     ctrl <- control
     if (!is.null(design)) {
         ctrl$integration <- "grid"
         # Placement only reads the marginal surface, its mode and curvature.
         ctrl$store_Q <- FALSE
         ctrl$fitted_var <- FALSE
+        ctrl$var_of_means_consistency <- FALSE
+        ctrl$adaptive_grid <- FALSE
+        ctrl$diagnose_k <- FALSE
+        ctrl$diagnose_skew <- FALSE
     }
     fit_once <- function(prior_i, prior_sigma_i, ctrl_i = ctrl,
                          phi_grid_i = phi_grid, copy_i = copy,
@@ -1623,7 +1628,8 @@ tulpa_nested_laplace_joint <- function(responses,
                                       hyperprior = hyperprior,
                                       phi_auto = phi_prov$auto,
                                       grid_auto = prov$auto,
-                                      field_marginals = field_marginals))
+                                      field_marginals = field_marginals,
+                                      design_seed = design_seed))
     fit_state <- function(st, ctrl_i = ctrl)
         fit_once(st$prior, st$prior_sigma, ctrl_i = ctrl_i,
                  phi_grid_i = st$phi_grid, copy_i = st$copy,
@@ -1770,10 +1776,9 @@ tulpa_nested_laplace_joint <- function(responses,
         res <- local({
             op <- options(tulpa.nl_outer_mode = .nl_fit_outer_mode(placed))
             on.exit(options(op), add = TRUE)
-            final <- ctrl
+            final <- control
+            final$prune <- ctrl$prune
             final$integration <- design
-            final$store_Q <- control$store_Q
-            final$fitted_var <- control$fitted_var
             fit_state(state, final)
         })
         res[.NL_PLACEMENT_FIELDS] <- placed[.NL_PLACEMENT_FIELDS]
@@ -2083,7 +2088,8 @@ tulpa_nested_laplace_joint <- function(responses,
                                  placement_axes = character(0),
                                  hyperprior = "proper",
                                  phi_auto = NULL,
-                                 grid_auto = logical(0), field_marginals = FALSE) {
+                                 grid_auto = logical(0), field_marginals = FALSE,
+                                 design_seed = NULL) {
     tm <- .tulpa_timer()
     # Resolve and validate the cell-coupling spec name against the C++
     # registry (separable default is auto-registered on first touch). The
@@ -2474,6 +2480,7 @@ tulpa_nested_laplace_joint <- function(responses,
             inner_refresh = inner_refresh,
             integration = integration,
             outer_design = .nl_outer_design_control(control),
+            design_seed = design_seed,
             field_marginals = field_marginals,
             within_cell = within_cell,
             local_ccd = local_ccd,

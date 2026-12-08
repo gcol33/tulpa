@@ -16,6 +16,26 @@
 
 .jod_ctl <- function(...) c(list(progress = FALSE, diagnose_skew = FALSE), list(...))
 
+test_that("a placed two-block design solves its declared grid once", {
+  skip_on_cran()
+  n <- 6L
+  block <- list(type = "iid", n_units = n, obs_idx = seq_len(n))
+  solves <- 0L
+  main_grid <- tulpa:::.joint_main_grid_solve
+  local_mocked_bindings(.joint_main_grid_solve = function(solve) {
+    solves <<- solves + 1L
+    main_grid(solve)
+  }, .package = "tulpa")
+  points <- cbind(b1.sigma = c(.2, .5, 1), b2.sigma = c(1, .7, .3))
+  fit <- tulpa_nested_laplace_joint(
+    list(y = list(y = seq_len(n) / n, X = matrix(1, n, 1), family = "gaussian", phi = .2)),
+    prior = list(block, block),
+    control = .jod_ctl(auto_recenter = FALSE,
+                       outer_design = list(points = points, weights = rep(1, nrow(points)))))
+  expect_equal(solves, 1L)
+  expect_equal(unname(fit$theta_grid), unname(points))
+})
+
 test_that("a supplied design on the joint door reports the exact Gaussian evidence", {
   skip_on_cran()
   f <- .jod_gaussian(); y <- f$y; u <- f$u; n <- length(y)

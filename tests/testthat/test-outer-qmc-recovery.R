@@ -43,15 +43,22 @@ test_that("a multi-scale Gaussian field resolves both variance arms against dens
   draw <- function(s, r) as.numeric(t(chol(s^2 * exp(-D / r) + diag(1e-9, n))) %*% rnorm(n))
   y <- .3 + draw(.63, .5) + draw(1, 3) + rnorm(n, sd = sqrt(.1))
   d <- data.frame(lon, lat, y)
-  fit <- suppressWarnings(tulpa(y ~ 1, data = d, family = "gaussian", phi = .1,
+  fit_field <- function(integration = NULL) suppressWarnings(tulpa(
+    y ~ 1, data = d, family = "gaussian", phi = .1,
     spatial = spatial_multiscale(~lon + lat, nn_local = 59L, nn_regional = 59L,
       range_local = c(.2, 1.5), range_regional = c(1.5, 10), scale_coords = FALSE),
-    mode = "nested_laplace", control = list(progress = FALSE)))
+    mode = "nested_laplace", control = list(progress = FALSE, integration = integration)))
   exact <- rbind(c(-5.355663379053, -.660969779930, .195844608825),
                  c(-2.467203848841, -.935123254317, 1.065092774484),
                  c(-6.387328253070, -.791950189684, .789880274331),
                  c(-.523917839438, .961086902352, 3.880699007175))
   sd <- c(1.428668226221, .905404086889, 1.818775063455, 1.149732198638)
+  adaptive <- fit_field()
+  ah <- log(cbind(adaptive$theta_ci_lo, adaptive$theta_median, adaptive$theta_ci_hi))
+  expect_identical(adaptive$integration, "aghq")
+  expect_lt(max(abs((ah - exact) / sd)), .1)
+  expect_lt(abs(adaptive$log_evidence + 83.3996422521), .015)
+  fit <- fit_field("qmc")
   got <- log(cbind(fit$theta_ci_lo, fit$theta_median, fit$theta_ci_hi))
   expect_lt(max(abs((got - exact) / sd)), .1)
   expect_lt(abs(fit$log_evidence + 83.3996422521), .015)

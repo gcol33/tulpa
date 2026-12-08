@@ -437,6 +437,14 @@ cpp_nl_mixture_quantiles <- function(mu, sd, mass, probability, center, scale, m
     .Call(`_tulpa_cpp_nl_mixture_quantiles`, mu, sd, mass, probability, center, scale, max_iter)
 }
 
+cpp_outer_multilinear_read <- function(uniform, density, order) {
+    .Call(`_tulpa_cpp_outer_multilinear_read`, uniform, density, order)
+}
+
+cpp_outer_gp_polar <- function(q, center, scale, lengths, distance, inverse = FALSE) {
+    .Call(`_tulpa_cpp_outer_gp_polar`, q, center, scale, lengths, distance, inverse)
+}
+
 cpp_outer_read_design <- function(n, d, shift_seed) {
     .Call(`_tulpa_cpp_outer_read_design`, n, d, shift_seed)
 }

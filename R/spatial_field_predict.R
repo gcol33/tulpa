@@ -1336,7 +1336,8 @@
       a$compute_fitted_var <- FALSE
       blocks <- if (is.list(prior) && !is.null(prior$type)) list(prior)
                 else prior
-      .nl_solve_cells(a, blocks, theta)
+      .nl_solve_cells(a, blocks, theta,
+                      x_init_per_cell = src$modes[cells, , drop = FALSE])
     })
   if (!is.list(res$Q_csc_x_per_grid) ||
       length(res$Q_csc_x_per_grid) != length(cells)) {

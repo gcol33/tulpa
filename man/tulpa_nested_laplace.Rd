@@ -409,8 +409,13 @@ records the pass). Other axes keep the nodes they were laid on.
 \item \code{adaptive_grid} (\code{FALSE}), \code{adaptive_grid_edge_thresh} (\code{0.02}),
 \code{adaptive_grid_max_passes} (\code{1L}) -- the opt-in boundary / interior pass,
 on the same axes.
-\item \code{integration} (\code{"aghq"} for a local/regional HSGP field, \code{"qmc"} for
-a local/regional NNGP field, \code{"grid"} otherwise) -- \code{"aghq"} uses
+\item \code{integration} defaults to \code{"aghq"} for local/regional HSGP fields
+and pairs of local/regional NNGP blocks with freely extending axes.
+Other multiscale layouts use \code{"qmc"}. The ordinary default is \code{"grid"}.
+For NNGP pairs, the variance coordinates use the sum and allocation of
+the two exponential-reference semivariances at the root mean square
+distance between sites. The other coordinates are the two correlation
+lengths. For HSGP fields it uses
 nested Genz-Keister quadrature in jointly standardized coordinates.
 A smooth logit shift centres the regional prior-CDF coordinates at
 their placement posterior medians. A normal quantile transform maps

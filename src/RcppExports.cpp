@@ -1764,6 +1764,35 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// cpp_outer_multilinear_read
+Rcpp::List cpp_outer_multilinear_read(Rcpp::NumericMatrix uniform, Rcpp::NumericVector density, int order);
+RcppExport SEXP _tulpa_cpp_outer_multilinear_read(SEXP uniformSEXP, SEXP densitySEXP, SEXP orderSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< Rcpp::NumericMatrix >::type uniform(uniformSEXP);
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type density(densitySEXP);
+    Rcpp::traits::input_parameter< int >::type order(orderSEXP);
+    rcpp_result_gen = Rcpp::wrap(cpp_outer_multilinear_read(uniform, density, order));
+    return rcpp_result_gen;
+END_RCPP
+}
+// cpp_outer_gp_polar
+Rcpp::List cpp_outer_gp_polar(Rcpp::NumericMatrix q, double center, double scale, Rcpp::NumericVector lengths, Rcpp::NumericVector distance, bool inverse);
+RcppExport SEXP _tulpa_cpp_outer_gp_polar(SEXP qSEXP, SEXP centerSEXP, SEXP scaleSEXP, SEXP lengthsSEXP, SEXP distanceSEXP, SEXP inverseSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< Rcpp::NumericMatrix >::type q(qSEXP);
+    Rcpp::traits::input_parameter< double >::type center(centerSEXP);
+    Rcpp::traits::input_parameter< double >::type scale(scaleSEXP);
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type lengths(lengthsSEXP);
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type distance(distanceSEXP);
+    Rcpp::traits::input_parameter< bool >::type inverse(inverseSEXP);
+    rcpp_result_gen = Rcpp::wrap(cpp_outer_gp_polar(q, center, scale, lengths, distance, inverse));
+    return rcpp_result_gen;
+END_RCPP
+}
 // cpp_outer_read_design
 Rcpp::NumericMatrix cpp_outer_read_design(int n, int d, int shift_seed);
 RcppExport SEXP _tulpa_cpp_outer_read_design(SEXP nSEXP, SEXP dSEXP, SEXP shift_seedSEXP) {
@@ -3204,6 +3233,8 @@ static const R_CallMethodDef CallEntries[] = {
     {"_tulpa_cpp_nl_axis_row_id", (DL_FUNC) &_tulpa_cpp_nl_axis_row_id, 2},
     {"_tulpa_cpp_nl_group_logsumexp", (DL_FUNC) &_tulpa_cpp_nl_group_logsumexp, 3},
     {"_tulpa_cpp_nl_mixture_quantiles", (DL_FUNC) &_tulpa_cpp_nl_mixture_quantiles, 7},
+    {"_tulpa_cpp_outer_multilinear_read", (DL_FUNC) &_tulpa_cpp_outer_multilinear_read, 3},
+    {"_tulpa_cpp_outer_gp_polar", (DL_FUNC) &_tulpa_cpp_outer_gp_polar, 6},
     {"_tulpa_cpp_outer_read_design", (DL_FUNC) &_tulpa_cpp_outer_read_design, 3},
     {"_tulpa_cpp_outer_tensor_partition", (DL_FUNC) &_tulpa_cpp_outer_tensor_partition, 3},
     {"_tulpa_cpp_outer_nearest_partition", (DL_FUNC) &_tulpa_cpp_outer_nearest_partition, 3},

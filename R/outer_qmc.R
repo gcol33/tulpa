@@ -108,7 +108,7 @@
     list(u = U, log_q = mx + log(rowSums(exp(lp - mx))), proposal = proposal)
 }
 
-.nl_outer_quantile_summary <- function(values, variance, weights, probs) {
+.nl_outer_quantile_summary <- function(values, variance, weights, probs, full = NULL) {
     gaussian <- !is.null(variance)
     quantile <- function(p, rows = seq_along(values)) {
         if (!gaussian) return(.nl_wtd_quantile(values[rows], weights[rows], p, outside = "clamp"))
@@ -117,7 +117,7 @@
         if (is.null(summary)) rep(NA_real_, length(p)) else as.numeric(summary$quantiles)
     }
     if (gaussian) {
-        full <- .nl_gauss_mixture_summary(matrix(values, ncol = 1L),
+        if (is.null(full)) full <- .nl_gauss_mixture_summary(matrix(values, ncol = 1L),
             matrix(variance, ncol = 1L), weights, probs)
         if (is.null(full)) return(NULL)
         sd <- full$sd
@@ -176,7 +176,8 @@
     u <- u[keep, , drop = FALSE]
     weights <- weights[keep]
     replicate <- replicate[keep]
-    if (!is.null(fixed)) fixed <- lapply(fixed, function(x) x[keep, , drop = FALSE])
+    summary <- fixed$summary
+    if (!is.null(fixed)) fixed <- lapply(fixed[c("mu", "var")], function(x) x[keep, , drop = FALSE])
     d <- ncol(u)
     p <- if (is.null(fixed)) 0L else ncol(fixed$mu)
     if (!length(weights)) return(list(hyper_quantiles = matrix(Inf, length(probs), d),
@@ -184,8 +185,8 @@
         log_evidence = Inf, max = Inf, complete = TRUE,
         error_method = "simultaneous_delete_scramble_envelope"))
     context <- .nl_outer_error_context(weights, replicate, proposed, 1L + length(probs) * (d + p))
-    error <- function(values, variance = NULL, budget = NULL) {
-        distribution <- .nl_outer_quantile_summary(values, variance, weights, probs)
+    error <- function(values, variance = NULL, budget = NULL, full = NULL) {
+        distribution <- .nl_outer_quantile_summary(values, variance, weights, probs, full)
         if (is.null(distribution)) return(rep(Inf, length(probs)))
         if (isTRUE(distribution$sd == 0)) return(rep(0, length(probs)))
         if (!is.null(variance) && .nl_outer_jackknife_dominated(values, variance,
@@ -198,8 +199,10 @@
             (length(context$groups) - 1L) / sqrt(length(context$groups)) / distribution$sd
     }
     hyper <- vapply(seq_len(d), function(j) error(u[, j]), numeric(length(probs)))
-    fixed_error <- if (p) vapply(seq_len(p), function(j)
-        error(fixed$mu[, j], fixed$var[, j], max(hyper)), numeric(length(probs)))
+    fixed_error <- if (p) vapply(seq_len(p), function(j) {
+        full <- if (!is.null(summary)) list(sd = summary$sd[j], quantiles = summary$quantiles[j, ])
+        error(fixed$mu[, j], fixed$var[, j], max(hyper), full)
+    }, numeric(length(probs)))
     budget <- max(c(hyper, fixed_error))
     hyper[] <- budget
     if (p) fixed_error[] <- budget
