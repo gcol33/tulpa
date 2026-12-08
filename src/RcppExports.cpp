@@ -143,12 +143,12 @@ BEGIN_RCPP
 END_RCPP
 }
 // cpp_bym2_scaling
-Rcpp::List cpp_bym2_scaling(const Eigen::MappedSparseMatrix<double>& adjacency);
+Rcpp::List cpp_bym2_scaling(const Eigen::Map<Eigen::SparseMatrix<double>>& adjacency);
 RcppExport SEXP _tulpa_cpp_bym2_scaling(SEXP adjacencySEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< const Eigen::MappedSparseMatrix<double>& >::type adjacency(adjacencySEXP);
+    Rcpp::traits::input_parameter< const Eigen::Map<Eigen::SparseMatrix<double>>& >::type adjacency(adjacencySEXP);
     rcpp_result_gen = Rcpp::wrap(cpp_bym2_scaling(adjacency));
     return rcpp_result_gen;
 END_RCPP

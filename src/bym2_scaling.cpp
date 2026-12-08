@@ -66,7 +66,7 @@ std::vector<double> augmented_bym_diagonal(const BymMatrix& lower) {
 } // namespace
 
 // [[Rcpp::export]]
-Rcpp::List cpp_bym2_scaling(const Eigen::MappedSparseMatrix<double>& adjacency) {
+Rcpp::List cpp_bym2_scaling(const Eigen::Map<Eigen::SparseMatrix<double>>& adjacency) {
     const int n = adjacency.rows();
     if (adjacency.cols() != n) Rcpp::stop("BYM2 adjacency must be square.");
     BymMatrix edges = adjacency + BymMatrix(adjacency.transpose());
@@ -94,7 +94,7 @@ Rcpp::List cpp_bym2_scaling(const Eigen::MappedSparseMatrix<double>& adjacency) 
         bool symmetric = true;
         for (int j = 0; j < m; ++j) {
             const int col = nodes[j] - 1;
-            for (Eigen::MappedSparseMatrix<double>::InnerIterator e(adjacency, col); e; ++e) {
+            for (Eigen::Map<Eigen::SparseMatrix<double>>::InnerIterator e(adjacency, col); e; ++e) {
                 if (e.row() == col || e.value() == 0) continue;
                 const int i = local[e.row()];
                 degree[i] += e.value();
