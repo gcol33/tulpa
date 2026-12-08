@@ -1540,6 +1540,7 @@
                                   inner_refresh = 1L,
                                   integration = "auto",
                                   outer_design = NULL,
+                                  field_marginals = FALSE,
                                   within_cell = NULL,
                                   local_ccd = NULL,
                                   adaptive_cutoff = 10,
@@ -2287,11 +2288,24 @@
     if (use_design) {
         design_warm <- .joint_modal_mode(res)
         solve_outer <- function(cells, retain) {
-            r <- .joint_with_quiet_opts(call_kernel(
+            evaluate <- function() .joint_with_quiet_opts(call_kernel(
                 cells, x_init = design_warm,
                 store_Q = isTRUE(retain) && isTRUE(store_Q),
                 fixed_block = isTRUE(retain),
                 n_threads_outer = n_threads_outer))
+            r <- if (retain) evaluate() else .nl_without_fitted_var(evaluate())
+            if (retain && field_marginals) {
+                if (is.null(r$Q_csc_n)) {
+                    r$Q_csc_n <- fb_layout$n_x
+                    empty <- vector("list", nrow(cells))
+                    r$Q_csc_p_per_grid <- r$Q_csc_i_per_grid <- r$Q_csc_x_per_grid <- empty
+                }
+                r$theta_grid <- cells
+                r$blocks <- prepared
+                r <- .nl_attach_grid_hessians(r, fixed_layout$n_fixed, fixed = FALSE,
+                                              field_means = FALSE)
+                r$blocks <- NULL
+            }
             .nl_fold_hyperprior(r, list(.joint_multi_hyperprior(
                 cells, fn_sigma, fn_alpha, fn_phi, blocks = prepared,
                 families = hp_families, copy_atom_mass = copy_atom_mass,

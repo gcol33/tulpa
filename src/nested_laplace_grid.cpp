@@ -73,6 +73,7 @@ Rcpp::List nl_pack_grid_results(
     bool any_soft = false;
 
     bool any_Q = false;
+    int pattern_cell = -1;
     bool any_cov_block = false;
     int skew_cell = -1;  // first grid cell (if any) that computed inner_skew
     // Subspace-debias draws are PER CELL: the correction enters the reported
@@ -116,10 +117,16 @@ Rcpp::List nl_pack_grid_results(
         }
         if (res.Q_csc_n > 0) {
             any_Q = true;
-            Q_p_per_grid[k] = Rcpp::IntegerVector(
-                res.Q_csc_p.begin(), res.Q_csc_p.end());
-            Q_i_per_grid[k] = Rcpp::IntegerVector(
-                res.Q_csc_i.begin(), res.Q_csc_i.end());
+            if (pattern_cell >= 0 &&
+                cell_results[pattern_cell].Q_csc_p == res.Q_csc_p &&
+                cell_results[pattern_cell].Q_csc_i == res.Q_csc_i) {
+                Q_p_per_grid[k] = Q_p_per_grid[pattern_cell];
+                Q_i_per_grid[k] = Q_i_per_grid[pattern_cell];
+            } else {
+                Q_p_per_grid[k] = Rcpp::wrap(res.Q_csc_p);
+                Q_i_per_grid[k] = Rcpp::wrap(res.Q_csc_i);
+                pattern_cell = k;
+            }
             Q_x_per_grid[k] = Rcpp::NumericVector(
                 res.Q_csc_x.begin(), res.Q_csc_x.end());
             const int ks = static_cast<int>(res.Q_soft_ptr.size()) - 1;

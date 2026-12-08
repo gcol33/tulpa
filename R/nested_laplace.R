@@ -1502,7 +1502,7 @@ tulpa_normalise_weights_safe <- function(lm, what = "grids / data",
                                        res$blocks, res$block_latent_offsets,
                                        res$Q_csc_n, res$theta_grid),
                                      budget_cells = length(res$Q_csc_p_per_grid),
-                                     fixed = TRUE) {
+                                     fixed = TRUE, field_means = TRUE) {
   Q_p <- res$Q_csc_p_per_grid
   Q_i <- res$Q_csc_i_per_grid
   Q_x <- res$Q_csc_x_per_grid
@@ -1567,6 +1567,7 @@ tulpa_normalise_weights_safe <- function(lm, what = "grids / data",
   solved <- vapply(Q_p, function(qp) length(qp) == n_x + 1L, logical(1))
   blocks_k <- vector("list", n_grid)
   compact <- n_var > 0L && !keep_cov
+  if (!fixed && !n_var) solved[] <- FALSE
   if (any(solved)) {
     blocks_k[solved] <- cpp_joint_inner_vcov_blocks(
       Q_p_per_grid = Q_p[solved], Q_i_per_grid = Q_i[solved],
@@ -1580,7 +1581,7 @@ tulpa_normalise_weights_safe <- function(lm, what = "grids / data",
         ccpp$soft_D_per_grid[solved], compact = compact)
   }
 
-  for (k in seq_len(n_grid)) {
+  for (k in which(solved)) {
     # A cell the cheap screen pruned is never solved, so it holds no precision
     # to retain and its CSC slot is empty. Skip the write and the slot stays
     # blank, which is what `.nested_fixed_moments()` already reads: it drops any
@@ -1589,8 +1590,7 @@ tulpa_normalise_weights_safe <- function(lm, what = "grids / data",
     # rather than assigning NULL is what keeps `grid_modes` / `grid_hessians`
     # parallel to `weights` -- assigning NULL removes the element and shortens
     # the list, which NAs the whole coefficient table (gcol33/tulpa#345).
-    if (!solved[k]) next
-    grid_modes[[k]] <- if (!is.null(modes_mat)) {
+    if (fixed) grid_modes[[k]] <- if (!is.null(modes_mat)) {
       as.numeric(modes_mat[k, seq_len(p_fixed)])
     } else {
       rep(NA_real_, p_fixed)
@@ -1600,8 +1600,10 @@ tulpa_normalise_weights_safe <- function(lm, what = "grids / data",
     # moments drop it the way they drop a pruned cell.
     S <- blocks_k[[k]]
     if (is.null(S)) next
-    Sigma_bb <- if(compact) S$fixed else S[seq_len(p_fixed), seq_len(p_fixed), drop = FALSE]
-    grid_hessians[[k]] <- .spd_inverse(Sigma_bb)
+    if (fixed) {
+      Sigma_bb <- if(compact) S$fixed else S[seq_len(p_fixed), seq_len(p_fixed), drop = FALSE]
+      grid_hessians[[k]] <- .spd_inverse(Sigma_bb)
+    }
     if (n_var) {
       fi <- p_fixed + seq_len(n_var)
       field_var[k, ] <- if(compact) S$field_diag else diag(S)[fi]
@@ -1611,7 +1613,8 @@ tulpa_normalise_weights_safe <- function(lm, what = "grids / data",
       }
     }
   }
-  res <- .nl_attach_unit_loads(res, units, Q_p, Q_i, Q_x, n_x, cons)
+  res <- .nl_attach_unit_loads(res, units, Q_p, Q_i, Q_x, n_x, cons,
+                               field_means = field_means)
 
   if (isTRUE(fixed)) {
     res$grid_hessians <- grid_hessians
@@ -1962,39 +1965,53 @@ tulpa_normalise_weights_safe <- function(lm, what = "grids / data",
 # the sum-to-zero groups `constr`, read off one selected inversion per cell
 # (`cpp_loading_marginal_var()`), so it costs nothing per unit beyond the
 # loading itself and needs no dense solve against the units' columns.
-.nl_attach_unit_loads <- function(res, units, Q_p, Q_i, Q_x, n_x, cons) {
-  ccpp <- .inner_constraint_cpp(cons)
+.nl_attach_unit_loads <- function(res, units, Q_p, Q_i, Q_x, n_x, cons,
+                                  field_means = TRUE) {
+  units <- Filter(Negate(is.null), units)
+  if (!length(units)) return(res)
   # Each unit is read at its cell's centre, the mode plus its leading-order
   # mean shift (`.nested_grid_latent_means()`), as the draws and predictions are.
-  M <- .nested_grid_latent_means(res)
-  n_grid <- length(Q_p)
+  M <- if (field_means) .nested_grid_latent_means(res)
+  n_grid <- if (is.null(Q_p)) nrow(M) else length(Q_p)
+  widths <- vapply(units, function(ld) as.integer(ld$n_units), integer(1))
+  entries <- lapply(units, function(ld) rep.int(length(ld$cols), ld$n_units))
+  idx <- lapply(units, function(ld) as.integer(do.call(rbind, ld$cols)))
+  W <- if (!is.null(Q_p)) matrix(0, n_grid, sum(lengths(idx)))
+  offset <- 0L
   for (role in names(units)) {
     ld <- units[[role]]
-    if (is.null(ld)) next
-    n_u <- as.integer(ld$n_units)
+    n_u <- widths[[role]]
     n_c <- length(ld$cols)
-    idx <- as.integer(do.call(rbind, ld$cols))
-    W <- matrix(NA_real_, n_grid, n_u * n_c)
-    mu <- matrix(NA_real_, n_grid, n_u)
+    cols <- offset + seq_along(idx[[role]])
+    offset <- offset + length(cols)
+    mu <- if (field_means) matrix(NA_real_, n_grid, n_u)
     for (k in seq_len(n_grid)) {
       wk <- lapply(ld$weights(k), function(w) rep_len(as.numeric(w), n_u))
-      W[k, ] <- as.numeric(do.call(rbind, wk))
+      if (!is.null(W)) W[k, cols] <- as.numeric(do.call(rbind, wk))
       if (is.matrix(M) && all(is.finite(M[k, ]))) {
         mu[k, ] <- Reduce(`+`, lapply(seq_len(n_c), function(c)
           wk[[c]] * M[k, ld$cols[[c]]]))
       }
     }
+    if (field_means) res[[paste0("grid_", role, "_mean")]] <- mu
+    if (!is.null(ld$sizes)) res[[paste0("grid_", role, "_sizes")]] <- ld$sizes
+  }
+  if (!is.null(W)) {
     W[!is.finite(W)] <- 0
+    ccpp <- .inner_constraint_cpp(cons)
     v <- cpp_loading_marginal_var(
       Q_p_per_grid = Q_p, Q_i_per_grid = Q_i, Q_x_per_grid = Q_x,
-      n_x = as.integer(n_x), load_idx = idx,
-      load_ptr = as.integer(seq(0L, n_u * n_c, by = n_c)),
+      n_x = as.integer(n_x), load_idx = unlist(idx, use.names = FALSE),
+      load_ptr = c(0L, cumsum(unlist(entries, use.names = FALSE))),
       load_w = W, A_cols_list = ccpp$A_cols_list,
       n_threads = 1L, soft_cols_list = ccpp$soft_cols_list,
       soft_D_per_grid = ccpp$soft_D_per_grid)
-    res[[paste0("grid_", role, "_mean")]] <- mu
-    res[[paste0("grid_", role, "_var")]]  <- v
-    if (!is.null(ld$sizes)) res[[paste0("grid_", role, "_sizes")]] <- ld$sizes
+    offset <- 0L
+    for (role in names(units)) {
+      res[[paste0("grid_", role, "_var")]] <-
+        v[, offset + seq_len(widths[[role]]), drop = FALSE]
+      offset <- offset + widths[[role]]
+    }
   }
   res
 }
@@ -2174,16 +2191,30 @@ tulpa_normalise_weights_safe <- function(lm, what = "grids / data",
   # The joint door takes a response's dispersion on its R-level convention.
   arm <- .nl_registry_arm(cargs, likelihood)
   arm$phi <- data$phi
-  fit <- tulpa_nested_laplace_joint(
+  # A design's field variances can be extracted in solve batches. Temporal
+  # covariance retention depends on the final grid size, and interaction
+  # draws and debiasing need the joint precision itself.
+  compact <- keep_grid_hessians && integration %in% .NL_OUTER_DESIGNS &&
+    isTRUE((control$n_quad %||% 1L) == 1L) &&
+    is.null(.subspace_debias_config(control$subspace_debias, control$cila)) &&
+    is.null(.cila_config(control$cila)) &&
+    !any(.nl_block_roles(prior) == "temporal") &&
+    !any(vapply(prior, function(b) tolower(b$type) %in% c("st_interaction", "tgmrf"), TRUE))
+  fit <- .nl_joint_fit(
     stats::setNames(list(arm), .JOINT_ARM_NAME),
-    prior = prior, hyperprior = hyperprior, control = ctl)
+    prior = prior, hyperprior = hyperprior, control = ctl, field_marginals = compact)
 
   oldClass(fit) <- NULL
   fit[c("responses", "arm_layout", "eta_layout", "N", "cell_coupling",
         "copy", "fixed_names")] <- NULL
   fit$backend <- "nested_laplace"
   fit$prior <- .nl_grid_provenance(fit$prior)$prior
-  if (isTRUE(keep_grid_hessians)) {
+  if (compact && is.null(fit$Q_csc_n)) {
+    n_x <- ncol(fit$modes)
+    units <- .nl_unit_loads(fit$blocks, fit$block_latent_offsets, n_x, fit$theta_grid)
+    fit <- .nl_attach_unit_loads(fit, units, NULL, NULL, NULL, n_x,
+                                 .inner_constraint(fit))
+  } else if (isTRUE(keep_grid_hessians)) {
     fit <- .nl_attach_grid_hessians(fit, ncol(X), fixed = FALSE)
   }
   fit$beta_prior <- cargs$beta_prior

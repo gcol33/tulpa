@@ -1445,6 +1445,14 @@ tulpa_nested_laplace_joint <- function(responses,
                                        hyperprior = c("proper", "flat"),
                                        cell_coupling = "separable",
                                        control = list()) {
+    .nl_joint_fit(responses, prior, copy, phi_grid, prior_sigma, prior_alpha,
+                  prior_phi, match.arg(hyperprior), cell_coupling, control)
+}
+
+.nl_joint_fit <- function(responses, prior, copy = NULL, phi_grid = NULL,
+                          prior_sigma = NULL, prior_alpha = NULL, prior_phi = NULL,
+                          hyperprior = c("proper", "flat"), cell_coupling = "separable",
+                          control = list(), field_marginals = FALSE) {
     # Renamed knob first (a targeted message beats the generic whitelist one),
     # then the whitelist, both before any response validation so a bad knob is
     # reported regardless of the rest of the call.
@@ -1599,7 +1607,12 @@ tulpa_nested_laplace_joint <- function(responses,
     ckpt_loaded0 <- .nl_checkpoint_loaded()
 
     ctrl <- control
-    if (!is.null(design)) ctrl$integration <- "grid"
+    if (!is.null(design)) {
+        ctrl$integration <- "grid"
+        # Placement only reads the marginal surface, its mode and curvature.
+        ctrl$store_Q <- FALSE
+        ctrl$fitted_var <- FALSE
+    }
     fit_once <- function(prior_i, prior_sigma_i, ctrl_i = ctrl,
                          phi_grid_i = phi_grid, copy_i = copy,
                          responses_i = responses)
@@ -1609,7 +1622,8 @@ tulpa_nested_laplace_joint <- function(responses,
                                       placement_axes = placement_axes,
                                       hyperprior = hyperprior,
                                       phi_auto = phi_prov$auto,
-                                      grid_auto = prov$auto))
+                                      grid_auto = prov$auto,
+                                      field_marginals = field_marginals))
     fit_state <- function(st, ctrl_i = ctrl)
         fit_once(st$prior, st$prior_sigma, ctrl_i = ctrl_i,
                  phi_grid_i = st$phi_grid, copy_i = st$copy,
@@ -1756,7 +1770,11 @@ tulpa_nested_laplace_joint <- function(responses,
         res <- local({
             op <- options(tulpa.nl_outer_mode = .nl_fit_outer_mode(placed))
             on.exit(options(op), add = TRUE)
-            fit_state(state, utils::modifyList(ctrl, list(integration = design)))
+            final <- ctrl
+            final$integration <- design
+            final$store_Q <- control$store_Q
+            final$fitted_var <- control$fitted_var
+            fit_state(state, final)
         })
         res[.NL_PLACEMENT_FIELDS] <- placed[.NL_PLACEMENT_FIELDS]
         res$k_quality_rounds <- 0L
@@ -2065,7 +2083,7 @@ tulpa_nested_laplace_joint <- function(responses,
                                  placement_axes = character(0),
                                  hyperprior = "proper",
                                  phi_auto = NULL,
-                                 grid_auto = logical(0)) {
+                                 grid_auto = logical(0), field_marginals = FALSE) {
     tm <- .tulpa_timer()
     # Resolve and validate the cell-coupling spec name against the C++
     # registry (separable default is auto-registered on first touch). The
@@ -2456,6 +2474,7 @@ tulpa_nested_laplace_joint <- function(responses,
             inner_refresh = inner_refresh,
             integration = integration,
             outer_design = .nl_outer_design_control(control),
+            field_marginals = field_marginals,
             within_cell = within_cell,
             local_ccd = local_ccd,
             adaptive_cutoff = adaptive_cutoff,

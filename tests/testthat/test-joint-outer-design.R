@@ -65,10 +65,10 @@ test_that("the joint and registry doors agree on a supplied two-block design", {
   X <- cbind(1, x)
   reg <- tulpa_nested_laplace(y, rep(1L, n), X, prior = list(icar, iid),
                               family = "binomial",
-                              control = .jod_ctl(outer_design = design))
+                              control = .jod_ctl(outer_design = design, keep_grid_hessians = TRUE))
   jnt <- tulpa_nested_laplace_joint(
     list(y = list(y = y, X = X, family = "binomial")), prior = list(icar, iid),
-    control = .jod_ctl(outer_design = design))
+    control = .jod_ctl(outer_design = design, store_Q = TRUE))
   expect_identical(jnt$integration, "user")
   expect_equal(unname(jnt$theta_grid), unname(reg$theta_grid))
   expect_equal(jnt$log_marginal, reg$log_marginal, tolerance = 1e-8)
@@ -80,6 +80,14 @@ test_that("the joint and registry doors agree on a supplied two-block design", {
   jf <- tulpa:::.nested_fixed_moments(jnt)
   expect_equal(jf$mu, rf$mu, tolerance = 1e-6)
   expect_equal(jf$var, rf$var, tolerance = 1e-6)
+  reference <- tulpa:::.nl_attach_grid_hessians(jnt, ncol(X), fixed = FALSE)
+  for (role in c("spatial", "re")) {
+    for (moment in c("mean", "var")) {
+      field <- paste("grid", role, moment, sep = "_")
+      expect_true(is.matrix(reg[[field]]))
+      expect_equal(reg[[field]], reference[[field]], tolerance = 1e-10)
+    }
+  }
 })
 
 test_that("importance quadrature on the joint door reads the registry's posterior", {

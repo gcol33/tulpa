@@ -7,6 +7,27 @@
 
 namespace tulpa {
 
+// Each site's conditional has the same neighbours at every Newton iterate.
+// Resolve its Hessian entries once per pattern and worker. Retaining the
+// coordinates identifies a changed write sequence if a variance is absent.
+struct NngpScatterPlan {
+    struct Entry { int row, col, slot; };
+    unsigned long long generation = 0;
+    std::vector<Entry> entries;
+};
+
+struct NngpScatterWriter {
+    SparseHessianBuilder& h;
+    NngpScatterPlan& plan;
+    std::size_t next = 0;
+    void add(int row, int col, double value) {
+        if (next == plan.entries.size()) plan.entries.push_back({-1, -1, -1});
+        auto& e = plan.entries[next++];
+        if (e.row != row || e.col != col) e = {row, col, h.lookup(row, col)};
+        scatter_slot(h.values.data(), e.slot, value);
+    }
+};
+
 LatentBlock make_nngp_block(
     int                            start,
     int                            n_spatial,
@@ -138,7 +159,8 @@ LatentBlock make_nngp_block(
                                           n_spatial, nn, start);
     };
 
-    block.add_prior_sparse = [cell_cache, start, n_spatial, nn, nn_idx,
+    auto plans = std::make_shared<std::vector<NngpScatterPlan>>(nl_cell_cache_slots());
+    block.add_prior_sparse = [cell_cache, plans, start, n_spatial, nn, nn_idx,
                                nn_order](
         SparseHessianBuilder& H, DenseVec& grad,
         const Rcpp::NumericVector& x, int k_grid
@@ -146,7 +168,13 @@ LatentBlock make_nngp_block(
         const auto& st = cell_cache->find(k_grid);
         std::vector<double> w(n_spatial);
         for (int s = 0; s < n_spatial; s++) w[s] = x[start + s];
-        apply_nngp_full_prior_sparse(grad, H, w, st.alpha, st.cv,
+        auto& plan = (*plans)[nl_cell_cache_self(plans->size())];
+        if (plan.generation != H.pattern_generation) {
+            plan.entries.clear();
+            plan.generation = H.pattern_generation;
+        }
+        NngpScatterWriter writer{H, plan};
+        apply_nngp_full_prior_sparse(grad, writer, w, st.alpha, st.cv,
                                       nn_idx, nn_order, n_spatial, nn, start);
     };
 

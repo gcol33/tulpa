@@ -1,5 +1,8 @@
 # tulpa 0.8.0
 
+* Multi-scale spatial fits extract per-location variances in batches and
+  reuse the nearest-neighbour Hessian layout across Newton iterations.
+
 * `spatial_bym2()` computes exact component scales from sparse Cholesky
   factors, including on weighted graphs and graphs with islands.
 
