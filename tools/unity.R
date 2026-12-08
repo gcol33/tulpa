@@ -51,11 +51,18 @@ prerequisites <- function(files) {
     if (current %in% seen) next
     seen <- c(seen, current)
     lines <- readLines(file.path(src, current), warn = FALSE)
-    includes <- regmatches(lines,
-      regexec('^[[:space:]]*#[[:space:]]*include[[:space:]]*"([^"]+)"', lines))
-    includes <- vapply(Filter(length, includes), `[[`, "", 2L)
-    includes <- vapply(file.path(dirname(current), includes), normalize_include, "")
-    pending <- c(pending, includes[file.exists(file.path(src, includes))])
+    matches <- regmatches(lines,
+      regexec('^[[:space:]]*#[[:space:]]*include[[:space:]]*(["<])([^">]+)[">]', lines))
+    includes <- Filter(length, matches)
+    headers <- vapply(includes, `[[`, "", 3L)
+    paths <- file.path("..", "inst", "include", headers)
+    # Quoted includes search beside the including file before -I../inst/include.
+    quoted <- which(vapply(includes, `[[`, "", 2L) == '"')
+    local <- file.path(dirname(current), headers[quoted])
+    found <- file.exists(file.path(src, local))
+    paths[quoted[found]] <- local[found]
+    paths <- paths[file.exists(file.path(src, paths))]
+    pending <- c(pending, vapply(paths, normalize_include, "", USE.NAMES = FALSE))
   }
   seen
 }

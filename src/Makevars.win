@@ -87,6 +87,7 @@ unity_core.o: \
   tulpa_stop.h \
   sparse_cholesky.h \
   cornish_fisher.h \
+  ../inst/include/tulpa/cov_kernel.h \
   crt_rng.h \
   elementwise_map.h \
   laplace_likelihoods.h \
@@ -104,10 +105,13 @@ unity_core.o: \
   linalg_fast.h \
   device_likelihood.h \
   laplace_builtin_family_spec.h \
+  ../inst/include/tulpa/likelihood_math.h \
   sampler_model_data.h \
   log_post_impl.h \
   sysmem.h \
   device_dense.h \
+  ../inst/include/tulpa/portable_math.h \
+  ../inst/include/tulpa/dense_covariance.h \
   dense_basis_apply.h \
   temporal_gp_kernel.h \
   hsgp_field.h \
@@ -119,15 +123,29 @@ unity_core.o: \
   multinomial_logit.h \
   sobol.h \
   outer_spline.h \
+  ../inst/include/tulpa/tgmrf.h \
+  ../inst/include/tulpa/model_data.h \
   tgmrf_registry.h \
   shim_guard.h \
   hmc_sampler.h \
+  ../inst/include/tulpa/likelihood.h \
+  ../inst/include/tulpa/nuts_api.h \
+  ../inst/include/tulpa/field_setup_api.h \
   hmc_spatial_marginal.h \
   laplace_types.h \
+  ../inst/include/tulpa/types.h \
+  ../inst/include/tulpa/family_density.h \
+  ../inst/include/tulpa/count_math.h \
   omp_threads.h \
   builtin_family_zi.h \
+  ../inst/include/tulpa/aghq_oracle.h \
   glmm_family_elt.h \
+  ../inst/include/tulpa/param_layout.h \
   autodiff_utils.h \
+  ../inst/include/tulpa/device_backend.h \
+  ../inst/include/tulpa/device_math.h \
+  ../inst/include/tulpa/field_coordinates.h \
+  ../inst/include/tulpa/autodiff_arena.h \
   re_structure.h \
   icar_kernel.h \
   areal_input_check.h \
@@ -144,8 +162,19 @@ unity_core.o: \
   hmc_temporal.h \
   nngp_cond.h \
   hsgp_spectral.h \
+  ../inst/include/tulpa/hsgp_data.h \
   latent_block.h \
   sobol_direction_numbers.h \
+  ../inst/include/tulpa/range_prior.h \
+  ../inst/include/tulpa/orthogonal_projection.h \
+  ../inst/include/tulpa/graph_components.h \
+  ../inst/include/tulpa/gp_data.h \
+  ../inst/include/tulpa/temporal_data.h \
+  ../inst/include/tulpa/svc_data.h \
+  ../inst/include/tulpa/tvc_data.h \
+  ../inst/include/tulpa/st_data.h \
+  ../inst/include/tulpa/restricted_slopes.h \
+  ../inst/include/tulpa/spde_model_data.h \
   hmc_svc.h \
   hmc_gp.h \
   hmc_temporal_multiscale.h \
@@ -158,8 +187,16 @@ unity_core.o: \
   hmc_sampler_chain_state.h \
   hmc_sampler_funcs.h \
   hmc_sampler_config.h \
+  ../inst/include/tulpa/device_likelihood.h \
+  ../inst/include/tulpa/walnuts_config.h \
+  ../inst/include/tulpa/sampling_target.h \
   laplace_core.h \
+  ../inst/include/tulpa/precision_math.h \
+  ../inst/include/tulpa/scalar_priors.h \
+  ../inst/include/tulpa/autodiff_fwd.h \
+  ../inst/include/tulpa/ad_scalar_math.h \
   hmc_hsgp_kernels.h \
+  ../inst/include/tulpa/re_term_prior.h \
   intrinsic_log_pdet.h \
   tulpa_priors_icar.h \
   tulpa_priors_gp.h \
@@ -173,6 +210,9 @@ unity_core.o: \
   tulpa_priors_st.h \
   tulpa_priors_zioi.h \
   log_post_device_impl.h \
+  ../inst/include/tulpa/soft_sum_to_zero.h \
+  ../inst/include/tulpa/sum_to_zero.h \
+  ../inst/include/tulpa/hsgp_spectral.h \
   laplace_re_priors.h \
   linear_constraint_rows.h \
   hmc_gp_cg.h \
@@ -183,14 +223,23 @@ unity_core.o: \
   hmc_gp_nc.h \
   simp/scheme.h \
   hmc_mass_lowrank.h \
+  ../inst/include/tulpa/precision_coefficients.h \
+  ../inst/include/tulpa/lkj_chol.h \
   spatial_range_prior.h \
   hmc_gp_autodiff.h \
   spde_matern_map.h \
+  ../inst/include/tulpa/temporal_nc.h \
   svc_range.h \
   hmc_svc_autodiff.h \
   hmc_latent_autodiff.h \
+  ../inst/include/tulpa/bilinear_factor.h \
+  ../inst/include/tulpa/st_margins.h \
+  ../inst/include/tulpa/field_range.h \
+  ../inst/include/tulpa/st_hsgp_kernel.h \
   st_gp_kernel.h \
-  st_null_space.h
+  st_null_space.h \
+  ../inst/include/tulpa/st_gp_kernel.h \
+  ../inst/include/tulpa/gp_conditioning.h
 unity_exports.o: \
   unity_exports.cpp \
   RcppExports.cpp \
@@ -204,6 +253,17 @@ unity_exports.o: \
   vi_types.h \
   sparse_cholesky.h \
   stochastic_logdet.h \
+  ../inst/include/tulpa/laplace_api.h \
+  ../inst/include/tulpa/laplace_spec_api.h \
+  ../inst/include/tulpa/pg_api.h \
+  ../inst/include/tulpa/vi_api.h \
+  ../inst/include/tulpa/ess_api.h \
+  ../inst/include/tulpa/sparse_solver_api.h \
+  ../inst/include/tulpa/nested_laplace_api.h \
+  ../inst/include/tulpa/spde_api.h \
+  ../inst/include/tulpa/sghmc_api.h \
+  ../inst/include/tulpa/mclmc_api.h \
+  ../inst/include/tulpa/smc_api.h \
   sghmc_sampler.h \
   mclmc_modeldata.h \
   smc_modeldata.h \
@@ -217,9 +277,11 @@ unity_exports.o: \
   laplace_likelihoods.h \
   laplace_types.h \
   tulpa_stop.h \
+  ../inst/include/tulpa/model_data.h \
   rwmh.h \
   tulpa_priors_re.h \
   re_cov_gibbs_sweep.h \
+  ../inst/include/tulpa/re_term_prior.h \
   hmc_temporal.h \
   hmc_svc.h \
   hmc_gp.h \
@@ -234,7 +296,10 @@ unity_exports.o: \
   hmc_sampler_chain_state.h \
   hmc_sampler_funcs.h \
   hmc_sampler_config.h \
+  ../inst/include/tulpa/vi_variant.h \
   device_batch.h \
+  ../inst/include/tulpa/param_layout.h \
+  ../inst/include/tulpa/nuts_api.h \
   mclmc.h \
   smc_sampler.h \
   shim_guard.h \
@@ -242,8 +307,27 @@ unity_exports.o: \
   laplace_spec_solve.h \
   fastmath.h \
   linalg_fast.h \
+  ../inst/include/tulpa/family_density.h \
+  ../inst/include/tulpa/count_math.h \
+  ../inst/include/tulpa/range_prior.h \
+  ../inst/include/tulpa/orthogonal_projection.h \
+  ../inst/include/tulpa/types.h \
+  ../inst/include/tulpa/graph_components.h \
+  ../inst/include/tulpa/gp_data.h \
+  ../inst/include/tulpa/hsgp_data.h \
+  ../inst/include/tulpa/temporal_data.h \
+  ../inst/include/tulpa/svc_data.h \
+  ../inst/include/tulpa/tvc_data.h \
+  ../inst/include/tulpa/st_data.h \
+  ../inst/include/tulpa/restricted_slopes.h \
+  ../inst/include/tulpa/spde_model_data.h \
   autodiff_utils.h \
   glmm_oracle.h \
+  ../inst/include/tulpa/ad_scalar_math.h \
+  ../inst/include/tulpa/lkj_chol.h \
+  ../inst/include/tulpa/soft_sum_to_zero.h \
+  ../inst/include/tulpa/sum_to_zero.h \
+  ../inst/include/tulpa/cov_kernel.h \
   nngp_cond.h \
   hmc_gp_cg.h \
   pc_prior.h \
@@ -256,17 +340,30 @@ unity_exports.o: \
   temporal_gp_kernel.h \
   simp/scheme.h \
   hmc_mass_lowrank.h \
+  ../inst/include/tulpa/walnuts_config.h \
   device.h \
   device_dense.h \
+  ../inst/include/tulpa/sampling_target.h \
+  ../inst/include/tulpa/likelihood.h \
   laplace_cholesky.h \
   laplace_newton.h \
   inner_cila.h \
   subspace_debias.h \
   latent_block.h \
   omp_threads.h \
+  ../inst/include/tulpa/portable_math.h \
+  ../inst/include/tulpa/precision_math.h \
+  ../inst/include/tulpa/device_math.h \
+  ../inst/include/tulpa/scalar_priors.h \
+  ../inst/include/tulpa/autodiff_fwd.h \
+  ../inst/include/tulpa/autodiff_arena.h \
+  ../inst/include/tulpa/aghq_oracle.h \
   glmm_family_elt.h \
   coordinate_linalg.h \
+  ../inst/include/tulpa/dense_covariance.h \
   st_null_space.h \
+  ../inst/include/tulpa/device_backend.h \
+  ../inst/include/tulpa/device_likelihood.h \
   laplace_cholesky_dispatch.h \
   laplace_family_curvature.h \
   laplace_family_link.h \
@@ -280,8 +377,11 @@ unity_exports.o: \
   sobol.h \
   inner_laplace_probe.h \
   linear_constraint_rows.h \
+  ../inst/include/tulpa/precision_coefficients.h \
   sparse_hessian.h \
   curvature3_contract.h \
+  joint_inner_vcov.h \
+  row_classes.h \
   small_dense_sym.h \
   sobol_direction_numbers.h \
   hessian_pattern_guard.h
@@ -302,6 +402,8 @@ unity_glmm.o: \
   glmm_oracle.h \
   re_cov_gibbs_sweep.h \
   re_cov_chol.h \
+  ../inst/include/tulpa/nested_progress.h \
+  ../inst/include/tulpa/re_cov_update.h \
   fixed_effect_prior.h \
   hmc_sampler.h \
   laplace_spec_fit.h \
@@ -329,9 +431,12 @@ unity_glmm.o: \
   temporal_gp_kernel.h \
   tulpa_priors_svc.h \
   tulpa_priors_tvc.h \
+  ../inst/include/tulpa/aghq_oracle.h \
   aghq_re_mode.h \
+  ../inst/include/tulpa/gauss_hermite.h \
   glmm_family_elt.h \
   rwmh.h \
+  ../inst/include/tulpa/model_data.h \
   hmc_temporal_multiscale.h \
   hmc_latent.h \
   hmc_tvc.h \
@@ -343,6 +448,8 @@ unity_glmm.o: \
   hmc_sampler_funcs.h \
   hmc_sampler_config.h \
   lkj_chol_helpers.h \
+  ../inst/include/tulpa/likelihood.h \
+  ../inst/include/tulpa/param_layout.h \
   inner_cila.h \
   laplace_builtin_family_spec.h \
   laplace_core.h \
@@ -356,6 +463,9 @@ unity_glmm.o: \
   svc_nc_apply.h \
   msgp_nc_apply.h \
   log_post_generic_impl.h \
+  ../inst/include/tulpa/field_coordinates.h \
+  ../inst/include/tulpa/types.h \
+  ../inst/include/tulpa/autodiff_arena.h \
   builtin_family_ll_ad.h \
   re_structure.h \
   icar_kernel.h \
@@ -366,27 +476,52 @@ unity_glmm.o: \
   tulpa_priors_mstemporal.h \
   omp_threads.h \
   hmc_gp_cg.h \
+  ../inst/include/tulpa/gp_data.h \
   hmc_gp_lbfgs.h \
   hmc_gp_solvers.h \
   hmc_gp_log_lik.h \
   hmc_gp_gradients.h \
   hmc_gp_nc.h \
+  ../inst/include/tulpa/re_term_prior.h \
   mclmc.h \
   smc_sampler.h \
+  ../inst/include/tulpa/vi_variant.h \
   vi_optimizer.h \
+  ../inst/include/tulpa/field_range.h \
+  ../inst/include/tulpa/st_hsgp_kernel.h \
   st_gp_kernel.h \
+  ../inst/include/tulpa/sum_to_zero.h \
+  ../inst/include/tulpa/st_margins.h \
   tulpa_priors_temporal.h \
   tulpa_priors_icar.h \
+  ../inst/include/tulpa/sampling_target.h \
+  ../inst/include/tulpa/hsgp_data.h \
   hmc_hsgp_kernels.h \
+  ../inst/include/tulpa/svc_data.h \
+  ../inst/include/tulpa/cov_kernel.h \
+  ../inst/include/tulpa/soft_sum_to_zero.h \
+  ../inst/include/tulpa/temporal_data.h \
+  ../inst/include/tulpa/portable_math.h \
   coordinate_linalg.h \
   device_dense.h \
+  ../inst/include/tulpa/dense_covariance.h \
   hsgp_spectral.h \
   svc_range.h \
   hmc_svc_autodiff.h \
   intrinsic_log_pdet.h \
   laplace_likelihoods.h \
+  ../inst/include/tulpa/range_prior.h \
+  ../inst/include/tulpa/orthogonal_projection.h \
+  ../inst/include/tulpa/graph_components.h \
+  ../inst/include/tulpa/tvc_data.h \
+  ../inst/include/tulpa/st_data.h \
+  ../inst/include/tulpa/restricted_slopes.h \
+  ../inst/include/tulpa/spde_model_data.h \
   simp/scheme.h \
   hmc_mass_lowrank.h \
+  ../inst/include/tulpa/walnuts_config.h \
+  ../inst/include/tulpa/lkj_chol.h \
+  ../inst/include/tulpa/device_likelihood.h \
   inner_gaussian_draw.h \
   hard_constraints.h \
   laplace_cholesky.h \
@@ -398,6 +533,11 @@ unity_glmm.o: \
   laplace_newton.h \
   subspace_debias.h \
   latent_block.h \
+  ../inst/include/tulpa/scalar_priors.h \
+  ../inst/include/tulpa/autodiff_fwd.h \
+  ../inst/include/tulpa/ad_scalar_math.h \
+  ../inst/include/tulpa/precision_math.h \
+  ../inst/include/tulpa/count_math.h \
   tulpa_priors_gp.h \
   tulpa_priors_msgp.h \
   tulpa_priors_hsgp.h \
@@ -407,7 +547,13 @@ unity_glmm.o: \
   tulpa_priors_zioi.h \
   device.h \
   log_post_device_impl.h \
+  ../inst/include/tulpa/vi_math.h \
+  ../inst/include/tulpa/hsgp_spectral.h \
+  ../inst/include/tulpa/temporal_nc.h \
+  ../inst/include/tulpa/st_gp_kernel.h \
+  ../inst/include/tulpa/device_math.h \
   fastmath.h \
+  ../inst/include/tulpa/family_density.h \
   st_null_space.h \
   inv_block_extract.h \
   laplace_newton_loop.h \
@@ -420,14 +566,20 @@ unity_glmm.o: \
   inner_laplace_skew.h \
   laplace_profile.h \
   inner_laplace_probe.h \
+  ../inst/include/tulpa/precision_coefficients.h \
   spatial_range_prior.h \
   hmc_gp_autodiff.h \
   hsgp_field.h \
   spde_matern_map.h \
   hmc_latent_autodiff.h \
+  ../inst/include/tulpa/bilinear_factor.h \
+  ../inst/include/tulpa/device_backend.h \
+  ../inst/include/tulpa/gp_conditioning.h \
   small_dense_sym.h \
   sparse_hessian.h \
   curvature3_contract.h \
+  joint_inner_vcov.h \
+  row_classes.h \
   dense_basis_apply.h \
   cholmod_view.h \
   hessian_pattern_guard.h
@@ -467,12 +619,16 @@ unity_hmc.o: \
   joint_pd_step.h \
   coordinate_linalg.h \
   temporal_gp_kernel.h \
+  ../inst/include/tulpa/likelihood.h \
   device_likelihood.h \
   hmc_gradient_dispatch.h \
+  ../inst/include/tulpa/autodiff_arena.h \
   laplace_profile.h \
   hmc_mass_st_gmrf.h \
   sparse_cholesky.h \
+  ../inst/include/tulpa/soft_sum_to_zero.h \
   st_type_iv_precision.h \
+  ../inst/include/tulpa/nested_progress.h \
   hmc_walnuts.h \
   sampler_field_store.h \
   simp/adapt.h \
@@ -486,11 +642,13 @@ unity_hmc.o: \
   omp_threads.h \
   st_gp_kernel.h \
   pc_prior.h \
+  ../inst/include/tulpa/bilinear_factor.h \
   spatial_range_prior.h \
   st_null_space.h \
   sysmem.h \
   mclmc.h \
   mclmc_modeldata.h \
+  ../inst/include/tulpa/model_point_api.h \
   shim_guard.h \
   hmc_temporal.h \
   hmc_svc.h \
@@ -508,6 +666,7 @@ unity_hmc.o: \
   rwmh.h \
   tulpa_priors_re.h \
   re_cov_gibbs_sweep.h \
+  ../inst/include/tulpa/re_term_prior.h \
   autodiff_utils.h \
   tulpa_priors.h \
   spde_nc_apply.h \
@@ -515,20 +674,35 @@ unity_hmc.o: \
   svc_nc_apply.h \
   msgp_nc_apply.h \
   log_post_generic_impl.h \
+  ../inst/include/tulpa/field_coordinates.h \
   hmc_gp_cg.h \
+  ../inst/include/tulpa/gp_data.h \
+  ../inst/include/tulpa/types.h \
   hmc_gp_lbfgs.h \
   hmc_gp_solvers.h \
   hmc_gp_log_lik.h \
   hmc_gp_gradients.h \
   hmc_gp_nc.h \
   linalg_fast.h \
+  ../inst/include/tulpa/model_data.h \
+  ../inst/include/tulpa/param_layout.h \
+  ../inst/include/tulpa/sampling_target.h \
   laplace_cholesky.h \
   laplace_family_link.h \
+  ../inst/include/tulpa/cell_coupling.h \
   device_dense.h \
+  ../inst/include/tulpa/portable_math.h \
+  ../inst/include/tulpa/dense_covariance.h \
+  ../inst/include/tulpa/device_likelihood.h \
   device.h \
   laplace_types.h \
   device_batch.h \
+  ../inst/include/tulpa/walnuts.h \
+  ../inst/include/tulpa/field_range.h \
+  ../inst/include/tulpa/st_hsgp_kernel.h \
   sampler_log_prob.h \
+  ../inst/include/tulpa/sum_to_zero.h \
+  ../inst/include/tulpa/st_margins.h \
   tulpa_priors_temporal.h \
   tulpa_priors_icar.h \
   tulpa_priors_mstemporal.h \
@@ -537,9 +711,25 @@ unity_hmc.o: \
   simp/harmonic.h \
   checkpoint_io.h \
   hmc_svc_autodiff.h \
+  ../inst/include/tulpa/cov_kernel.h \
+  ../inst/include/tulpa/st_gp_kernel.h \
+  ../inst/include/tulpa/ad_scalar_math.h \
+  ../inst/include/tulpa/range_prior.h \
+  ../inst/include/tulpa/st_data.h \
+  ../inst/include/tulpa/nuts_api.h \
+  ../inst/include/tulpa/temporal_data.h \
+  ../inst/include/tulpa/svc_data.h \
+  ../inst/include/tulpa/hsgp_data.h \
   hmc_hsgp_kernels.h \
+  ../inst/include/tulpa/tvc_data.h \
   hmc_mass_lowrank.h \
+  ../inst/include/tulpa/walnuts_config.h \
   glmm_oracle.h \
+  ../inst/include/tulpa/lkj_chol.h \
+  ../inst/include/tulpa/scalar_priors.h \
+  ../inst/include/tulpa/autodiff_fwd.h \
+  ../inst/include/tulpa/precision_math.h \
+  ../inst/include/tulpa/count_math.h \
   tulpa_priors_gp.h \
   tulpa_priors_msgp.h \
   tulpa_priors_hsgp.h \
@@ -549,11 +739,23 @@ unity_hmc.o: \
   tulpa_priors_st.h \
   tulpa_priors_zioi.h \
   log_post_device_impl.h \
+  ../inst/include/tulpa/orthogonal_projection.h \
+  ../inst/include/tulpa/graph_components.h \
+  ../inst/include/tulpa/restricted_slopes.h \
+  ../inst/include/tulpa/spde_model_data.h \
   laplace_likelihoods.h \
+  ../inst/include/tulpa/family_density.h \
+  ../inst/include/tulpa/device_math.h \
+  ../inst/include/tulpa/device_backend.h \
   laplace_core.h \
+  ../inst/include/tulpa/hsgp_spectral.h \
+  ../inst/include/tulpa/temporal_nc.h \
   intrinsic_log_pdet.h \
   icar_kernel.h \
+  ../inst/include/tulpa/gp_conditioning.h \
+  ../inst/include/tulpa/aghq_oracle.h \
   glmm_family_elt.h \
+  ../inst/include/tulpa/precision_coefficients.h \
   hmc_gp_autodiff.h \
   hsgp_spectral.h \
   hsgp_field.h \
@@ -606,6 +808,10 @@ unity_laplace.o: \
   intrinsic_log_pdet.h \
   laplace_s2z.h \
   laplace_hessian_target.h \
+  ../inst/include/tulpa/sum_to_zero.h \
+  ../inst/include/tulpa/likelihood.h \
+  ../inst/include/tulpa/model_data.h \
+  ../inst/include/tulpa/param_layout.h \
   laplace_builtin_family_spec.h \
   laplace_cholesky_dispatch.h \
   laplace_spec_curvature3.h \
@@ -627,26 +833,52 @@ unity_laplace.o: \
   inner_laplace_skew.h \
   inv_block_extract.h \
   laplace_types.h \
+  ../inst/include/tulpa/graph_components.h \
   hmc_temporal.h \
+  ../inst/include/tulpa/portable_math.h \
   device.h \
   nngp_cond.h \
+  ../inst/include/tulpa/cov_kernel.h \
   small_dense_sym.h \
   nested_laplace_checkpoint.h \
+  ../inst/include/tulpa/nested_progress.h \
   laplace_newton_joint.h \
+  ../inst/include/tulpa/nested_likelihood.h \
   coupled_scatter_plan.h \
   joint_hessian_pattern.h \
   laplace_newton_joint_sparse.h \
   row_classes.h \
   scatter_dense_basis.h \
   scatter_indexed_cache.h \
+  ../inst/include/tulpa/cell_coupling.h \
   nl_cell_cache.h \
   device_dense.h \
   device_batch.h \
   linear_constraint_rows.h \
   fastmath.h \
+  ../inst/include/tulpa/family_density.h \
+  ../inst/include/tulpa/count_math.h \
+  ../inst/include/tulpa/scalar_priors.h \
+  ../inst/include/tulpa/autodiff_fwd.h \
+  ../inst/include/tulpa/autodiff_arena.h \
+  ../inst/include/tulpa/ad_scalar_math.h \
+  ../inst/include/tulpa/precision_math.h \
+  ../inst/include/tulpa/device_likelihood.h \
+  ../inst/include/tulpa/range_prior.h \
+  ../inst/include/tulpa/orthogonal_projection.h \
+  ../inst/include/tulpa/types.h \
+  ../inst/include/tulpa/gp_data.h \
+  ../inst/include/tulpa/hsgp_data.h \
+  ../inst/include/tulpa/temporal_data.h \
+  ../inst/include/tulpa/svc_data.h \
+  ../inst/include/tulpa/tvc_data.h \
+  ../inst/include/tulpa/st_data.h \
+  ../inst/include/tulpa/restricted_slopes.h \
+  ../inst/include/tulpa/spde_model_data.h \
   device_likelihood.h \
   builtin_family_zi.h \
   curvature3_contract.h \
+  ../inst/include/tulpa/lkj_chol.h \
   hmc_svc.h \
   hmc_gp.h \
   hmc_temporal_multiscale.h \
@@ -670,9 +902,13 @@ unity_laplace.o: \
   sobol.h \
   inner_laplace_probe.h \
   rwmh.h \
+  joint_inner_vcov.h \
+  ../inst/include/tulpa/soft_sum_to_zero.h \
+  ../inst/include/tulpa/device_math.h \
+  ../inst/include/tulpa/device_backend.h \
   checkpoint_io.h \
   joint_pd_step.h \
-  joint_inner_vcov.h \
+  ../inst/include/tulpa/precision_coefficients.h \
   hmc_gp_cg.h \
   pc_prior.h \
   hmc_gp_lbfgs.h \
@@ -684,6 +920,7 @@ unity_laplace.o: \
   temporal_gp_kernel.h \
   simp/scheme.h \
   hmc_mass_lowrank.h \
+  ../inst/include/tulpa/walnuts_config.h \
   tulpa_priors_re.h \
   tulpa_priors_icar.h \
   tulpa_priors_gp.h \
@@ -700,17 +937,27 @@ unity_laplace.o: \
   log_post_device_impl.h \
   sobol_direction_numbers.h \
   coordinate_linalg.h \
+  ../inst/include/tulpa/dense_covariance.h \
   st_null_space.h \
+  ../inst/include/tulpa/re_term_prior.h \
   spatial_range_prior.h \
   hmc_gp_autodiff.h \
   hsgp_spectral.h \
   hsgp_field.h \
   spde_matern_map.h \
+  ../inst/include/tulpa/temporal_nc.h \
   svc_range.h \
   hmc_svc_autodiff.h \
   hmc_latent_autodiff.h \
+  ../inst/include/tulpa/bilinear_factor.h \
+  ../inst/include/tulpa/st_margins.h \
+  ../inst/include/tulpa/field_range.h \
+  ../inst/include/tulpa/st_hsgp_kernel.h \
   st_gp_kernel.h \
-  dense_basis_apply.h
+  ../inst/include/tulpa/hsgp_spectral.h \
+  dense_basis_apply.h \
+  ../inst/include/tulpa/st_gp_kernel.h \
+  ../inst/include/tulpa/gp_conditioning.h
 unity_nl.o: \
   unity_nl.cpp \
   areal_input_check.cpp \
@@ -734,6 +981,7 @@ unity_nl.o: \
   tgmrf_block_factory.cpp \
   tulpa_stop.h \
   areal_input_check.h \
+  ../inst/include/tulpa/graph_components.h \
   block_projector.h \
   gpu_nngp_laplace.h \
   hsgp_block_factory.h \
@@ -772,11 +1020,16 @@ unity_nl.o: \
   device.h \
   linalg_fast.h \
   nngp_cond.h \
+  ../inst/include/tulpa/cov_kernel.h \
   hsgp_spectral.h \
   lkj_chol_helpers.h \
+  ../inst/include/tulpa/likelihood.h \
+  ../inst/include/tulpa/model_data.h \
+  ../inst/include/tulpa/param_layout.h \
   inner_cila.h \
   laplace_builtin_family_spec.h \
   laplace_spec_solve.h \
+  ../inst/include/tulpa/sum_to_zero.h \
   laplace_types.h \
   intrinsic_log_pdet.h \
   laplace_likelihoods.h \
@@ -793,7 +1046,9 @@ unity_nl.o: \
   laplace_profile.h \
   hmc_temporal.h \
   omp_threads.h \
+  ../inst/include/tulpa/nested_progress.h \
   laplace_newton_joint.h \
+  ../inst/include/tulpa/nested_likelihood.h \
   coupled_scatter_plan.h \
   joint_hessian_pattern.h \
   laplace_newton_joint_sparse.h \
@@ -801,6 +1056,7 @@ unity_nl.o: \
   row_classes.h \
   scatter_dense_basis.h \
   scatter_indexed_cache.h \
+  ../inst/include/tulpa/cell_coupling.h \
   nested_laplace_multi.h \
   cholmod_view.h \
   hessian_pattern_guard.h \
@@ -808,21 +1064,47 @@ unity_nl.o: \
   checkpoint_io.h \
   spde_logdet.h \
   spde_zero_mass.h \
+  ../inst/include/tulpa/spde_model_data.h \
+  ../inst/include/tulpa/device_backend.h \
+  ../inst/include/tulpa/portable_math.h \
   autodiff_utils.h \
+  ../inst/include/tulpa/types.h \
+  ../inst/include/tulpa/hsgp_spectral.h \
+  ../inst/include/tulpa/lkj_chol.h \
+  ../inst/include/tulpa/device_likelihood.h \
+  ../inst/include/tulpa/autodiff_arena.h \
+  ../inst/include/tulpa/range_prior.h \
+  ../inst/include/tulpa/orthogonal_projection.h \
+  ../inst/include/tulpa/gp_data.h \
+  ../inst/include/tulpa/hsgp_data.h \
+  ../inst/include/tulpa/temporal_data.h \
+  ../inst/include/tulpa/svc_data.h \
+  ../inst/include/tulpa/tvc_data.h \
+  ../inst/include/tulpa/st_data.h \
+  ../inst/include/tulpa/restricted_slopes.h \
   inner_gaussian_draw.h \
   sobol.h \
   device_likelihood.h \
   builtin_family_zi.h \
   fastmath.h \
+  ../inst/include/tulpa/family_density.h \
+  ../inst/include/tulpa/count_math.h \
   device_dense.h \
   device_batch.h \
   inner_laplace_probe.h \
   rwmh.h \
   curvature3_contract.h \
+  joint_inner_vcov.h \
+  ../inst/include/tulpa/soft_sum_to_zero.h \
   joint_pd_step.h \
   laplace_spec_curvature3.h \
-  joint_inner_vcov.h \
-  sobol_direction_numbers.h
+  ../inst/include/tulpa/device_math.h \
+  ../inst/include/tulpa/scalar_priors.h \
+  ../inst/include/tulpa/autodiff_fwd.h \
+  ../inst/include/tulpa/ad_scalar_math.h \
+  ../inst/include/tulpa/precision_math.h \
+  sobol_direction_numbers.h \
+  ../inst/include/tulpa/precision_coefficients.h
 unity_nl_joint.o: \
   unity_nl_joint.cpp \
   cell_coupling_probe.cpp \
@@ -834,6 +1116,7 @@ unity_nl_joint.o: \
   tulpa_stop.h \
   cell_curvature3.h \
   cell_coupling_separable.h \
+  cell_coupling_zero_inflated.h \
   shim_guard.h \
   joint_inner_vcov.h \
   inv_block_extract.h \
@@ -852,6 +1135,7 @@ unity_nl_joint.o: \
   laplace_core.h \
   latent_block.h \
   sparse_hessian.h \
+  ../inst/include/tulpa/cell_coupling.h \
   areal_input_check.h \
   block_projector.h \
   bym2_mixing.h \
@@ -880,12 +1164,15 @@ unity_nl_joint.o: \
   sysmem.h \
   curvature3_contract.h \
   inner_laplace_skew.h \
+  builtin_family_zi.h \
   linear_constraint_rows.h \
   row_classes.h \
   small_dense_sym.h \
   laplace_types.h \
   device_batch.h \
   laplace_profile.h \
+  ../inst/include/tulpa/nested_progress.h \
+  ../inst/include/tulpa/nested_likelihood.h \
   coupled_scatter_plan.h \
   laplace_family_link.h \
   dense_basis_products.h \
@@ -903,8 +1190,12 @@ unity_nl_joint.o: \
   cholmod_view.h \
   hessian_pattern_guard.h \
   spde_qbuilder.h \
+  ../inst/include/tulpa/model_data.h \
+  ../inst/include/tulpa/graph_components.h \
   intrinsic_log_pdet.h \
   lkj_chol_helpers.h \
+  ../inst/include/tulpa/likelihood.h \
+  ../inst/include/tulpa/param_layout.h \
   laplace_spec_solve.h \
   hmc_temporal.h \
   checkpoint_io.h \
@@ -913,22 +1204,49 @@ unity_nl_joint.o: \
   hsgp_observation.h \
   gpu_nngp_laplace.h \
   icar_kernel.h \
+  ../inst/include/tulpa/sum_to_zero.h \
   spde_logdet.h \
   linalg_fast.h \
   inner_laplace_probe.h \
+  autodiff_utils.h \
   device.h \
+  ../inst/include/tulpa/portable_math.h \
+  ../inst/include/tulpa/family_density.h \
   device_likelihood.h \
-  builtin_family_zi.h \
   laplace_family_curvature.h \
   subspace_debias.h \
   inner_gaussian_draw.h \
   sobol.h \
   fastmath.h \
+  ../inst/include/tulpa/count_math.h \
   spde_zero_mass.h \
-  autodiff_utils.h \
+  ../inst/include/tulpa/spde_model_data.h \
+  ../inst/include/tulpa/range_prior.h \
+  ../inst/include/tulpa/orthogonal_projection.h \
+  ../inst/include/tulpa/types.h \
+  ../inst/include/tulpa/gp_data.h \
+  ../inst/include/tulpa/hsgp_data.h \
+  ../inst/include/tulpa/temporal_data.h \
+  ../inst/include/tulpa/svc_data.h \
+  ../inst/include/tulpa/tvc_data.h \
+  ../inst/include/tulpa/st_data.h \
+  ../inst/include/tulpa/restricted_slopes.h \
+  ../inst/include/tulpa/lkj_chol.h \
+  ../inst/include/tulpa/device_likelihood.h \
+  ../inst/include/tulpa/autodiff_arena.h \
+  ../inst/include/tulpa/soft_sum_to_zero.h \
+  ../inst/include/tulpa/hsgp_spectral.h \
   nngp_cond.h \
+  ../inst/include/tulpa/cov_kernel.h \
+  ../inst/include/tulpa/scalar_priors.h \
+  ../inst/include/tulpa/autodiff_fwd.h \
+  ../inst/include/tulpa/ad_scalar_math.h \
+  ../inst/include/tulpa/precision_math.h \
+  ../inst/include/tulpa/device_backend.h \
+  ../inst/include/tulpa/device_math.h \
   rwmh.h \
-  sobol_direction_numbers.h
+  sobol_direction_numbers.h \
+  ../inst/include/tulpa/precision_coefficients.h
 unity_pg.o: \
   unity_pg.cpp \
   pg_binomial.cpp \
@@ -952,19 +1270,47 @@ unity_pg.o: \
   laplace_spatial_priors.h \
   hmc_temporal.h \
   pg_negbin.h \
+  ../inst/include/tulpa/count_math.h \
   elementwise_map.h \
   device_dense.h \
   omp_threads.h \
   pc_prior.h \
   slice_univariate.h \
+  ../inst/include/tulpa/cov_kernel.h \
   glmm_family_elt.h \
+  ../inst/include/tulpa/portable_math.h \
+  ../inst/include/tulpa/model_data.h \
   laplace_types.h \
+  ../inst/include/tulpa/graph_components.h \
   intrinsic_log_pdet.h \
+  ../inst/include/tulpa/soft_sum_to_zero.h \
+  ../inst/include/tulpa/sum_to_zero.h \
+  ../inst/include/tulpa/temporal_data.h \
+  ../inst/include/tulpa/types.h \
   autodiff_utils.h \
+  ../inst/include/tulpa/device_math.h \
+  ../inst/include/tulpa/precision_math.h \
   device.h \
   laplace_likelihoods.h \
+  ../inst/include/tulpa/range_prior.h \
+  ../inst/include/tulpa/orthogonal_projection.h \
+  ../inst/include/tulpa/gp_data.h \
+  ../inst/include/tulpa/hsgp_data.h \
+  ../inst/include/tulpa/svc_data.h \
+  ../inst/include/tulpa/tvc_data.h \
+  ../inst/include/tulpa/st_data.h \
+  ../inst/include/tulpa/restricted_slopes.h \
+  ../inst/include/tulpa/spde_model_data.h \
   laplace_core.h \
-  fastmath.h
+  ../inst/include/tulpa/scalar_priors.h \
+  ../inst/include/tulpa/autodiff_fwd.h \
+  ../inst/include/tulpa/autodiff_arena.h \
+  ../inst/include/tulpa/ad_scalar_math.h \
+  ../inst/include/tulpa/precision_coefficients.h \
+  ../inst/include/tulpa/device_backend.h \
+  fastmath.h \
+  ../inst/include/tulpa/family_density.h \
+  ../inst/include/tulpa/device_likelihood.h
 unity_samplers.o: \
   unity_samplers.cpp \
   hmc_chain_stack.cpp \
@@ -981,6 +1327,7 @@ unity_samplers.o: \
   omp_threads.h \
   sampler_model_data.h \
   hsgp_spectral.h \
+  ../inst/include/tulpa/field_setup_api.h \
   restricted_slopes_setup.h \
   sghmc_sampler.h \
   hmc_sampler_decls.h \
@@ -991,11 +1338,14 @@ unity_samplers.o: \
   laplace_builtin_family_spec.h \
   fixed_effect_prior.h \
   hmc_sampler.h \
+  ../inst/include/tulpa/likelihood.h \
+  ../inst/include/tulpa/autodiff_arena.h \
   autodiff_utils.h \
   density_probe.h \
   log_phi_normal_prior.h \
   log_post_impl.h \
   linalg_fast.h \
+  ../inst/include/tulpa/nuts_api.h \
   hmc_field_coordinates.h \
   hmc_spatial_marginal.h \
   sampler_field_store.h \
@@ -1005,6 +1355,10 @@ unity_samplers.o: \
   vi_meanfield.h \
   vi_fullrank.h \
   vi_lowrank.h \
+  ../inst/include/tulpa/model_data.h \
+  ../inst/include/tulpa/param_layout.h \
+  ../inst/include/tulpa/field_coordinates.h \
+  ../inst/include/tulpa/types.h \
   builtin_family_ll_ad.h \
   re_structure.h \
   icar_kernel.h \
@@ -1013,6 +1367,7 @@ unity_samplers.o: \
   pc_prior.h \
   tulpa_priors_re.h \
   tulpa_priors_mstemporal.h \
+  ../inst/include/tulpa/hsgp_spectral.h \
   simp/scheme.h \
   simp/harmonic.h \
   hmc_gp.h \
@@ -1031,18 +1386,45 @@ unity_samplers.o: \
   hmc_sampler_chain_state.h \
   hmc_sampler_funcs.h \
   hmc_sampler_config.h \
+  ../inst/include/tulpa/device_likelihood.h \
+  ../inst/include/tulpa/portable_math.h \
+  ../inst/include/tulpa/scalar_priors.h \
+  ../inst/include/tulpa/autodiff_fwd.h \
+  ../inst/include/tulpa/ad_scalar_math.h \
+  ../inst/include/tulpa/precision_math.h \
+  ../inst/include/tulpa/count_math.h \
   tulpa_priors.h \
   spde_nc_apply.h \
   gp_nc_apply.h \
   svc_nc_apply.h \
   msgp_nc_apply.h \
   log_post_generic_impl.h \
+  ../inst/include/tulpa/walnuts_config.h \
+  ../inst/include/tulpa/sampling_target.h \
+  ../inst/include/tulpa/field_range.h \
+  ../inst/include/tulpa/st_hsgp_kernel.h \
   st_gp_kernel.h \
   sampler_log_prob.h \
+  ../inst/include/tulpa/sum_to_zero.h \
+  ../inst/include/tulpa/st_margins.h \
   tulpa_priors_temporal.h \
   tulpa_priors_icar.h \
   tulpa_priors_tvc.h \
+  ../inst/include/tulpa/vi_variant.h \
+  ../inst/include/tulpa/vi_math.h \
+  ../inst/include/tulpa/range_prior.h \
+  ../inst/include/tulpa/orthogonal_projection.h \
+  ../inst/include/tulpa/graph_components.h \
+  ../inst/include/tulpa/gp_data.h \
+  ../inst/include/tulpa/hsgp_data.h \
+  ../inst/include/tulpa/temporal_data.h \
+  ../inst/include/tulpa/svc_data.h \
+  ../inst/include/tulpa/tvc_data.h \
+  ../inst/include/tulpa/st_data.h \
+  ../inst/include/tulpa/restricted_slopes.h \
+  ../inst/include/tulpa/spde_model_data.h \
   hmc_hsgp_kernels.h \
+  ../inst/include/tulpa/re_term_prior.h \
   intrinsic_log_pdet.h \
   hmc_gp_cg.h \
   hmc_gp_lbfgs.h \
@@ -1052,9 +1434,14 @@ unity_samplers.o: \
   hmc_gp_nc.h \
   device.h \
   laplace_likelihoods.h \
+  ../inst/include/tulpa/family_density.h \
+  ../inst/include/tulpa/soft_sum_to_zero.h \
+  ../inst/include/tulpa/cov_kernel.h \
   nngp_cond.h \
   temporal_gp_kernel.h \
   hmc_mass_lowrank.h \
+  ../inst/include/tulpa/device_math.h \
+  ../inst/include/tulpa/precision_coefficients.h \
   tulpa_priors_gp.h \
   tulpa_priors_msgp.h \
   tulpa_priors_hsgp.h \
@@ -1064,10 +1451,15 @@ unity_samplers.o: \
   tulpa_priors_st.h \
   tulpa_priors_zioi.h \
   log_post_device_impl.h \
+  ../inst/include/tulpa/temporal_nc.h \
   hmc_svc_autodiff.h \
+  ../inst/include/tulpa/st_gp_kernel.h \
+  ../inst/include/tulpa/lkj_chol.h \
+  ../inst/include/tulpa/device_backend.h \
   fastmath.h \
   coordinate_linalg.h \
   device_dense.h \
+  ../inst/include/tulpa/dense_covariance.h \
   st_null_space.h \
   spatial_range_prior.h \
   hmc_gp_autodiff.h \
@@ -1075,6 +1467,8 @@ unity_samplers.o: \
   spde_matern_map.h \
   svc_range.h \
   hmc_latent_autodiff.h \
+  ../inst/include/tulpa/bilinear_factor.h \
+  ../inst/include/tulpa/gp_conditioning.h \
   dense_basis_apply.h
 unity_spatial.o: \
   unity_spatial.cpp \
@@ -1094,6 +1488,8 @@ unity_spatial.o: \
   gp_nc_apply.h \
   hmc_gp.h \
   nngp_nc_term_apply.h \
+  ../inst/include/tulpa/model_data.h \
+  ../inst/include/tulpa/param_layout.h \
   hmc_svc.h \
   nngp_cond.h \
   linalg_fast.h \
@@ -1117,18 +1513,42 @@ unity_spatial.o: \
   svc_range.h \
   fixed_effect_prior.h \
   hmc_sampler.h \
+  hmc_chain_stack.h \
   spde_matern_map.h \
+  ../inst/include/tulpa/likelihood.h \
+  ../inst/include/tulpa/autodiff_arena.h \
   density_probe.h \
   log_phi_normal_prior.h \
   hmc_gp_cg.h \
+  ../inst/include/tulpa/gp_data.h \
+  ../inst/include/tulpa/types.h \
   pc_prior.h \
   hmc_gp_lbfgs.h \
   hmc_gp_solvers.h \
   hmc_gp_log_lik.h \
   hmc_gp_gradients.h \
   hmc_gp_nc.h \
+  ../inst/include/tulpa/range_prior.h \
+  ../inst/include/tulpa/orthogonal_projection.h \
+  ../inst/include/tulpa/graph_components.h \
+  ../inst/include/tulpa/hsgp_data.h \
+  ../inst/include/tulpa/temporal_data.h \
+  ../inst/include/tulpa/svc_data.h \
+  ../inst/include/tulpa/tvc_data.h \
+  ../inst/include/tulpa/st_data.h \
+  ../inst/include/tulpa/restricted_slopes.h \
+  ../inst/include/tulpa/spde_model_data.h \
+  ../inst/include/tulpa/sum_to_zero.h \
+  ../inst/include/tulpa/cov_kernel.h \
   omp_threads.h \
+  ../inst/include/tulpa/portable_math.h \
   hmc_hsgp_kernels.h \
+  ../inst/include/tulpa/hsgp_spectral.h \
+  ../inst/include/tulpa/scalar_priors.h \
+  ../inst/include/tulpa/autodiff_fwd.h \
+  ../inst/include/tulpa/ad_scalar_math.h \
+  ../inst/include/tulpa/precision_math.h \
+  ../inst/include/tulpa/count_math.h \
   lkj_chol_helpers.h \
   inner_cila.h \
   laplace_builtin_family_spec.h \
@@ -1138,10 +1558,12 @@ unity_spatial.o: \
   laplace_profile.h \
   nested_laplace_checkpoint.h \
   sparse_cholesky.h \
+  ../inst/include/tulpa/nested_progress.h \
   laplace_types.h \
   linear_constraint_rows.h \
   laplace_newton_joint.h \
   sparse_hessian.h \
+  ../inst/include/tulpa/nested_likelihood.h \
   coupled_scatter_plan.h \
   joint_hessian_pattern.h \
   laplace_family_link.h \
@@ -1150,12 +1572,14 @@ unity_spatial.o: \
   row_classes.h \
   scatter_dense_basis.h \
   scatter_indexed_cache.h \
+  ../inst/include/tulpa/cell_coupling.h \
   block_projector.h \
   nl_cell_cache.h \
   spde_logdet.h \
   laplace_newton.h \
   spde_zero_mass.h \
   nested_laplace_multi.h \
+  ../inst/include/tulpa/field_range.h \
   hmc_temporal.h \
   hmc_temporal_multiscale.h \
   hmc_latent.h \
@@ -1167,6 +1591,10 @@ unity_spatial.o: \
   hmc_sampler_chain_state.h \
   hmc_sampler_funcs.h \
   hmc_sampler_config.h \
+  ../inst/include/tulpa/device_likelihood.h \
+  ../inst/include/tulpa/device_math.h \
+  ../inst/include/tulpa/precision_coefficients.h \
+  ../inst/include/tulpa/lkj_chol.h \
   inner_gaussian_draw.h \
   hard_constraints.h \
   laplace_cholesky.h \
@@ -1187,11 +1615,14 @@ unity_spatial.o: \
   cholmod_view.h \
   small_dense_sym.h \
   inv_block_extract.h \
+  ../inst/include/tulpa/family_density.h \
   device_dense.h \
   laplace_family_curvature.h \
+  ../inst/include/tulpa/soft_sum_to_zero.h \
   temporal_gp_kernel.h \
   simp/scheme.h \
   hmc_mass_lowrank.h \
+  ../inst/include/tulpa/walnuts_config.h \
   sobol_direction_numbers.h \
   device.h \
   fastmath.h \
@@ -1199,5 +1630,7 @@ unity_spatial.o: \
   rwmh.h \
   curvature3_contract.h \
   coordinate_linalg.h \
-  st_null_space.h
+  ../inst/include/tulpa/dense_covariance.h \
+  st_null_space.h \
+  ../inst/include/tulpa/device_backend.h
 # unity-build: end
