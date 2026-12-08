@@ -290,7 +290,6 @@ test-nested-laplace-joint-ccd-local.R,96.8
 test-nested-laplace-joint-ccd-modefind.R,0.2
 test-nested-laplace-joint-ccd.R,109.1
 test-nested-laplace-joint-checkpoint.R,26.8
-test-nested-laplace-joint-descriptor-plane.R,160.3
 test-nested-laplace-joint-field-coef.R,13.9
 test-nested-laplace-joint-fixed-moments.R,3.7
 test-nested-laplace-joint-grid-adaptive.R,36.1

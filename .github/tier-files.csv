@@ -4,7 +4,6 @@ test-laplace-spatial-gp-spde-equiv.R,single-fit SPDE and GP entries against the 
 test-nested-laplace-joint-sparse-equivalence.R,dense and sparse joint Newton loops on one model
 test-nested-laplace-st-sparse-equivalence.R,spatiotemporal dense and sparse drivers on one model
 test-nested-laplace-joint-grid-adaptive.R,adaptive outer lattice against the dense tensor posterior
-test-nested-laplace-joint-descriptor-plane.R,outer-grid descriptor plane read over the fixture sweep
 test-spde.R,SPDE assembly and outer mode-find and hyperparameter grid
 test-nngp-coords-arity.R,NNGP distance metric across coordinate column counts
 test-nngp-prior-scatter.R,NNGP precision scatter against its definition
