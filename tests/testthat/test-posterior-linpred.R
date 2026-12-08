@@ -21,7 +21,8 @@ test_that("posterior_linpred() reads the nested grid mixture with the fields", {
   expect_identical(nrow(pl), nrow(d))
   expect_true(all(pl$source == "mixture"))
   w <- fit$weights; keep <- w > 0; w <- w[keep] / sum(w[keep])
-  M <- fit$fitted_eta[keep, , drop = FALSE]
+  expect_identical(fit$skew_correction$eligible, c(TRUE, TRUE))
+  M <- (fit$fitted_eta + fit$fitted_eta_shift)[keep, , drop = FALSE]
   V <- fit$fitted_eta_var[keep, , drop = FALSE]
   m <- as.numeric(crossprod(w, M))
   expect_equal(pl$estimate, m, tolerance = 1e-10)
