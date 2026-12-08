@@ -1,5 +1,8 @@
 # tulpa 0.8.0
 
+* `spatial_bym2()` computes exact component scales from sparse Cholesky
+  factors, including on weighted graphs and graphs with islands.
+
 * `adjacency()` preserves fractional cell identifiers as matrix labels,
   returns a numeric sparse matrix for edgeless graphs, and rejects fractional
   neighbourhood orders and offsets.

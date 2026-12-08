@@ -557,15 +557,17 @@ check_adjacency <- function(adjacency, ids = NULL) {
 
 # Shared validator: pure (no warnings / printing), returns a report list used by
 # both check_adjacency() and the adjacency() constructors.
+.adj_numeric_csc <- function(W) {
+  methods::as(methods::as(methods::as(W, "CsparseMatrix"), "generalMatrix"), "dMatrix")
+}
+
 .validate_adjacency <- function(W, ids = NULL) {
   nr <- nrow(W)
   nc <- ncol(W)
   square <- nr == nc
   out <- list(square = square, nrow = nr, ncol = nc)
 
-  Wm <- if (square) {
-    methods::as(methods::as(methods::as(W, "CsparseMatrix"), "generalMatrix"), "dMatrix")
-  }
+  Wm <- if (square) .adj_numeric_csc(W)
   # A missing or infinite weight makes every later check undefined (the
   # symmetry test itself returned NA, which surfaced as "missing value where
   # TRUE/FALSE needed"; gcol33/tulpa#909), so it is reported on its own and the

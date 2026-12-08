@@ -37,6 +37,10 @@ cpp_spde_rational_roots <- function(order, beta, spectrum_ratio, tol = 1e-7) {
     .Call(`_tulpa_cpp_spde_rational_roots`, order, beta, spectrum_ratio, tol)
 }
 
+cpp_bym2_scaling <- function(adjacency) {
+    .Call(`_tulpa_cpp_bym2_scaling`, adjacency)
+}
+
 cpp_cell_coupling_evaluate <- function(name, eta, y, family, phi, n_trials = NULL, cell_idx = 0L, grad_only = FALSE) {
     .Call(`_tulpa_cpp_cell_coupling_evaluate`, name, eta, y, family, phi, n_trials, cell_idx, grad_only)
 }

@@ -1473,6 +1473,7 @@ unity_samplers.o: \
 unity_spatial.o: \
   unity_spatial.cpp \
   brasil_export.cpp \
+  bym2_scaling.cpp \
   gp_nc_apply.cpp \
   gp_predict.cpp \
   hsgp_basis.cpp \
@@ -1485,6 +1486,9 @@ unity_spatial.o: \
   tulpa_spde_sampler.cpp \
   tulpa_stop.h \
   brasil.h \
+  ../inst/include/tulpa/graph_components.h \
+  cholmod_view.h \
+  sparse_cholesky.h \
   gp_nc_apply.h \
   hmc_gp.h \
   nngp_nc_term_apply.h \
@@ -1519,6 +1523,8 @@ unity_spatial.o: \
   ../inst/include/tulpa/autodiff_arena.h \
   density_probe.h \
   log_phi_normal_prior.h \
+  laplace_types.h \
+  device_batch.h \
   hmc_gp_cg.h \
   ../inst/include/tulpa/gp_data.h \
   ../inst/include/tulpa/types.h \
@@ -1530,7 +1536,6 @@ unity_spatial.o: \
   hmc_gp_nc.h \
   ../inst/include/tulpa/range_prior.h \
   ../inst/include/tulpa/orthogonal_projection.h \
-  ../inst/include/tulpa/graph_components.h \
   ../inst/include/tulpa/hsgp_data.h \
   ../inst/include/tulpa/temporal_data.h \
   ../inst/include/tulpa/svc_data.h \
@@ -1557,9 +1562,7 @@ unity_spatial.o: \
   laplace_spec_solve.h \
   laplace_profile.h \
   nested_laplace_checkpoint.h \
-  sparse_cholesky.h \
   ../inst/include/tulpa/nested_progress.h \
-  laplace_types.h \
   linear_constraint_rows.h \
   laplace_newton_joint.h \
   sparse_hessian.h \
@@ -1592,6 +1595,8 @@ unity_spatial.o: \
   hmc_sampler_funcs.h \
   hmc_sampler_config.h \
   ../inst/include/tulpa/device_likelihood.h \
+  device.h \
+  device_dense.h \
   ../inst/include/tulpa/device_math.h \
   ../inst/include/tulpa/precision_coefficients.h \
   ../inst/include/tulpa/lkj_chol.h \
@@ -1604,7 +1609,6 @@ unity_spatial.o: \
   laplace_likelihoods.h \
   subspace_debias.h \
   checkpoint_io.h \
-  device_batch.h \
   joint_pd_step.h \
   laplace_cholesky_dispatch.h \
   laplace_newton_loop.h \
@@ -1612,25 +1616,22 @@ unity_spatial.o: \
   inner_laplace_is.h \
   inner_laplace_skew.h \
   joint_inner_vcov.h \
-  cholmod_view.h \
   small_dense_sym.h \
   inv_block_extract.h \
   ../inst/include/tulpa/family_density.h \
-  device_dense.h \
   laplace_family_curvature.h \
   ../inst/include/tulpa/soft_sum_to_zero.h \
   temporal_gp_kernel.h \
   simp/scheme.h \
   hmc_mass_lowrank.h \
   ../inst/include/tulpa/walnuts_config.h \
+  ../inst/include/tulpa/device_backend.h \
   sobol_direction_numbers.h \
-  device.h \
   fastmath.h \
   inner_laplace_probe.h \
   rwmh.h \
   curvature3_contract.h \
   coordinate_linalg.h \
   ../inst/include/tulpa/dense_covariance.h \
-  st_null_space.h \
-  ../inst/include/tulpa/device_backend.h
+  st_null_space.h
 # unity-build: end

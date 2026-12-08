@@ -142,6 +142,17 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// cpp_bym2_scaling
+Rcpp::List cpp_bym2_scaling(const Eigen::MappedSparseMatrix<double>& adjacency);
+RcppExport SEXP _tulpa_cpp_bym2_scaling(SEXP adjacencySEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Eigen::MappedSparseMatrix<double>& >::type adjacency(adjacencySEXP);
+    rcpp_result_gen = Rcpp::wrap(cpp_bym2_scaling(adjacency));
+    return rcpp_result_gen;
+END_RCPP
+}
 // cpp_cell_coupling_evaluate
 Rcpp::List cpp_cell_coupling_evaluate(std::string name, Rcpp::List eta, Rcpp::List y, Rcpp::CharacterVector family, Rcpp::NumericVector phi, Rcpp::Nullable<Rcpp::List> n_trials, int cell_idx, bool grad_only);
 RcppExport SEXP _tulpa_cpp_cell_coupling_evaluate(SEXP nameSEXP, SEXP etaSEXP, SEXP ySEXP, SEXP familySEXP, SEXP phiSEXP, SEXP n_trialsSEXP, SEXP cell_idxSEXP, SEXP grad_onlySEXP) {
@@ -3093,6 +3104,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_tulpa_cpp_graph_component_labels", (DL_FUNC) &_tulpa_cpp_graph_component_labels, 2},
     {"_tulpa_cpp_flatten_3d_rowmajor", (DL_FUNC) &_tulpa_cpp_flatten_3d_rowmajor, 4},
     {"_tulpa_cpp_spde_rational_roots", (DL_FUNC) &_tulpa_cpp_spde_rational_roots, 4},
+    {"_tulpa_cpp_bym2_scaling", (DL_FUNC) &_tulpa_cpp_bym2_scaling, 1},
     {"_tulpa_cpp_cell_coupling_evaluate", (DL_FUNC) &_tulpa_cpp_cell_coupling_evaluate, 8},
     {"_tulpa_cpp_cell_coupling_curvature3", (DL_FUNC) &_tulpa_cpp_cell_coupling_curvature3, 8},
     {"_tulpa_cpp_cell_coupling_registry_has", (DL_FUNC) &_tulpa_cpp_cell_coupling_registry_has, 1},

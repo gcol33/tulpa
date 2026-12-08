@@ -8,6 +8,7 @@
 #include <RcppEigen.h>
 
 #include "brasil_export.cpp"
+#include "bym2_scaling.cpp"
 #include "gp_nc_apply.cpp"
 #include "gp_predict.cpp"
 #include "hsgp_basis.cpp"

@@ -423,28 +423,12 @@ compute_bym2_scale <- function(adjacency) {
 # kernel on its unweighted path.
 #' @keywords internal
 .bym2_component_scaling <- function(adjacency) {
-  adj <- as.matrix(adjacency)
-  diag(adj) <- 0
-  n <- nrow(adj)
-  comps <- .graph_components(adj)
-  s_c <- vapply(comps, function(cc) {
-    if (length(cc) < 2L) return(1)
-    Wc <- adj[cc, cc, drop = FALSE]
-    Lc <- diag(rowSums(Wc), length(cc)) - Wc
-    # L^+ = (L + 11'/m)^{-1} - 11'/m on a connected component of size m.
-    m  <- length(cc)
-    gv_diag <- diag(chol2inv(chol(Lc + 1 / m))) - 1 / m
-    1 / sqrt(exp(mean(log(gv_diag))))
-  }, numeric(1))
-  sizes <- lengths(comps)
-  s_ref <- if (any(sizes >= 2L)) s_c[which.max(sizes)] else 1
-  node_prec <- numeric(n)
-  for (k in seq_along(comps)) node_prec[comps[[k]]] <- (s_ref / s_c[k])^2
-  if (isTRUE(all.equal(node_prec, rep(1, n), tolerance = 1e-12))) {
-    node_prec <- NULL
+  sc <- cpp_bym2_scaling(.adj_numeric_csc(adjacency))
+  sc$variance <- NULL
+  if (isTRUE(all.equal(sc$node_prec, rep(1, nrow(adjacency)), tolerance = 1e-12))) {
+    sc["node_prec"] <- list(NULL)
   }
-  list(scale_factor = s_ref, node_prec = node_prec, component_scale = s_c,
-       components = comps)
+  sc
 }
 
 #' Print method for tulpa_spatial
