@@ -53,7 +53,8 @@ test_that("VI and explicit Laplace-target IMH match the Gaussian beta mixture", 
     atanh_rho = seq(0, atanh(0.9), length.out = 41L)))
   dense <- tulpa_nested_laplace(
     y = y, n_trials = rep(1L, n), X = X, prior = b2, family = "poisson",
-    control = list(progress = FALSE, prune = FALSE, axis_refine = "none"))
+    control = list(progress = FALSE, prune = FALSE, axis_refine = "none",
+                   skew_correct = FALSE))
   ref <- .nested_fixed_moments(dense)
   ref_sd <- sqrt(ref$cov[1, 1])
 
@@ -111,7 +112,8 @@ test_that("Laplace-target IMH reaches the rho -> 1 tail of its theta target", {
     atanh_rho = seq(-1.5, 4.5, length.out = 121L)))
   wide <- suppressWarnings(tulpa_nested_laplace(
     y = y, n_trials = rep(1L, n), X = X, prior = b2, family = "poisson",
-    control = list(progress = FALSE, prune = FALSE, axis_refine = "none")))
+    control = list(progress = FALSE, prune = FALSE, axis_refine = "none",
+                   skew_correct = FALSE)))
   # The region holds the posterior: no mass on its rho -> 1 edge.
   expect_lt(sum(wide$weights[wide$theta_grid[, 2] > 3]), 1e-3)
   ref_sd <- sqrt(.nested_fixed_moments(wide)$cov[1, 1])
