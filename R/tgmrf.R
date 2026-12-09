@@ -239,11 +239,10 @@ tgmrf <- function(Q, prior, init,
       stop("`graph` must be ", n_latent, " x ", n_latent, "; got ",
            nrow(graph), " x ", ncol(graph), ".", call. = FALSE)
     }
-    gC <- methods::as(graph, "CsparseMatrix")
-    # Every (i, j) with pattern[i, j] != 0 must have gC[i, j] != 0.
-    extra_nz <- Matrix::which((pattern != 0) & (gC == 0), arr.ind = TRUE)
-    if (nrow(extra_nz) > 0) {
-      stop(label, " has ", nrow(extra_nz),
+    covered <- (pattern != 0) & (graph != 0)
+    extra_nz <- length(pattern@i) - Matrix::nnzero(covered, na.counted = FALSE)
+    if (extra_nz > 0) {
+      stop(label, " has ", extra_nz,
            " nonzero entries outside the supplied `graph` pattern.",
            call. = FALSE)
     }

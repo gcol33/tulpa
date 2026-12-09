@@ -2,6 +2,8 @@
 
 * Custom Gaussian Markov random fields check the precision entries and mean
   for finite values at registration in both R and C++ models.
+  Graph coverage checks use sparse storage and require a known nonzero edge
+  for each stored precision entry.
 
 * Joint outer grids refine each axis on its declared domain. `tgmrf()` and
   `tgmrf_cpp()` accept a named `theta_domain` vector for custom parameters.

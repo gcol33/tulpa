@@ -359,6 +359,10 @@ test_that("tgmrf() validates an optional graph pattern", {
                                x = c(1, 1, 1, 1, 1),
                                dims = c(3, 3))
   expect_silent(tgmrf(Q = Q1, prior = pr, init = c(0), graph = g_ok))
+  g_unknown <- g_ok
+  g_unknown[1, 2] <- NA_real_
+  expect_error(tgmrf(Q = Q1, prior = pr, init = 0, graph = g_unknown),
+               "1 nonzero entries outside")
 
   # Graph missing the (1,2) edge: subset check must fail.
   g_bad <- Matrix::sparseMatrix(i = c(1, 2, 3),
