@@ -42,11 +42,9 @@ test_that("HSGP basis rebuild at the training coords is byte-identical", {
   fit <- tulpa(y ~ x, data = d, family = "poisson",
                spatial = spatial_gp(~ lon + lat, approx = "hsgp", m = 8))
   cm <- fit$spatial$coords_matrix
-  reb <- cpp_hsgp_basis_2d(matrix(as.numeric(cm), nrow(cm), 2), 8L,
-                           as.numeric(fit$spatial[["c"]]))
-  # The refactored setup (fill-basis at explicit centre/L) must reproduce the
-  # basis the fit stored.
-  expect_equal(reb$phi_basis, fit$prior$phi_basis, tolerance = 1e-12)
+  domain <- cpp_hsgp_domain_2d(cm, fit$spatial[["c"]])
+  reb <- cpp_hsgp_basis_2d_domain(cm, fit$spatial$m, domain)
+  expect_identical(reb$phi_basis, fit$prior[[1L]]$phi[[1L]])
 })
 
 test_that("include_field = FALSE gives the fixed-effect prediction", {
