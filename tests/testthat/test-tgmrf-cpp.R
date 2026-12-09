@@ -109,6 +109,12 @@ test_that("tgmrf_cpp() compiles, registers, and fits a periodic-AR1 sim", {
   expect_identical(blk$backend, "cpp")
   expect_identical(blk$cpp_id, "tgmrf_periodic_ar1")
   expect_identical(blk$n_latent, n)
+  local({
+    local_mocked_bindings(.tulpa_tgmrf_eval_mu = function(...) rep(Inf, n),
+                          .package = "tulpa")
+    expect_error(tgmrf_cpp(cpp_file, "tgmrf_periodic_ar1", init),
+                 "mu.*finite")
+  })
   expect_identical(blk$theta_dim, 2L)
   expect_identical(blk$theta_names, c("log_sigma", "atanh_rho"))
 

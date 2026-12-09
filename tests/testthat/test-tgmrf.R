@@ -307,6 +307,16 @@ test_that("tgmrf() errors on asymmetric Q", {
   )
 })
 
+test_that("GMRF registration requires finite precision and mean at init", {
+  for (v in c(NA_real_, NaN, Inf, -Inf)) {
+    expect_error(tgmrf(function(theta) Matrix::Diagonal(2, c(1, v)),
+                       function(theta) 0, init = 0), "Q.*finite")
+    expect_error(tgmrf(function(theta) Matrix::Diagonal(2),
+                       function(theta) 0, init = 0,
+                       mu = function(theta) c(0, v)), "mu.*finite")
+  }
+})
+
 test_that("tgmrf() catches a prior() that throws", {
   skip_on_cran_budget()
   expect_error(

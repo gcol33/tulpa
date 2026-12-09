@@ -172,12 +172,8 @@ tgmrf_cpp <- function(cpp_file, id, init,
   mu_wrapper <- function(theta) {
     .tulpa_tgmrf_eval_mu(id, as.numeric(theta))
   }
-  # Only attach mu_wrapper if the spec actually carries a mu kernel.
-  has_mu <- !is.null(mu_wrapper(init))
-  mu_field <- if (has_mu) mu_wrapper else NULL
-
   .tgmrf_block(Q0, "Registered Q(init)", Q = Q_wrapper, prior = prior_wrapper,
-               mu = mu_field, init = init, graph = graph,
+               mu = mu_wrapper, init = init, graph = graph,
                grid_span = grid_span, obs_idx = obs_idx, name = name,
                n_grid = n_grid, theta_domain = theta_domain, backend = "cpp",
                extra = list(cpp_id = id,

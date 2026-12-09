@@ -150,20 +150,6 @@ tgmrf <- function(Q, prior, init,
          deparse(lp0), ".", call. = FALSE)
   }
 
-  # Evaluate mu(init) once, if supplied.
-  if (!is.null(mu)) {
-    mu0 <- tryCatch(
-      mu(init),
-      error = function(e) {
-        stop("`mu(init)` raised an error: ", conditionMessage(e), call. = FALSE)
-      }
-    )
-    if (!is.numeric(mu0) || length(mu0) != nrow(Q0) || anyNA(mu0)) {
-      stop("`mu(init)` must return a finite numeric vector of length ",
-           nrow(Q0), ".", call. = FALSE)
-    }
-  }
-
   .tgmrf_block(Q0, "`Q(init)`", Q = Q, prior = prior, mu = mu, init = init,
                graph = graph, grid_span = grid_span, obs_idx = obs_idx,
                name = name,
@@ -219,14 +205,31 @@ tgmrf <- function(Q, prior, init,
   # structural entries into the dgCMatrix slot. The tolerance allows a
   # dsCMatrix or floating-point round-trips through bandSparse / sparseMatrix.
   Qc  <- methods::as(methods::as(Q0, "generalMatrix"), "CsparseMatrix")
+  Qc <- methods::as(Qc, "dMatrix")
+  if (any(!is.finite(Qc@x))) {
+    stop(label, " must contain finite precision entries.", call. = FALSE)
+  }
   max_abs <- if (length(Qc@x) > 0L) max(abs(Qc@x)) else 0
   sym_err <- max(abs(Qc - Matrix::t(Qc)))
-  if (is.finite(sym_err) && sym_err > 1e-8 * max(1, max_abs)) {
+  if (sym_err > 1e-8 * max(1, max_abs)) {
     stop(label, " must be symmetric; max |Q - t(Q)| = ", format(sym_err),
          ".", call. = FALSE)
   }
   pattern <- Qc
   pattern@x <- rep(1, length(pattern@x))
+
+  if (!is.null(mu)) {
+    mu0 <- tryCatch(mu(init), error = function(e) {
+      stop("`mu(init)` raised an error: ", conditionMessage(e), call. = FALSE)
+    })
+    if (is.null(mu0) && backend == "cpp") {
+      mu <- NULL
+    } else if (!is.numeric(mu0) || !is.null(dim(mu0)) ||
+               length(mu0) != n_latent || any(!is.finite(mu0))) {
+      stop("`mu(init)` must return a finite numeric vector of length ",
+           n_latent, ".", call. = FALSE)
+    }
+  }
 
   if (!is.null(graph)) {
     if (!methods::is(graph, "sparseMatrix")) {
