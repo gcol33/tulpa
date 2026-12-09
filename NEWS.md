@@ -2,6 +2,8 @@
 
 * Masked raster adjacency preserves the original cell numbers and spacing,
   including when only one cell remains.
+  Lattice construction matches numeric coordinate pairs and collects edges
+  once per stencil offset.
 
 * Custom Gaussian Markov random fields check the precision entries and mean
   for finite values at registration in both R and C++ models.

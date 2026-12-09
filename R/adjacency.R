@@ -323,23 +323,23 @@ adjacency.stars <- function(x, type = c("queen", "rook"),
 
   ix <- round((X - min(lattice[, 1L])) / cs_x)
   iy <- round((Y - min(lattice[, 2L])) / cs_y)
-  key <- paste(ix, iy, sep = ",")
-  node_of <- stats::setNames(seq_len(n), key)
+  key <- complex(real = ix, imaginary = iy)
 
   custom  <- !is.null(offsets)
   offsets <- if (custom) .check_offsets(offsets) else .stencil_offsets(type, order)
 
-  from <- integer(0)
-  to <- integer(0)
-  for (off in offsets) {
+  from <- vector("list", length(offsets))
+  to <- vector("list", length(offsets))
+  for (k in seq_along(offsets)) {
+    off <- offsets[[k]]
     # Expected centre distance for this lattice step (anisotropy-safe: a rook
     # neighbour along the wider axis is `cs_x` away, the narrower one `cs_y`).
     # `tolerance` is the allowed multiple of it, so a snapped neighbour that is
     # actually much farther than its lattice slot implies is rejected.
     expected <- sqrt((off[1L] * cs_x)^2 + (off[2L] * cs_y)^2)
     band <- tolerance * expected
-    nbr_key <- paste(ix + off[1L], iy + off[2L], sep = ",")
-    j <- node_of[nbr_key]
+    nbr_key <- complex(real = ix + off[1L], imaginary = iy + off[2L])
+    j <- match(nbr_key, key)
     present <- !is.na(j)
     if (!any(present)) next
     i_idx <- which(present)
@@ -347,11 +347,12 @@ adjacency.stars <- function(x, type = c("queen", "rook"),
     d <- sqrt((X[i_idx] - X[j_idx])^2 + (Y[i_idx] - Y[j_idx])^2)
     keep <- d <= band
     if (!any(keep)) next
-    from <- c(from, i_idx[keep])
-    to <- c(to, j_idx[keep])
+    from[[k]] <- i_idx[keep]
+    to[[k]] <- j_idx[keep]
   }
 
-  W <- .adj_from_edges(from, to, n)
+  W <- .adj_from_edges(as.integer(unlist(from, use.names = FALSE)),
+                       unlist(to, use.names = FALSE), n)
   # An ICAR / CAR field is undirected, so the graph must be symmetric. The built-
   # in stencils come in +/- pairs and are already symmetric; a custom stencil may
   # not be, so symmetrize it (union with the transpose) and report any reverse
