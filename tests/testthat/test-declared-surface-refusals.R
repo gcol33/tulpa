@@ -153,18 +153,14 @@ test_that("a restricted areal field on conditional Laplace is the nested restric
                           ~ x)))
   expect_identical(fc$backend, "laplace")
   expect_equal(fc$mode, cond$mode, tolerance = 1e-8)
-  nd0 <- d[c(5, 50, 120, 200), ]
-  ref0 <- cond$mode[1L] + cond$mode[2L] * nd0$x + u[nd0$unit]
-  expect_equal(as.numeric(predict(fc, newdata = nd0)), ref0, tolerance = 1e-8)
-  # At new rows the field is P z at the row's unit: against the grid's own
-  # posterior mean, sum_k w_k (X beta_k + (P z_k)[unit]).
   nd <- d[c(5, 50, 120, 200), ]
-  w <- fit$weights / sum(fit$weights)
-  P <- fit$spatial$rsr_projection
-  cols <- ncol(fit$modes) - nu + seq_len(nu)
-  ref <- colSums(w * t(vapply(seq_along(w), function(k) {
-    m <- fit$modes[k, ]
-    m[1L] + m[2L] * nd$x + as.numeric(P %*% m[cols])[nd$unit]
-  }, numeric(nrow(nd)))))
+  ref0 <- cond$mode[1L] + cond$mode[2L] * nd$x + u[nd$unit]
+  expect_equal(as.numeric(predict(fc, newdata = nd)), ref0, tolerance = 1e-8)
+  # Projection is linear, so the grid prediction uses P applied to the
+  # weighted posterior mean of the latent field.
+  grid <- tulpa_outer_grid(fit)
+  mu <- colSums(grid$weights * grid$means)
+  field <- as.numeric(P %*% utils::tail(mu, nu))
+  ref <- mu[1L] + mu[2L] * nd$x + field[nd$unit]
   expect_equal(as.numeric(predict(fit, newdata = nd)), ref, tolerance = 1e-8)
 })
