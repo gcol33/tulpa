@@ -29,6 +29,31 @@ test_that("the registry door names the doors that take a model with no block", {
 
 skip_on_cran()
 
+test_that("dispersion grids preserve response names", {
+  skip_on_cran()
+  resp <- .no_latent_arms()["den"]
+  fit <- function(label) tulpa_nested_laplace_joint(
+    responses = stats::setNames(resp, label), prior = list(),
+    phi_grid = stats::setNames(list(c(2, 4)), label),
+    control = list(axis_refine = "none", prune = FALSE))
+  ref <- fit("den")
+  for (label in c("KEEP.OUT.ATTRS", "stringsAsFactors")) {
+    named <- fit(label)
+    expect_identical(colnames(named$theta_grid), paste0("phi_", label))
+    expect_equal(named$log_marginal, ref$log_marginal)
+  }
+})
+
+test_that("a single kernel request solves a dispersion-only grid", {
+  skip_on_cran()
+  resp <- .no_latent_arms()["den"]
+  pg <- list(den = c(2, 4))
+  ref <- tulpa_nested_laplace_joint(resp, prior = list(), phi_grid = pg,
+    control = list(axis_refine = "none", prune = FALSE))
+  single <- tulpa_nl_joint_single(resp, prior = list(), phi_grid = pg)
+  expect_equal(unname(single$modes), unname(ref$modes))
+})
+
 test_that("an empty prior fits the arms on the dispersion axes alone", {
   skip_on_cran()
   resp <- .no_latent_arms()

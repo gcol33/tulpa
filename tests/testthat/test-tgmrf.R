@@ -23,6 +23,18 @@ test_that("theta_domain validates parameter names, support and initial values", 
   }
 })
 
+test_that("custom theta names remain columns of the Cartesian grid", {
+  block <- tgmrf(Q = function(theta) Matrix::Diagonal(3), prior = function(theta) 0,
+                 init = c(KEEP.OUT.ATTRS = 2, stringsAsFactors = 0),
+                 theta_domain = c(KEEP.OUT.ATTRS = "positive"),
+                 grid_span = list(lower = c(1, -1), upper = c(4, 1)),
+                 n_grid = c(3, 2))
+  grid <- .nl_block_axis_grid(block)$grid
+  expect_identical(colnames(grid), names(block$init))
+  expect_equal(as.numeric(grid[, 1]), rep(c(1, 2, 4), 2))
+  expect_equal(as.numeric(grid[, 2]), rep(c(-1, 1), each = 3))
+})
+
 test_that("custom latent block arguments cannot silently change the model", {
   expect_error(tgmrf(function(theta) Matrix::Diagonal(3),
                      function(theta) 0, c(a = 1), obs_idx = c(1, 2.5)), "obs_idx")

@@ -1,5 +1,10 @@
 # tulpa 0.8.0
 
+* Outer grids preserve custom parameter and response names that coincide with
+  arguments of `expand.grid()`. Joint fits and kernel requests share the same
+  Cartesian grid for models with zero or more latent blocks. Joint fits apply
+  `max_grid_cells` before allocating the crossed block indices.
+
 * Masked raster adjacency preserves the original cell numbers and spacing,
   including when only one cell remains.
   Lattice construction matches numeric coordinate pairs and collects edges

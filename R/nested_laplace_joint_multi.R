@@ -818,9 +818,7 @@
 # two responses whose axes share node counts share it, whatever the nodes are.
 .joint_multi_cross_phi <- function(joint_grid, phi_axes, axis_names) {
     active <- phi_axes[vapply(phi_axes, length, integer(1)) > 0L]
-    phi_extra <- do.call(expand.grid,
-                          c(active, list(KEEP.OUT.ATTRS = FALSE,
-                                          stringsAsFactors = FALSE)))
+    phi_extra <- expand.grid(active, KEEP.OUT.ATTRS = FALSE)
     joint_idx <- expand.grid(joint = seq_len(nrow(joint_grid)),
                                phi   = seq_len(nrow(phi_extra)),
                                KEEP.OUT.ATTRS = FALSE)
@@ -1495,6 +1493,18 @@
     )
 }
 
+# Cartesian product of block rows, with the first block varying fastest.
+.joint_cross_block_grids <- function(block_grids, axis_names) {
+    if (!length(block_grids)) return(matrix(numeric(0), 1L, 0L))
+    rows <- lapply(block_grids, function(grid) seq_len(nrow(grid)))
+    indices <- expand.grid(rows, KEEP.OUT.ATTRS = FALSE)
+    grid <- do.call(cbind, lapply(seq_along(block_grids), function(b) {
+        block_grids[[b]][indices[[b]], , drop = FALSE]
+    }))
+    if (ncol(grid) > 0L) colnames(grid) <- axis_names
+    grid
+}
+
 # Each copy scale's point mass reported beside the posterior mass left on it.
 # A point mass competes against a continuum, so how much of a "no coupling"
 # read is prior and how much is data is not visible from the posterior alone;
@@ -1932,13 +1942,11 @@
         # model whose only hyperparameters are dispersions is solved once per
         # dispersion cell crossed on top.
         row_counts <- vapply(block_grids, nrow, integer(1))
-        idx <- if (B > 0L) do.call(expand.grid, lapply(row_counts, seq_len))
-               else data.frame(row.names = 1L)
         # Every latent cell is solved once per dispersion cell crossed on top
         # below, so the count the timing warning reads is the crossed one: that
         # is the number of inner solves the fit pays.
         phi_active <- if (has_phi) phi_axes[lengths(phi_axes) > 0L]
-        n_cells <- nrow(idx) * prod(lengths(phi_active))
+        n_cells <- prod(row_counts) * prod(lengths(phi_active))
         # The CCD and the adaptive lattice are remedies for the cell count only
         # while they are still available. Once this fit has already declined
         # one, advising the caller to set the option they set is noise, so the
@@ -1967,10 +1975,7 @@
                            grid_layout)
         .nl_dense_grid_warn(n_cells, grid_warn_remedy, grid_layout)
 
-        joint_grid <- if (B > 0L) do.call(cbind, lapply(seq_along(block_grids),
-            function(b) block_grids[[b]][idx[[b]], , drop = FALSE]))
-            else matrix(numeric(0), nrow = 1L, ncol = 0L)
-        if (ncol(joint_grid) > 0L) colnames(joint_grid) <- axis_names
+        joint_grid <- .joint_cross_block_grids(block_grids, axis_names)
     }
 
     # Latent node / cell count, before the phi tensor crosses on top -- the CCD

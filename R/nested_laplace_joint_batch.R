@@ -383,12 +383,7 @@ tulpa_joint_grid_batch <- function(fits) {
   axis_names   <- layout$axis_names
   blocks_spec  <- .joint_blocks_spec_for_cpp(layout$prepared, n_arms, arms = arms)
 
-  row_counts <- vapply(block_grids, nrow, integer(1))
-  idx <- do.call(expand.grid, lapply(row_counts, seq_len))
-  joint_grid <- do.call(cbind, lapply(seq_along(block_grids), function(b) {
-    block_grids[[b]][idx[[b]], , drop = FALSE]
-  }))
-  if (ncol(joint_grid) > 0L) colnames(joint_grid) <- axis_names
+  joint_grid <- .joint_cross_block_grids(block_grids, axis_names)
   phi_axes <- .normalise_phi_grid(phi_grid, arm_names)
   if (!is.null(phi_axes) && any(lengths(phi_axes) > 0L)) {
     joint_grid <- .joint_multi_cross_phi(joint_grid, phi_axes, axis_names)$grid

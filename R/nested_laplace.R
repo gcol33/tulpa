@@ -1098,7 +1098,7 @@ tulpa_nested_laplace <- function(y, n_trials, X, prior = NULL,
           axes[[j]] <- tr$from(seq(lo, hi, length.out = n_ax[j]))
         }
         names(axes) <- p$theta_names
-        gr <- do.call(expand.grid, axes)
+        gr <- expand.grid(axes)
         p$theta_grid_built <- as.matrix(gr)
       }
       for (a in names(p$theta_domain)[!is.na(p$theta_domain)]) {
