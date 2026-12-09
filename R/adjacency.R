@@ -72,9 +72,9 @@
 #'     \item{`adjacency`}{the `[n x n]` symmetric sparse adjacency matrix
 #'       (`dgCMatrix`, 0/1, zero diagonal) to pass as `graph` / `adjacency`.}
 #'     \item{`ids`}{the cell identifier for each node, in node order (length
-#'       `n`).}
+#'       `n`). Raster identifiers are cell numbers in the unmasked raster.}
 #'     \item{`n`}{the number of nodes.}
-#'     \item{`cellsize`}{the inferred cell size `c(x, y)` for grid / raster
+#'     \item{`cellsize`}{the cell spacing `c(x, y)` for grid / raster
 #'       layouts, or `NA` for polygons.}
 #'     \item{`type`}{the contiguity rule used.}
 #'   }
@@ -142,12 +142,7 @@ adjacency.data.frame <- function(x, type = c("queen", "rook"),
          call. = FALSE)
   }
 
-  built <- .lattice_adjacency(coords, type = type, order = order,
-                              tolerance = tolerance, offsets = offsets)
-  .new_tulpa_adjacency(built$W, ids = ids, cellsize = built$cellsize,
-                       type  = if (is.null(offsets)) type else "custom",
-                       coords = coords,
-                       order = if (is.null(offsets)) order else NA_integer_)
+  .lattice_adjacency(coords, ids, type, order, tolerance, offsets)
 }
 
 #' @rdname adjacency
@@ -196,12 +191,8 @@ adjacency.SpatRaster <- function(x, type = c("queen", "rook"),
     stop("Raster has no non-NA cells to build a graph over.", call. = FALSE)
   }
   xy <- terra::xyFromCell(x, cells)
-  built <- .lattice_adjacency(xy, type = type, order = order,
-                              tolerance = tolerance, offsets = offsets)
-  .new_tulpa_adjacency(built$W, ids = cells, cellsize = built$cellsize,
-                       type  = if (is.null(offsets)) type else "custom",
-                       coords = xy,
-                       order = if (is.null(offsets)) order else NA_integer_)
+  .lattice_adjacency(xy, cells, type, order, tolerance, offsets,
+                     cellsize = terra::res(x))
 }
 
 #' @rdname adjacency
@@ -215,20 +206,40 @@ adjacency.stars <- function(x, type = c("queen", "rook"),
          "packages.", call. = FALSE)
   }
   type <- match.arg(type)
-  # stars registers st_as_sf() as an S3 method on the sf generic.
-  centres <- sf::st_coordinates(sf::st_as_sf(x, as_points = TRUE,
-                                             na.rm = isTRUE(na_rm)))
-  xy <- as.matrix(centres[, c("X", "Y"), drop = FALSE])
-  if (nrow(xy) == 0L) {
+  dims <- stars::st_dimensions(x)
+  spatial_dims <- attr(dims, "raster")$dimensions
+  axes <- match(spatial_dims, names(dims))
+  n <- prod(dim(x)[axes])
+  cells <- seq_len(n)
+  if (isTRUE(na_rm)) {
+    x <- stars::st_as_stars(x)
+    perm <- c(axes, setdiff(seq_along(dims), axes))
+    present <- function(value) {
+      if (is.unsorted(perm)) value <- aperm(value, perm)
+      any_layer <- !is.na(value)
+      if (length(any_layer) == n) return(as.vector(any_layer))
+      dim(any_layer) <- c(n, length(any_layer) / n)
+      rowSums(any_layer) > 0L
+    }
+    cells <- which(Reduce(`|`, lapply(x, present)))
+  }
+  if (!length(cells)) {
     stop("Raster has no non-NA cells to build a graph over.", call. = FALSE)
   }
-  built <- .lattice_adjacency(xy, type = type, order = order,
-                              tolerance = tolerance, offsets = offsets)
-  .new_tulpa_adjacency(built$W, ids = seq_len(nrow(xy)),
-                       cellsize = built$cellsize,
-                       type  = if (is.null(offsets)) type else "custom",
-                       coords = xy,
-                       order = if (is.null(offsets)) order else NA_integer_)
+  centres <- function(i) {
+    sf::st_coordinates(sf::st_as_sfc(x, as_points = TRUE, which = i))[
+      , c("X", "Y"), drop = FALSE]
+  }
+  gt <- stars::st_geotransform(x)
+  if (all(is.finite(gt)) && all(gt[c(3L, 5L)] == 0)) {
+    return(.lattice_adjacency(centres(cells), cells, type, order, tolerance,
+                              offsets, cellsize = abs(gt[c(2L, 6L)])))
+  }
+  # On a non-axis-aligned or irregular grid, snap in the coordinate system
+  # of the full set of centres so a mask cannot change the stencil.
+  xy <- centres(seq_len(n))
+  .lattice_adjacency(xy[cells, , drop = FALSE], cells, type, order, tolerance,
+                     offsets, lattice = xy)
 }
 
 
@@ -287,10 +298,11 @@ adjacency.stars <- function(x, type = c("queen", "rook"),
 # step, hashes (ix, iy) -> node for O(n) neighbour lookup, then for each node
 # tests the stencil `type` and `order` imply (see .stencil_offsets) and keeps an
 # edge when the true centre distance is within `tolerance` of that offset's
-# expected distance. Returns the symmetric 0/1 sparse W and the inferred cell
-# size. Single source for the data.frame and raster methods.
-.lattice_adjacency <- function(coords, type, order = 1L, tolerance = 1.5,
-                               offsets = NULL) {
+# expected distance.
+.lattice_adjacency <- function(coords, ids, type, order, tolerance, offsets,
+                               lattice = coords,
+                               cellsize = c(.infer_step(lattice[, 1L]),
+                                            .infer_step(lattice[, 2L]))) {
   if (!is.finite(tolerance) || tolerance <= 0) {
     stop("`tolerance` must be a positive finite scalar.", call. = FALSE)
   }
@@ -298,8 +310,8 @@ adjacency.stars <- function(x, type = c("queen", "rook"),
   Y <- coords[, 2L]
   n <- length(X)
 
-  cs_x <- .infer_step(X)
-  cs_y <- .infer_step(Y)
+  cs_x <- unname(cellsize[1L])
+  cs_y <- unname(cellsize[2L])
   cs <- min(c(cs_x, cs_y), na.rm = TRUE)
   if (!is.finite(cs) || cs <= 0) {
     stop("Could not infer a cell size from the coordinates (need at least two ",
@@ -309,8 +321,8 @@ adjacency.stars <- function(x, type = c("queen", "rook"),
   if (!is.finite(cs_x)) cs_x <- cs
   if (!is.finite(cs_y)) cs_y <- cs
 
-  ix <- round((X - min(X)) / cs_x)
-  iy <- round((Y - min(Y)) / cs_y)
+  ix <- round((X - min(lattice[, 1L])) / cs_x)
+  iy <- round((Y - min(lattice[, 2L])) / cs_y)
   key <- paste(ix, iy, sep = ",")
   node_of <- stats::setNames(seq_len(n), key)
 
@@ -358,7 +370,9 @@ adjacency.stars <- function(x, type = c("queen", "rook"),
         n_added))
     }
   }
-  list(W = W, cellsize = c(x = cs_x, y = cs_y))
+  .new_tulpa_adjacency(W, ids = ids, cellsize = c(x = cs_x, y = cs_y),
+                       type = if (custom) "custom" else type, coords = coords,
+                       order = if (custom) NA_integer_ else order)
 }
 
 # Infer the lattice step on one axis: the smallest positive gap between

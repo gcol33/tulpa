@@ -269,6 +269,24 @@ test_that("adjacency.sf builds polygon contiguity", {
   expect_equal(sum(gt$adjacency != 0), sum(gq$adjacency != 0))
 })
 
+.expect_masked_raster_graph <- function(raster) {
+  full <- adjacency(raster, type = "rook", na_rm = FALSE)
+  masked <- adjacency(raster, type = "rook")
+  ids <- c(1L, 3L, 4L, 6L)
+  expect_equal(masked$ids, ids)
+  expect_equal(masked$cellsize, full$cellsize)
+  expect_equal(unname(as.matrix(masked$adjacency)),
+               unname(as.matrix(full$adjacency[ids, ids])))
+}
+
+.expect_single_raster_cell <- function(raster) {
+  one <- suppressMessages(adjacency(raster, type = "rook"))
+  expect_equal(one$ids, 3L)
+  expect_equal(one$cellsize, c(x = 2, y = 1))
+  expect_equal(dim(one$adjacency), c(1L, 1L))
+  expect_equal(Matrix::nnzero(one$adjacency), 0)
+}
+
 test_that("adjacency.SpatRaster builds lattice contiguity over non-NA cells", {
   skip_on_cran()
   skip_if_not_installed("terra")
@@ -287,6 +305,13 @@ test_that("adjacency.SpatRaster builds lattice contiguity over non-NA cells", {
   terra::values(r)[5] <- NA
   gn <- adjacency(r, type = "rook")
   expect_equal(gn$n, 8L)
+
+  r <- terra::rast(nrows = 2, ncols = 3, xmin = 0, xmax = 6,
+                   ymin = 0, ymax = 2)
+  terra::values(r) <- c(1, NA, 3, 4, NA, 6)
+  .expect_masked_raster_graph(r)
+  terra::values(r) <- c(NA, NA, 3, NA, NA, NA)
+  .expect_single_raster_cell(r)
 })
 
 test_that("adjacency.stars builds lattice contiguity over a raster", {
@@ -305,4 +330,17 @@ test_that("adjacency.stars builds lattice contiguity over a raster", {
   sna <- stars::st_as_stars(matrix(c(1:4, NA, 6:9), nrow = 3, ncol = 3))
   gn <- adjacency(sna, type = "rook")
   expect_equal(gn$n, 8L)
+
+  masked <- stars::st_as_stars(matrix(c(1, NA, 3, 4, NA, 6), 3L))
+  masked <- stars::st_set_dimensions(masked, 1, delta = 2, offset = 0)
+  .expect_masked_raster_graph(masked)
+  masked[[1L]][] <- c(NA, NA, 3, NA, NA, NA)
+  .expect_single_raster_cell(masked)
+
+  values <- array(NA_real_, c(3L, 2L, 2L))
+  values[c(1L, 4L)] <- 1
+  values[6L + c(3L, 6L)] <- 2
+  layered <- stars::st_as_stars(values)
+  .expect_masked_raster_graph(layered)
+  .expect_masked_raster_graph(aperm(layered, c(3L, 1L, 2L)))
 })

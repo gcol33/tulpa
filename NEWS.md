@@ -1,5 +1,8 @@
 # tulpa 0.8.0
 
+* Masked raster adjacency preserves the original cell numbers and spacing,
+  including when only one cell remains.
+
 * Custom Gaussian Markov random fields check the precision entries and mean
   for finite values at registration in both R and C++ models.
   Graph coverage checks use sparse storage and require a known nonzero edge

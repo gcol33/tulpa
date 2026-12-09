@@ -107,9 +107,9 @@ A \code{tulpa_adjacency} object: a list with
 \item{\code{adjacency}}{the \verb{[n x n]} symmetric sparse adjacency matrix
 (\code{dgCMatrix}, 0/1, zero diagonal) to pass as \code{graph} / \code{adjacency}.}
 \item{\code{ids}}{the cell identifier for each node, in node order (length
-\code{n}).}
+\code{n}). Raster identifiers are cell numbers in the unmasked raster.}
 \item{\code{n}}{the number of nodes.}
-\item{\code{cellsize}}{the inferred cell size \code{c(x, y)} for grid / raster
+\item{\code{cellsize}}{the cell spacing \code{c(x, y)} for grid / raster
 layouts, or \code{NA} for polygons.}
 \item{\code{type}}{the contiguity rule used.}
 }
