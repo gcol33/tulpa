@@ -86,8 +86,7 @@ void batch_nngp_scatter(
         // nn_order[0 - 1] is then an out-of-bounds read whose result indexes
         // coords. This is the rule phase 3 below and apply_nngp_full_prior_sparse
         // already applied.
-        const int n_nb = tulpa_nngp::nngp_row_neighbours(
-            &nn_idx(i, 0), /*stride=*/nn_idx.nrow(), nn, n_spatial);
+        const int n_nb = nn_idx.neighbour_count(i, n_spatial);
         if (n_nb == 0) continue;
 
         std::vector<double> C(nn * nn, 0.0);
@@ -174,8 +173,7 @@ void make_nngp_prior_sparsity_pattern(
         pattern.push_back({idx_i, idx_i});
         // Same left-packed scan the scatter runs, so the pattern covers exactly
         // the pairs the scatter writes into.
-        const int n_row = tulpa_nngp::nngp_row_neighbours(
-            &nn_idx(i_nngp, 0), /*stride=*/nn_idx.nrow(), nn, n_spatial);
+        const int n_row = nn_idx.neighbour_count(i_nngp, n_spatial);
         for (int k = 0; k < n_row; k++) {
             int obs_k = nn_order[nn_idx(i_nngp, k) - 1];
             if (obs_k < 0 || obs_k >= n_spatial) break;
@@ -193,3 +191,33 @@ void make_nngp_prior_sparsity_pattern(
 }
 
 } // namespace tulpa
+
+// [[Rcpp::export]]
+Rcpp::List cpp_nngp_prior_precision(Rcpp::NumericMatrix coords,
+                                    Rcpp::IntegerMatrix nn_idx,
+                                    Rcpp::NumericMatrix nn_dist,
+                                    Rcpp::IntegerVector nn_order,
+                                    double sigma2, double phi, int cov_type) {
+    const int n = coords.nrow(), nn = nn_idx.ncol();
+    const tulpa::NngpNeighbours neighbours(coords, nn_idx, nn_dist, nn_order);
+    std::vector<double> field(n, 0.0), grad(n, 0.0), mean, variance, alpha;
+    bool gpu_used;
+    tulpa::batch_nngp_scatter(field, n, nn, sigma2, phi, cov_type, neighbours,
+                              mean, variance, gpu_used, &alpha);
+    const auto status = tulpa::device::current_policy()->failure();
+    if (!status) tulpa::stop(status.message);
+
+    struct LowerTriangle {
+        std::vector<int> row, col;
+        std::vector<double> value;
+        void add(int i, int j, double x) {
+            row.push_back(std::max(i, j));
+            col.push_back(std::min(i, j));
+            value.push_back(x);
+        }
+    } lower;
+    tulpa::apply_nngp_full_prior_sparse(grad, lower, field, alpha, variance,
+                                        neighbours.indices, neighbours.order, n, nn, 0);
+    return Rcpp::List::create(Rcpp::_["i"] = lower.row, Rcpp::_["j"] = lower.col,
+                              Rcpp::_["x"] = lower.value);
+}

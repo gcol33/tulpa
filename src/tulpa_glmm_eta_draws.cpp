@@ -269,7 +269,8 @@ Rcpp::List cpp_sampler_field_draws(
             Rcpp::NumericVector(tgd.time_values.begin(), tgd.time_values.end()),
         Rcpp::Named("temporal_gp_cov_type") = static_cast<int>(tgd.cov_type),
         Rcpp::Named("temporal_gp_nu") = tgd.nu,
-        Rcpp::Named("temporal_gp_period") = tgd.period);
+        Rcpp::Named("temporal_gp_period") = tgd.period,
+        Rcpp::Named("temporal_gp_relative_nugget") = data.temporal_gp_relative_nugget);
     return Rcpp::List::create(
         Rcpp::Named("spatial_unit") = spatial_unit,
         Rcpp::Named("temporal") = temporal_out,

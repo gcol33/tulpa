@@ -3,7 +3,8 @@
 #' @description
 #' Specify a spatially varying coefficient (SVC): one or more fixed-effect
 #' coefficients are allowed to vary smoothly over space, with the variation
-#' governed by a Gaussian process (NNGP or HSGP approximation).
+#' governed by a nearest-neighbour Gaussian process (NNGP) or a Hilbert-space
+#' Gaussian process approximation (HSGP).
 #'
 #' @param coords A formula (`~ lon + lat`) or character vector of length 2
 #'   naming the two coordinate variables in the data.
@@ -90,10 +91,7 @@ spatial_svc <- function(coords,
 
   # Validate nn (only relevant for NNGP)
   if (approx == "nngp") {
-    if (!is.numeric(nn) || length(nn) != 1 || nn < 1) {
-      stop("`nn` must be a positive integer", call. = FALSE)
-    }
-    nn <- as.integer(nn)
+    nn <- .check_count(nn, "nn")
   }
 
   # Validate HSGP parameters
@@ -172,7 +170,6 @@ validate_svc <- function(svc, data, X) {
   if (!inherits(svc, "tulpa_svc")) return(svc)  # Other spatial types
 
   N <- nrow(data)
-  p <- ncol(X)
 
   # Check coordinate columns exist
   for (cv in svc$coord_vars) {
@@ -197,32 +194,7 @@ validate_svc <- function(svc, data, X) {
     coords <- .scale_coords_isotropic(coords)
   }
 
-  # Resolve SVC terms
-  coef_names <- colnames(X)
-  if (is.null(coef_names)) {
-    coef_names <- paste0("V", seq_len(p))
-  }
-
-  if (svc$terms_spec$type == "index") {
-    svc_indices <- svc$terms_spec$indices
-    if (any(svc_indices < 1 | svc_indices > p)) {
-      stop(sprintf("SVC term indices must be between 1 and %d", p),
-           call. = FALSE)
-    }
-    svc_names <- coef_names[svc_indices]
-
-  } else if (svc$terms_spec$type == "names") {
-    svc_indices <- .resolve_varying_coef_columns(
-      svc$terms_spec$names, has_intercept = FALSE, data, coef_names, "SVC")
-    svc_names <- coef_names[svc_indices]
-
-  } else if (svc$terms_spec$type == "formula") {
-    tt <- terms(svc$terms_spec$formula)
-    svc_indices <- .resolve_varying_coef_columns(
-      attr(tt, "term.labels"), has_intercept = attr(tt, "intercept") == 1,
-      data, coef_names, "SVC")
-    svc_names <- coef_names[svc_indices]
-  }
+  selected <- .varying_design_terms(svc$terms_spec, data, X, "SVC")
 
   # Compute nearest neighbors (NNGP only). An NNGP field lives on LOCATIONS:
   # rows that share coordinates read one field value, so the neighbour sets
@@ -241,8 +213,8 @@ validate_svc <- function(svc, data, X) {
       stop("svc() with approx = 'nngp' needs at least two distinct ",
            "locations.", call. = FALSE)
     }
-    nn <- min(svc$nn, n_loc - 1)
-    neighbor_info <- compute_nngp_neighbors(ul$unique_coords, nn)
+    svc$nn <- min(svc$nn, n_loc - 1L)
+    neighbor_info <- compute_nngp_neighbors(ul$unique_coords, svc$nn)
   } else {
     neighbor_info <- NULL
   }
@@ -252,9 +224,9 @@ validate_svc <- function(svc, data, X) {
   svc$n_loc <- n_loc
   svc$obs_to_loc <- obs_to_loc
   svc$unique_coords <- if (approx == "nngp") ul$unique_coords
-  svc$n_svc <- length(svc_indices)
-  svc$svc_indices <- svc_indices
-  svc$svc_names <- svc_names
+  svc$n_svc <- length(selected$indices)
+  svc$svc_indices <- selected$indices
+  svc$svc_names <- selected$names
   svc$coords_matrix <- coords
   svc$neighbor_info <- neighbor_info
 
@@ -386,7 +358,8 @@ compute_nngp_neighbors <- function(coords, k) {
 #' @param ... Ignored
 #'
 #' @return A `tulpa_svc_posterior` object containing:
-#' - `draws`: Array of posterior draws (draws x locations x terms)
+#' - `draws`: Array of posterior draws (draws x observations x terms).
+#'   Observations at the same coordinates share a coefficient draw.
 #' - `coords`: Coordinate matrix
 #' - `term_names`: Names of SVC terms
 #'
@@ -452,7 +425,9 @@ svc.tulpa_fit <- function(object, terms = NULL, summary = FALSE,
           n_obs = info$n_obs,
           n_svc = length(term_names),
           n_draws = dim(draws)[1],
-          cov = info$cov
+          cov = info$cov,
+          nu = info$nu,
+          kernel = info$kernel
         ),
         class = "tulpa_svc_posterior"
       )
@@ -463,7 +438,7 @@ svc.tulpa_fit <- function(object, terms = NULL, summary = FALSE,
 
 #' @rdname svc
 #' @return `summary()` on a `tulpa_svc_posterior` returns a `tulpa_svc_summary`
-#'   data frame with one row per location and term, holding the observation
+#'   data frame with one row per observation and term, holding the observation
 #'   index, term name, coordinates, and the posterior mean, SD and requested
 #'   quantiles of each spatially varying coefficient.
 #' @export

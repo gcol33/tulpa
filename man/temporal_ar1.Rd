@@ -57,7 +57,7 @@ same on the nested-Laplace and the sampler routes.
 \examples{
 # Create temporal AR1 specification
 temporal_ar1("year")
-temporal_ar1("year", group = "site")
+temporal_ar1("year", group_var = "site")
 
 \donttest{
 # AR1 temporal correlation

@@ -13,10 +13,10 @@
   if (width <= rows[1L]) integer(0) else ix
 }
 
-.field_hsgp_inputs <- function(object, src, newdata, comp, cells) {
+.field_hsgp_inputs <- function(src, newdata, comp, cells) {
   sp <- comp$spec
   ct <- .coords_2col(.coords_plain(sp$coords_matrix), "hsgp() prediction")
-  cn <- .coords_2col(.field_coords_at(object, newdata), "hsgp() prediction")
+  cn <- .coords_2col(.field_coords_at(sp, newdata), "hsgp() prediction")
   bs <- .hsgp_block_basis(sp, comp$block$name)
   dom <- cpp_hsgp_domain_2d(ct, bs$c)
   outside <- abs(cn[, 1L] - dom[1L]) > dom[3L] |
@@ -39,9 +39,9 @@
   list(training = train, prediction = basis$phi_basis, spectral = sq)
 }
 
-.field_hsgp_sum_at <- function(object, src, newdata, L, cells, draw, fields) {
+.field_hsgp_sum_at <- function(src, newdata, L, cells, draw, fields) {
   inp <- lapply(fields, function(comp)
-    .field_hsgp_inputs(object, src, newdata, comp, cells))
+    .field_hsgp_inputs(src, newdata, comp, cells))
   out <- matrix(0, nrow(L), nrow(inp[[1L]]$prediction))
   u <- unique(cells)
   for (j in seq_along(u)) {

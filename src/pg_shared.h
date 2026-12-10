@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "pg_binomial.h"   // update_beta, update_re
+#include "draw_schedule.h"
 #include "pg_rng.h"        // rpg_int, rpg_real
 #include "linalg_fast.h"   // shared small-dense Cholesky / NNGP solve core
 #include "device_dense.h"
@@ -54,10 +55,7 @@ inline void pg_check_index(const Rcpp::IntegerVector& idx, int expected_len,
   }
 }
 
-// Number of saved draws the sweep loop actually produces: it saves whenever
-// (iter - n_warmup) %% thin == 0 for iter in [n_warmup, n_iter), which is
-// ceil((n_iter - n_warmup) / thin) iterations.
-inline int pg_n_save(int n_iter, int n_warmup, int thin) {
+inline DrawSchedule pg_draw_schedule(int n_iter, int n_warmup, int thin) {
   if (thin < 1) {
     tulpa::stop("`thin` must be >= 1; got %d.", {thin});
   }
@@ -67,7 +65,7 @@ inline int pg_n_save(int n_iter, int n_warmup, int thin) {
   if (n_iter < n_warmup) {
     tulpa::stop("`n_iter` (%d) must be >= `n_warmup` (%d).", {n_iter, n_warmup});
   }
-  return (n_iter - n_warmup + thin - 1) / thin;
+  return {n_warmup, thin};
 }
 
 // ============================================================================
@@ -1205,8 +1203,7 @@ struct PgGibbsCommon {
     return lp;
   }
 
-  // Save common per-iteration draws. Caller is responsible for invoking this
-  // (and per-variant save logic) only when (iter >= n_warmup && (iter - n_warmup) % thin == 0).
+  // Store the common draws at a retained iteration.
   // `field_contrib` is the per-observation structured contribution at the
   // state being saved (nullptr: none), the same one log_joint_common() reads.
   // The stored eta is rebuilt from it: the working `eta` is filled at the top

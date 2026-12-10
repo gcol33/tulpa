@@ -65,13 +65,13 @@ Then install tulpa from GitHub:
 pak::pak("gcol33/tulpa")
 ```
 
-The build links against the BLAS and LAPACK libraries that R itself uses for matrix operations, so no other system library is needed. Package dependencies, including [tulpaMesh](https://CRAN.R-project.org/package=tulpaMesh) for spatial mesh construction, are installed with tulpa.
+The build uses R's own linear algebra libraries for matrix operations. Package dependencies, including [tulpaMesh](https://CRAN.R-project.org/package=tulpaMesh) for spatial mesh construction, are installed with tulpa.
 
 ### Optional: multithreading
 
 OpenMP lets the nested-Laplace fitters use several CPU threads through `n_threads` in their `control` list. The [single-process](https://gillescolling.com/tulpa/reference/tulpa_nested_laplace.html) and [joint-model](https://gillescolling.com/tulpa/reference/tulpa_nested_laplace_joint.html) reference pages describe the available controls.
 
-Rtools on Windows and the default compiler on Linux include OpenMP. Without it, the package installs and runs on one thread.
+Rtools on Windows and the default compiler on Linux include OpenMP. A build without OpenMP runs tulpa's parallel loops serially.
 
 #### macOS setup
 

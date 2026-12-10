@@ -1,9 +1,5 @@
 // cov_kernel_export.cpp
-// Production R-side access to the canonical isotropic covariance kernel
-// (inst/include/tulpa/cov_kernel.h), keyed by the tulpa::CovType code. This
-// is what R-side NNGP precision rebuilds (.nngp_precision_Q()) read instead
-// of restating the kernel formulas, so a cov_type code names one kernel on
-// every path, R included.
+// Isotropic covariance at distances supplied from R.
 
 #include <Rcpp.h>
 

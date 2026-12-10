@@ -188,11 +188,7 @@ spatial_gp <- function(coords,
   cov <- match.arg(cov %||% "exponential", c("exponential", "matern"))
   if (cov == "matern") .check_matern_nu(nu)
 
-  # Validate nn
-  if (!is.numeric(nn) || length(nn) != 1 || nn < 1) {
-    stop("`nn` must be a positive integer", call. = FALSE)
-  }
-  nn <- as.integer(nn)
+  nn <- .check_count(nn, "nn")
 
   if (isFALSE(shared)) .warn_nonshared("spatial effects")
 
@@ -489,6 +485,16 @@ spatial_multiscale <- function(coords,
     stop("Currently only 2 scales are supported", call. = FALSE)
   }
 
+  check_range <- function(x, arg) {
+    if (!is.numeric(x) || !is.null(dim(x)) || length(x) != 2L ||
+        any(!is.finite(x)) || x[1L] <= 0 || x[2L] <= x[1L]) {
+      stop("`", arg, "` must contain two finite positive bounds, lower < upper.",
+           call. = FALSE)
+    }
+  }
+  if (!is.null(range_local)) check_range(range_local, "range_local")
+  check_range(range_regional, "range_regional")
+
   # The range-prior bounds set the scale separation and are unit-dependent;
   # surface the defaults so an unset call does not silently anchor them.
   if (is.null(range_local) || missing(range_regional)) {
@@ -502,15 +508,6 @@ spatial_multiscale <- function(coords,
       range_regional[1], range_regional[2]))
   }
 
-  # Validate range specifications
-  if (!is.null(range_local) &&
-      (length(range_local) != 2 || range_local[1] >= range_local[2])) {
-    stop("`range_local` must be c(lower, upper) with lower < upper", call. = FALSE)
-  }
-  if (length(range_regional) != 2 || range_regional[1] >= range_regional[2]) {
-    stop("`range_regional` must be c(lower, upper) with lower < upper", call. = FALSE)
-  }
-
   # Check range separation
   if ((range_local[2] %||% .MSGP_RANGE_LOCAL_UPPER) > range_regional[1]) {
     warning(
@@ -522,13 +519,8 @@ spatial_multiscale <- function(coords,
     )
   }
 
-  # Validate nn
-  if (!is.numeric(nn_local) || nn_local < 1) {
-    stop("`nn_local` must be a positive integer", call. = FALSE)
-  }
-  if (!is.numeric(nn_regional) || nn_regional < 1) {
-    stop("`nn_regional` must be a positive integer", call. = FALSE)
-  }
+  nn_local <- .check_count(nn_local, "nn_local")
+  nn_regional <- .check_count(nn_regional, "nn_regional")
 
   if (isFALSE(shared)) .warn_nonshared("multi-scale spatial effects")
   if (approx == "hsgp") {
@@ -549,8 +541,8 @@ spatial_multiscale <- function(coords,
       cov = cov,
       nu = if (identical(cov, "matern")) nu else NULL,
       kernel = kernel,
-      nn_local = as.integer(nn_local),
-      nn_regional = as.integer(nn_regional),
+      nn_local = nn_local,
+      nn_regional = nn_regional,
       shared = shared,
       scale_coords = scale_coords,
       sampler = sampler,
@@ -684,7 +676,7 @@ validate_gp <- function(gp, data) {
     # locations, the shortest range the data inform.
     if (is.null(gp$range_local)) {
       lo <- .nn_spacing(unique_coords)
-      if (!is.finite(lo) || lo >= .MSGP_RANGE_LOCAL_UPPER) {
+      if (!is.finite(lo) || lo <= 0 || lo >= .MSGP_RANGE_LOCAL_UPPER) {
         stop("spatial_multiscale(): the locations' nearest-neighbour spacing (",
              format(lo, digits = 3), ") leaves no default local range interval ",
              "below ", .MSGP_RANGE_LOCAL_UPPER, "; set `range_local`.",

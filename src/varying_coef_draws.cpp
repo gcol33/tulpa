@@ -47,6 +47,7 @@
 #include "fixed_effect_prior.h"
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <string>
 #include <utility>
 #include <vector>
@@ -69,11 +70,6 @@ using tulpa_hmc::ModelData;
 using tulpa_hmc::ParamLayout;
 using tulpa::TemporalType;
 using tulpa::math::safe_exp;
-
-// Nugget the temporal-GP density factorizes its covariance with
-// (temporal_cov_chol), carried onto the new instant's own variance so the
-// conditional is the one of the joint matrix the density used.
-constexpr double kTvcGpNugget = 1e-8;
 
 inline double dist_2d(const std::vector<double>& flat, int a,
                       double x, double y) {
@@ -252,8 +248,27 @@ inline tulpa::HSGPData svc_hsgp_basis_at(const ModelData& data,
 struct TvcQuery {
     std::vector<int> exact;
     std::vector<double> pos;
-    std::vector<int> group;
+    std::vector<std::vector<int>> ordered;
 };
+
+static inline TvcQuery read_time_query(const Rcpp::List& query, int groups, int times) {
+    TvcQuery q;
+    q.exact = Rcpp::as<std::vector<int>>(query["exact"]);
+    q.pos = Rcpp::as<std::vector<double>>(query["pos"]);
+    const auto group = Rcpp::as<std::vector<int>>(query["group"]);
+    if (q.pos.size() != q.exact.size() || group.size() != q.exact.size())
+        tulpa::stop("temporal prediction: exact, pos and group need one entry per new row.");
+    q.ordered.resize(groups);
+    for (std::size_t p = 0; p < group.size(); ++p) {
+        if (group[p] < 0 || group[p] >= groups || q.exact[p] < -1 ||
+            q.exact[p] >= times || !std::isfinite(q.pos[p]))
+            tulpa::stop("temporal prediction: invalid position or block at row %d.", {(int)p + 1});
+        q.ordered[group[p]].push_back(static_cast<int>(p));
+    }
+    for (auto& rows : q.ordered)
+        std::stable_sort(rows.begin(), rows.end(), [&](int a, int b) { return q.pos[a] < q.pos[b]; });
+    return q;
+}
 
 // rw1 / rw2 / ar1: one draw of every query of group g from the path `wc`
 // (length T) of one group. Positions past either end are walked in order, so
@@ -266,7 +281,10 @@ inline void temporal_path_predict(TemporalType st, const double* wc, int T,
                                   double tau, double rho, const TvcQuery& q,
                                   int g, bool centred, bool noise,
                                   double* out_row) {
-    const int n_new = (int)q.exact.size();
+    if (!(tau > 0) || !std::isfinite(tau))
+        tulpa::stop("temporal prediction: precision must be finite and positive.");
+    if (st == TemporalType::AR1 && !(std::abs(rho) < 1))
+        tulpa::stop("temporal prediction: AR1 correlation must lie strictly between -1 and 1.");
     const double sd_step = 1.0 / std::sqrt(tau);
     auto z = [noise]() { return noise ? R::norm_rand() : 0.0; };
     double mbar = 0.0;
@@ -282,20 +300,30 @@ inline void temporal_path_predict(TemporalType st, const double* wc, int T,
     }
 
     std::vector<std::pair<double, int>> fwd, bwd;
-    for (int p = 0; p < n_new; p++) {
-        if (q.group[p] != g) continue;
+    double previous_time = -std::numeric_limits<double>::infinity();
+    double previous_value = 0.0;
+    for (int p : q.ordered[g]) {
         if (q.exact[p] >= 0) { out_row[p] = wc[q.exact[p]]; continue; }
         const double s = q.pos[p];
+        if (st != TemporalType::RW1 && s != std::round(s))
+            tulpa::stop("temporal prediction: this path requires whole grid positions.");
         if (s > T - 1) {
             fwd.push_back({s - (T - 1), p});
         } else if (s < 0) {
             bwd.push_back({-s, p});
         } else {
-            // Interior, rw1 only: the Brownian bridge between the two levels.
-            const int k = (int)std::floor(s);
-            const double u = s - k;
-            const double mean = (1.0 - u) * w[k] + u * w[k + 1];
-            out_row[p] = mean + std::sqrt(u * (1.0 - u)) * sd_step * z();
+            const int k = static_cast<int>(std::floor(s));
+            if (s == k) { out_row[p] = wc[k]; continue; }
+            // Condition the bridge on its most recent draw and the right endpoint.
+            if (previous_time < k) { previous_time = k; previous_value = w[k]; }
+            if (s > previous_time) {
+                const double dt = s - previous_time;
+                const double u = dt / (k + 1 - previous_time);
+                previous_value += u * (w[k + 1] - previous_value) +
+                    sd_step * std::sqrt(dt * (1 - u)) * z();
+                previous_time = s;
+            }
+            out_row[p] = previous_value;
         }
     }
 
@@ -303,21 +331,27 @@ inline void temporal_path_predict(TemporalType st, const double* wc, int T,
     // (read by rw2's second difference).
     auto walk = [&](std::vector<std::pair<double, int>>& qs, double x1, double x0) {
         std::sort(qs.begin(), qs.end());
-        double h_done = 0.0;
+        double h_done = 0.0, slope = x1 - x0;
         for (const auto& hq : qs) {
-            const double h = hq.first;
-            if (st == TemporalType::RW1) {
-                x1 += std::sqrt(h - h_done) * sd_step * z();
-                h_done = h;
-            } else {
-                while (h_done + 0.5 < h) {
-                    const double next = (st == TemporalType::RW2)
-                        ? 2.0 * x1 - x0 + sd_step * z()
-                        : rho * x1 + sd_step * z();
-                    x0 = x1;
-                    x1 = next;
-                    h_done += 1.0;
+            const double h = hq.first - h_done;
+            if (h > 0.0) {
+                if (st == TemporalType::RW1) {
+                    x1 += std::sqrt(h) * sd_step * z();
+                } else if (st == TemporalType::AR1) {
+                    const double decay = std::pow(rho, h);
+                    const double variance = rho == 0 ? 1 :
+                        -std::expm1(2 * h * std::log(std::abs(rho))) / ((1 - rho) * (1 + rho));
+                    x1 = decay * x1 + sd_step * std::sqrt(variance) * z();
+                } else {
+                    // The slope adds h innovations. The level weights them h, ..., 1.
+                    const double delta = sd_step * std::sqrt(h) * z();
+                    x1 += h * slope + 0.5 * (h + 1) * delta;
+                    if (noise && h > 1)
+                        x1 += sd_step * std::sqrt(h / 12) * std::sqrt(h - 1) *
+                            std::sqrt(h + 1) * z();
+                    slope += delta;
                 }
+                h_done = hq.first;
             }
             out_row[hq.second] = x1 - mbar;
         }
@@ -334,6 +368,7 @@ struct TemporalGpKernel {
     tulpa::TemporalCovType cov_type;
     double nu;
     double period;
+    double relative_nugget = 0.0;
 };
 
 // gp: one draw of every query of group g from the path `wc` of one group. The
@@ -346,85 +381,99 @@ inline void temporal_gp_path_predict(const TemporalGpKernel& kg,
                                      double phi, const TvcQuery& q, int g,
                                      bool centred, bool noise,
                                      double* out_row) {
-    const int T = kg.T, n_new = (int)q.exact.size();
+    if (!(sigma2 > 0 && phi > 0) || !std::isfinite(sigma2) || !std::isfinite(phi))
+        tulpa::stop("temporal prediction: GP variance and lengthscale must be finite and positive.");
+    const int T = kg.T;
     const std::vector<double>& tt = *kg.tt;
     const bool markov = tulpa_temporal_gp::cov_is_markov(kg.cov_type, kg.nu);
-    auto kern = [&](double d) {
-        return tulpa_temporal_gp::temporal_cov(d, sigma2, phi, kg.cov_type, kg.nu,
-                                               kg.period);
-    };
+    std::vector<int> points;
+    std::vector<std::pair<int, int>> copies;
+    for (int p : q.ordered[g]) {
+        if (q.exact[p] >= 0) out_row[p] = wc[q.exact[p]];
+        else if (!points.empty() && q.pos[p] == q.pos[points.back()])
+            copies.emplace_back(p, points.back());
+        else points.push_back(p);
+    }
+    if (points.empty()) return;
 
-    double one_Q_one = 0.0, one_Q_w = 0.0;
-    std::vector<double> L, Kinv1, Kinvw;
     if (markov) {
-        std::vector<double> rho, omr2;
-        tulpa_temporal_gp::ou_chain(tt, T, phi, rho, omr2);
-        one_Q_one = 1.0 / sigma2;
-        one_Q_w = wc[0] / sigma2;
-        for (int t = 1; t < T; t++) {
-            const double v = sigma2 * omr2[t - 1];
-            const double r1 = 1.0 - rho[t - 1];
-            one_Q_one += r1 * r1 / v;
-            one_Q_w += r1 * (wc[t] - rho[t - 1] * wc[t - 1]) / v;
+        double level = 0.0;
+        if (centred) {
+            std::vector<double> rho, omr2;
+            tulpa_temporal_gp::ou_chain(tt, T, phi, rho, omr2);
+            double precision = 1.0 / sigma2, score = wc[0] / sigma2;
+            for (int i = 1; i < T; ++i) {
+                const double r = rho[i - 1];
+                const double a = (1 - r) / (sigma2 * omr2[i - 1]);
+                precision += a * (1 - r);
+                score += a * (wc[i] - r * wc[i - 1]);
+            }
+            level = noise ? draw_level(precision, score) : -score / precision;
+        }
+        // In time order the left endpoint is the last fitted or sampled value.
+        double left = -std::numeric_limits<double>::infinity(), value = 0.0;
+        for (int p : points) {
+            const double s = q.pos[p];
+            const int hi = static_cast<int>(std::upper_bound(tt.begin(), tt.end(), s) - tt.begin());
+            if (hi && tt[hi - 1] > left) { left = tt[hi - 1]; value = wc[hi - 1] + level; }
+            const double lag = (s - left) / phi;
+            double mean = std::exp(-lag) * value;
+            double var = sigma2 * -std::expm1(-2 * lag);
+            if (hi < T) {
+                const double dt = (tt[hi] - s) / phi;
+                const double r = std::exp(-dt);
+                const double v = sigma2 * -std::expm1(-2 * dt);
+                const double total = v + r * r * var;
+                mean += (var * r / total) * (wc[hi] + level - r * mean);
+                var *= v / total;
+            }
+            value = mean + (noise ? std::sqrt(var) * R::norm_rand() : 0.0);
+            left = s;
+            out_row[p] = value - level;
         }
     } else {
+        std::vector<double> lower;
         if (!tulpa_temporal_gp::temporal_cov_chol(tt, T, sigma2, phi, kg.cov_type,
-                                                  kg.nu, kg.period, L)) {
-            tulpa::stop("tvc prediction: the fitted GP covariance is not positive "
-                       "definite at this draw.");
+                                                  kg.nu, kg.period, lower, kg.relative_nugget))
+            tulpa::stop("temporal prediction: fitted GP covariance is not positive definite.");
+        using RowMatrix = tulpa_coordinate_linalg::Matrix;
+        const Eigen::Map<const RowMatrix> L(lower.data(), T, T);
+        const auto solve = L.triangularView<Eigen::Lower>();
+        Eigen::VectorXd w = solve.solve(Eigen::Map<const Eigen::VectorXd>(wc, T));
+        double level = 0.0;
+        if (centred) {
+            const Eigen::VectorXd ones = solve.solve(Eigen::VectorXd::Ones(T));
+            const double a = ones.squaredNorm(), b = ones.dot(w);
+            level = noise ? draw_level(a, b) : -b / a;
+            w += level * ones;
         }
-        std::vector<double> ones(T, 1.0), y, wv(wc, wc + T);
-        tulpa_nngp::solve_lower(L, T, ones, y);
-        tulpa_nngp::solve_upper(L, T, y, Kinv1);
-        for (int t = 0; t < T; t++) {
-            one_Q_one += Kinv1[t];
-            one_Q_w += Kinv1[t] * wc[t];
-        }
-    }
-    const double mbar = !centred ? 0.0
-        : (noise ? draw_level(one_Q_one, one_Q_w) : -one_Q_w / one_Q_one);
-
-    std::vector<double> C, c_vec, alpha, y;
-    std::vector<int> nb;
-    for (int p = 0; p < n_new; p++) {
-        if (q.group[p] != g) continue;
-        if (q.exact[p] >= 0) { out_row[p] = wc[q.exact[p]]; continue; }
-        const double s = q.pos[p];
-        if (markov) {
-            nb.clear();
-            const int hi = (int)(std::upper_bound(tt.begin(), tt.end(), s) - tt.begin());
-            if (hi > 0) nb.push_back(hi - 1);
-            if (hi < T) nb.push_back(hi);
-        } else {
-            nb.resize(T);
-            for (int t = 0; t < T; t++) nb[t] = t;
-        }
-        const int m = (int)nb.size();
-        c_vec.resize(m);
-        for (int a = 0; a < m; a++) c_vec[a] = kern(std::abs(s - tt[nb[a]]));
-        double v = 0.0;
-        if (markov) {
-            C.assign((std::size_t)m * m, 0.0);
-            for (int a = 0; a < m; a++)
-                for (int b = 0; b < m; b++)
-                    C[(std::size_t)a * m + b] = kern(std::abs(tt[nb[a]] - tt[nb[b]]));
-            if (!tulpa_nngp::cond_weights(C, c_vec, m, sigma2,
-                                          kTvcGpNugget, 0.0,
-                                          tulpa_nngp::VarFloor::Clamp, alpha, v)) {
-                tulpa::stop("tvc prediction: a bracketing GP covariance is not "
-                           "positive definite at this draw.");
+        auto cov = [&](double a, double b) {
+            return tulpa_temporal_gp::temporal_cov(std::abs(a - b), sigma2, phi,
+                                                   kg.cov_type, kg.nu, kg.period);
+        };
+        const int M = static_cast<int>(points.size());
+        Eigen::MatrixXd B(T, M);
+        for (int j = 0; j < M; ++j)
+            for (int i = 0; i < T; ++i) B(i, j) = cov(tt[i], q.pos[points[j]]);
+        solve.solveInPlace(B);
+        Eigen::VectorXd predicted = B.transpose() * w;
+        if (noise) {
+            // B = L^-1 K_train,new. The Schur complement is the joint innovation covariance.
+            Eigen::MatrixXd V = -B.transpose() * B;
+            for (int j = 0; j < M; ++j) {
+                for (int i = j; i < M; ++i) V(i, j) += cov(q.pos[points[i]], q.pos[points[j]]);
+                V(j, j) += tulpa_temporal_gp::temporal_cov_nugget(sigma2, kg.relative_nugget);
             }
-        } else {
-            tulpa_nngp::solve_lower(L, T, c_vec, y);
-            tulpa_nngp::solve_upper(L, T, y, alpha);
-            double kKk = 0.0;
-            for (int t = 0; t < T; t++) kKk += c_vec[t] * alpha[t];
-            v = std::max(sigma2 + kTvcGpNugget - kKk, 0.0);
+            Eigen::LLT<Eigen::MatrixXd> factor(V);
+            if (factor.info() != Eigen::Success)
+                tulpa::stop("temporal prediction: conditional GP covariance is not positive definite.");
+            Eigen::VectorXd z(M);
+            for (int j = 0; j < M; ++j) z[j] = R::norm_rand();
+            predicted += factor.matrixL() * z;
         }
-        double mean = 0.0;
-        for (int a = 0; a < m; a++) mean += alpha[a] * (wc[nb[a]] + mbar);
-        out_row[p] = mean + std::sqrt(v) * (noise ? R::norm_rand() : 0.0) - mbar;
+        for (int j = 0; j < M; ++j) out_row[points[j]] = predicted[j] - level;
     }
+    for (const auto& pair : copies) out_row[pair.first] = out_row[pair.second];
 }
 
 } // namespace tulpa_vc
@@ -501,23 +550,7 @@ Rcpp::List cpp_varying_coef_draws(
 
     const bool tvc_at_new = has_tvc && tvc_new.isNotNull();
     TvcQuery tq;
-    if (tvc_at_new) {
-        Rcpp::List tl(tvc_new.get());
-        tq.exact = Rcpp::as<std::vector<int>>(tl["exact"]);
-        tq.pos = Rcpp::as<std::vector<double>>(tl["pos"]);
-        tq.group = Rcpp::as<std::vector<int>>(tl["group"]);
-        if (tq.pos.size() != tq.exact.size() || tq.group.size() != tq.exact.size()) {
-            tulpa::stop("tvc prediction: exact, pos and group must have one entry "
-                       "per new row.");
-        }
-        for (std::size_t p = 0; p < tq.exact.size(); p++) {
-            if (tq.group[p] < 0 || tq.group[p] >= tv.n_groups ||
-                tq.exact[p] >= tv.n_times) {
-                tulpa::stop("tvc prediction: new row %d addresses no fitted block.",
-                           {(int)p + 1});
-            }
-        }
-    }
+    if (tvc_at_new) tq = read_time_query(Rcpp::List(tvc_new.get()), tv.n_groups, tv.n_times);
 
     const int svc_units = !has_svc ? 0 : (svc_at_new ? n_svc_new : sv.n_obs);
     const int n_tvc_new = (int)tq.exact.size();
@@ -583,12 +616,10 @@ Rcpp::List cpp_varying_coef_draws(
                 for (int k = 0; k < tvc_cols; k++) tvc_out(s, k) = state.tvc_w[k];
             } else {
                 row_tvc.assign((std::size_t)tvc_cols, 0.0);
-                std::vector<char> group_used(tv.n_groups, 0);
-                for (int g : tq.group) group_used[g] = 1;
                 for (int j = 0; j < tv.n_tvc; j++) {
                     double* out_j = row_tvc.data() + (std::size_t)j * n_tvc_new;
                     for (int g = 0; g < tv.n_groups; g++) {
-                        if (!group_used[g]) continue;
+                        if (tq.ordered[g].empty()) continue;
                         const double* wc = state.tvc_w.data() +
                             tulpa_tvc::tvc_block_offset(tv, g, j);
                         if (tvc_gp) {
@@ -637,24 +668,16 @@ Rcpp::NumericMatrix cpp_temporal_field_rows(
     Rcpp::NumericVector tau, Rcpp::NumericVector rho,
     Rcpp::NumericVector sigma2, Rcpp::NumericVector phi,
     Rcpp::NumericVector time_values, int cov_type, double nu, double period,
-    Rcpp::List query, bool draw) {
+    Rcpp::List query, bool draw, double relative_nugget = 0.0) {
     using namespace tulpa_vc;
-    TvcQuery q;
-    q.exact = Rcpp::as<std::vector<int>>(query["exact"]);
-    q.pos = Rcpp::as<std::vector<double>>(query["pos"]);
-    q.group = Rcpp::as<std::vector<int>>(query["group"]);
-    const int R = field.nrow(), n_new = (int)q.exact.size();
+    const int R = field.nrow();
     if (n_times < 1 || field.ncol() % n_times != 0) {
         tulpa::stop("cpp_temporal_field_rows: the field's %d columns are not "
                    "whole groups of %d times.", {field.ncol(), n_times});
     }
     const int G = field.ncol() / n_times;
-    for (int p = 0; p < n_new; p++) {
-        if (q.group[p] < 0 || q.group[p] >= G || q.exact[p] >= n_times) {
-            tulpa::stop("cpp_temporal_field_rows: new row %d addresses no "
-                       "fitted block.", {p + 1});
-        }
-    }
+    const auto q = read_time_query(query, G, n_times);
+    const int n_new = static_cast<int>(q.exact.size());
     const bool gp = (structure == "gp");
     TemporalType st = TemporalType::RW1;
     if (structure == "rw2") st = TemporalType::RW2;
@@ -664,7 +687,8 @@ Rcpp::NumericMatrix cpp_temporal_field_rows(
                    {structure.c_str()});
     }
     const int n_hyper = gp ? sigma2.size() : tau.size();
-    if (n_hyper != R || (!gp && st == TemporalType::AR1 && rho.size() != R)) {
+    if (n_hyper != R || (gp && phi.size() != R) ||
+        (!gp && st == TemporalType::AR1 && rho.size() != R)) {
         tulpa::stop("cpp_temporal_field_rows: one hyperparameter value per row "
                    "is needed.");
     }
@@ -673,18 +697,22 @@ Rcpp::NumericMatrix cpp_temporal_field_rows(
         tulpa::stop("cpp_temporal_field_rows: %d time values for %d times.",
                    {(int)tt.size(), n_times});
     }
+    for (int i = 0; gp && i < n_times; ++i) {
+        if (!std::isfinite(tt[i]) || (i > 0 && tt[i] <= tt[i - 1]))
+            tulpa::stop("temporal prediction: fitted GP times must be finite and strictly increasing.");
+    }
+    if (!std::isfinite(relative_nugget) || relative_nugget < 0)
+        tulpa::stop("temporal prediction: relative nugget must be finite and non-negative.");
     const TemporalGpKernel kg{&tt, n_times,
                               static_cast<tulpa::TemporalCovType>(cov_type),
-                              nu, period};
-    std::vector<char> group_used(G, 0);
-    for (int g : q.group) group_used[g] = 1;
+                              nu, period, relative_nugget};
     Rcpp::NumericMatrix out(R, n_new);
     std::vector<double> row(field.ncol()), out_row(n_new);
     for (int r = 0; r < R; r++) {
         for (int k = 0; k < field.ncol(); k++) row[k] = field(r, k);
         std::fill(out_row.begin(), out_row.end(), 0.0);
         for (int g = 0; g < G; g++) {
-            if (!group_used[g]) continue;
+            if (q.ordered[g].empty()) continue;
             const double* wc = row.data() + (std::size_t)g * n_times;
             if (gp) {
                 temporal_gp_path_predict(kg, wc, sigma2[r], phi[r], q, g,

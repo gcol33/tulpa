@@ -4,30 +4,6 @@
 # places `newdata` against what the fit was built on and assembles each draw's
 # contribution to the linear predictor.
 
-# The new-coordinate argument of `.varying_coef_field_draws()` for an SVC spec:
-# the coordinate columns of `newdata`, standardized by the transform the fit
-# applied to its own coordinates.
-#' @keywords internal
-.svc_query_coords <- function(info, newdata) {
-  cv <- info$coord_vars
-  miss <- setdiff(cv, names(newdata))
-  if (length(miss)) {
-    stop("newdata is missing the coordinate column(s) the spatially varying ",
-         "coefficient is a field over: ", paste(miss, collapse = ", "),
-         ". Pass include_field = FALSE for the prediction at the average ",
-         "location (the fixed effects alone).", call. = FALSE)
-  }
-  nc <- cbind(as.numeric(newdata[[cv[1L]]]), as.numeric(newdata[[cv[2L]]]))
-  .check_coords_finite(structure(nc, dimnames = list(NULL, cv)),
-                       "newdata coordinates")
-  ctr <- attr(info$coords_matrix, "scaled:center")
-  scl <- attr(info$coords_matrix, "scaled:scale")
-  if (isTRUE(info$scale_coords) && !is.null(ctr) && !is.null(scl)) {
-    nc <- sweep(sweep(nc, 2L, ctr, "-"), 2L, scl, "/")
-  }
-  .coords_plain(nc)
-}
-
 # The new times of a temporal path -- a time-varying coefficient's
 # (`.varying_coef_field_draws()`) or an additive temporal field's
 # (`.field_temporal_rows()`): for each row of `newdata`, the fitted level it
@@ -98,11 +74,17 @@
          "numbers: ", paste(utils::head(unique(as.character(tn[is.na(t)])), 5L),
                             collapse = ", "), ".", call. = FALSE)
   }
-  tol <- 1e-8 * max(1, diff(range(lv)))
-  ex <- vapply(t, function(x) {
-    k <- which(abs(lv - x) <= tol)
-    if (length(k)) k[1L] else NA_integer_
-  }, integer(1))
+  if (any(!is.finite(t))) {
+    stop("newdata needs finite values for the time variable '", tv, "'.", call. = FALSE)
+  }
+  ex <- match(t, lv)
+  if (!identical(st, "gp") && anyNA(ex)) {
+    tol <- 1e-8 * max(1, diff(range(lv)))
+    ex[is.na(ex)] <- vapply(t[is.na(ex)], function(x) {
+      k <- which.min(abs(lv - x))
+      if (abs(lv[k] - x) <= tol) k else NA_integer_
+    }, integer(1))
+  }
   exact <- as.integer(ifelse(is.na(ex), -1L, ex - 1L))
 
   if (identical(st, "gp")) {
@@ -169,7 +151,7 @@
   new <- !is.null(newdata)
   vc <- .varying_coef_field_draws(
     object,
-    svc_coords = if (!is.null(sv) && new) .svc_query_coords(sv, newdata),
+    svc_coords = if (!is.null(sv) && new) .field_coords_at(sv, newdata),
     tvc_query  = if (!is.null(tv) && new) .temporal_query(tv, newdata),
     rows = rows)
   if (is.null(vc)) {

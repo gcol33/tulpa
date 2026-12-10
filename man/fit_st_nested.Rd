@@ -25,7 +25,7 @@ fit_st_nested(
   control = list(),
   coords = NULL,
   nn = 10L,
-  cov_type = 2L,
+  cov_type = NULL,
   hsgp_m = NULL,
   hsgp_c = NULL,
   hsgp_cov = NULL,
@@ -119,7 +119,8 @@ of unique locations that \code{spatial_idx} indexes into (any \code{d}, matching
 only. Default 10 (clamped to \code{nrow(coords) - 1}).}
 
 \item{cov_type}{Integer NNGP covariance code (\code{spatial_type = "nngp"} only):
-0 = exponential, 1 = Matern 3/2, 2 = Matern 5/2 (default), 3 = Gaussian.}
+0 = exponential, 1 = Matern 3/2, 2 = Gaussian, 3 = spherical,
+4 = Matern 5/2 (the default when \code{cov_type = NULL}).}
 
 \item{hsgp_m, hsgp_c}{Hilbert-space GP basis size per dimension (3 to 50)
 and boundary factor (\verb{>= 1}), \code{spatial_type = "hsgp"} only -- the

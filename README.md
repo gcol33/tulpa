@@ -82,8 +82,7 @@ Then install tulpa from GitHub:
 pak::pak("gcol33/tulpa")
 ```
 
-The build links against the BLAS and LAPACK libraries that R itself uses
-for matrix operations, so no other system library is needed. Package
+The build uses R’s own linear algebra libraries for matrix operations. Package
 dependencies, including
 [tulpaMesh](https://CRAN.R-project.org/package=tulpaMesh) for spatial
 mesh construction, are installed with tulpa.
@@ -98,7 +97,7 @@ and
 reference pages describe the available controls.
 
 Rtools on Windows and the default compiler on Linux include OpenMP.
-Without it, the package installs and runs on one thread.
+A build without OpenMP runs tulpa’s parallel loops serially.
 
 #### macOS setup
 

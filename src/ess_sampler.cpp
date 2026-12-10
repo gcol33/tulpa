@@ -4,6 +4,7 @@
 // packages via the C-callable shim `tulpa_run_ess_sampler`
 // (tulpa_shims_vi_ess.h) and the generic-layout LikelihoodSpec path.
 
+#include "draw_schedule.h"
 #include <Rcpp.h>
 #include <RcppEigen.h>
 #include "hmc_sampler.h"
@@ -31,11 +32,8 @@ ESSResult run_ess_sampler(
     result.success = true;
 
     int n_params = init_params.size();
-    // Number of stored draws: post-warmup iters store when
-    // (iter - n_warmup) % thin == 0, which fires ceil(post / thin) times.
-    const int thin = std::max(1, config.n_thin);
-    const int n_post = config.n_iter - config.n_warmup;
-    const int n_save = n_post > 0 ? (n_post + thin - 1) / thin : 0;
+    const tulpa::DrawSchedule schedule{config.n_warmup, std::max(1, config.n_thin)};
+    const int n_save = schedule.count(config.n_iter);
 
     result.samples.resize(n_save, n_params);
     result.log_lik.resize(n_save);
@@ -123,7 +121,6 @@ ESSResult run_ess_sampler(
         Rcpp::Rcout << "  Iterations: " << config.n_iter << " (warmup: " << config.n_warmup << ")\n";
     }
 
-    int save_idx = 0;
     int total_ess_evals = 0;
     int total_ess_steps = 0;
     int n_slice_exhausted = 0;
@@ -293,12 +290,11 @@ ESSResult run_ess_sampler(
         // ----------------------------------------------------------------
         // Store sample
         // ----------------------------------------------------------------
-        if (iter >= config.n_warmup && (iter - config.n_warmup) % thin == 0) {
+        if (const int save_idx = schedule.row(iter); save_idx >= 0) {
             for (int j = 0; j < n_params; j++) {
                 result.samples(save_idx, j) = params[j];
             }
             result.log_lik[save_idx] = current_log_post;
-            save_idx++;
         }
 
         // Progress

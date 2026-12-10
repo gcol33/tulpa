@@ -124,7 +124,8 @@ List pg_binomial_gibbs_impl(
     bool verbose,
     int n_threads
 ) {
-  const int n_save = pg_n_save(n_iter, n_warmup, thin);
+  const auto schedule = tulpa::pg_draw_schedule(n_iter, n_warmup, thin);
+  const int n_save = schedule.count(n_iter);
   PgGibbsCommon C(y, n, X, group, n_groups, n_save, prior_sigma_scale,
                   n_threads, store_eta);
   const int N = C.N;
@@ -132,15 +133,13 @@ List pg_binomial_gibbs_impl(
   // No spatial / temporal prior: zero contribution in the common Gibbs sweep.
   NumericVector zero_contrib(N, 0.0);
 
-  int save_idx = 0;
   for (int iter = 0; iter < n_iter; iter++) {
     C.core_step(zero_contrib, n, X, group, prior_beta_sd, prior_sigma_scale);
 
-    if (iter >= n_warmup && (iter - n_warmup) % thin == 0) {
+    if (const int save_idx = schedule.row(iter); save_idx >= 0) {
       C.save(save_idx, nullptr);
       C.log_prob_draws[save_idx] = C.log_joint_common(
           y, n, nullptr, prior_beta_sd, prior_sigma_scale);
-      save_idx++;
     }
 
     if (verbose && (iter + 1) % 500 == 0) {
@@ -221,7 +220,8 @@ Rcpp::List cpp_pg_binomial_gibbs_spatial(
     const double prior_beta_sd_value =
         tulpa::read_sigma_beta(prior_beta_sd, "prior_beta_sd");
   tulpa::pg_check_pc_prior(prior_sigma_spatial_U, prior_sigma_spatial_alpha, "spatial");
-  const int n_save = tulpa::pg_n_save(n_iter, n_warmup, thin);
+  const auto schedule = tulpa::pg_draw_schedule(n_iter, n_warmup, thin);
+  const int n_save = schedule.count(n_iter);
   tulpa::PgGibbsCommon C(y, n, X, re_group, n_re_groups, n_save,
                          prior_sigma_re_scale, n_threads, store_eta);
   const int N = C.N;
@@ -241,7 +241,6 @@ Rcpp::List cpp_pg_binomial_gibbs_spatial(
   double tau = 1.0;
   Rcpp::NumericVector spatial_contrib(N);
 
-  int save_idx = 0;
   for (int iter = 0; iter < n_iter; iter++) {
     // Steps 1-5: shared core (compute eta, sample omega, update beta/RE)
     tulpa_parallel_for(C.n_threads_team, N, [&](int i) {
@@ -264,7 +263,7 @@ Rcpp::List cpp_pg_binomial_gibbs_spatial(
     tau = tulpa::update_tau_icar(phi, icar, tau, prior_sigma_spatial_U, prior_sigma_spatial_alpha);
 
     // Save draws
-    if (iter >= n_warmup && (iter - n_warmup) % thin == 0) {
+    if (const int save_idx = schedule.row(iter); save_idx >= 0) {
       for (int i = 0; i < N; i++) {
         spatial_contrib[i] = phi[spatial_group[i] - 1];
       }
@@ -278,7 +277,6 @@ Rcpp::List cpp_pg_binomial_gibbs_spatial(
                              prior_sigma_re_scale) +
           tulpa::pg_log_icar(phi.begin(), icar, tau) +
           tulpa::log_prior_tau_pc<double>(tau, prior_sigma_spatial_U, prior_sigma_spatial_alpha);
-      save_idx++;
     }
 
     // Progress

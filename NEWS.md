@@ -1,5 +1,20 @@
 # tulpa 0.8.0
 
+* Gibbs, elliptical slice and stochastic-gradient samplers retain the first
+  post-warmup draw even when the thinning interval approaches R's integer limit.
+* Fixed-effect standard errors for nearest-neighbour Gaussian process fits
+  use the same field precision as the fitted model. The default covariance
+  for a manually specified nested NNGP block and for `fit_st_nested()` with
+  an NNGP field is the documented Matern 5/2.
+* Temporal field predictions draw a joint path across requested times.
+  Repeated times in one group share a field value. Continuous-time Gaussian
+  process forecasts accept new dates and timestamps in the fitted units.
+* Nearest-neighbour spatial predictions share a field draw across rows at the
+  same new site. Spatially varying coefficients use the available neighbours
+  at small site counts and report the fitted covariance kernel.
+* Spatial specifications check neighbour counts, multiscale range bounds and
+  varying-coefficient column indices before constructing the field.
+
 * Outer grids preserve custom parameter and response names that coincide with
   arguments of `expand.grid()`. Joint fits and kernel requests share the same
   Cartesian grid for models with zero or more latent blocks. Joint fits apply

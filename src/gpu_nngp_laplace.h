@@ -26,6 +26,10 @@ public:
         : values_(m.begin(), m.end()), rows_(m.nrow()), cols_(m.ncol()) {}
     int nrow() const { return rows_; }
     int ncol() const { return cols_; }
+    int neighbour_count(int i, int n_spatial) const {
+        return cols_ == 0 ? 0 : tulpa_nngp::nngp_row_neighbours(
+            values_.data() + i, rows_, cols_, n_spatial);
+    }
     const T& operator()(int i, int j) const {
         return values_[static_cast<std::size_t>(j) * rows_ + i];
     }
@@ -148,15 +152,13 @@ inline void apply_nngp_full_prior_sparse(
 
         // Same left-packed scan batch_nngp_scatter counted `alpha`'s columns
         // with, so a_row[k] is the coefficient that was written for column k.
-        const int n_row = tulpa_nngp::nngp_row_neighbours(
-            &nn_idx(i_nngp, 0), /*stride=*/nn_idx.nrow(), nn, n_spatial);
+        const int n_row = nn_idx.neighbour_count(i_nngp, n_spatial);
         int n_nb = 0;
-        const double* arow = alpha.data() + static_cast<size_t>(i_nngp) * nn;
         for (int k = 0; k < n_row; k++) {
             int obs_k = nn_order[nn_idx(i_nngp, k) - 1];
             if (obs_k < 0 || obs_k >= n_spatial) break;
             nb_obs[n_nb] = obs_k;
-            a_row[n_nb] = arow[k];
+            a_row[n_nb] = alpha[static_cast<size_t>(i_nngp) * nn + k];
             n_nb++;
         }
 

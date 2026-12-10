@@ -304,15 +304,8 @@ tulpa_laplace <- function(y, n_trials, X,
     }
   }
 
-  # SPDE / NNGP Laplace return mode = c(beta, spatial_effects). The
-  # fixed-effect block of the joint Hessian is the *conditional* precision
-  # P(beta | u^*) and under-states uncertainty. For SPDE the marginal block
-  # is obtained by Schur complement on the joint Hessian:
-  #   H_beta^marg = X'WX - X'WA (A'WA + Q_spde)^{-1} A'WX
-  # The dense Z-Schur branch below handles every non-spatial-field path;
-  # the SPDE-specific marginal lives in .marginal_H_beta_spde() and is
-  # invoked at the bottom of this function. NNGP marginal SE is still
-  # outstanding.
+  # Spatial solvers return fixed and field effects in one mode. Their marginal
+  # fixed-effect precision integrates over the field at the fitted hyperparameters.
   is_spatial_field <- !is.null(spatial) &&
     spatial$type %in% c("spde", "gp", "car_proper", "hsgp",
                         "icar", "car", "bym2")

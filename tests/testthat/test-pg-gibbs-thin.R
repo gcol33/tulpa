@@ -50,6 +50,14 @@ test_that("a thin below 1 is refused rather than reaching the modulus", {
 
 skip_on_cran_budget()
 
+test_that("a thinning interval longer than the run keeps its first draw", {
+  fx <- .thin_fixture()
+  draw <- function(thin) tulpa_gibbs(
+    fx$y_binom, fx$n_trials, fx$X, fx$grp, fx$n_groups, family = "binomial",
+    control = list(n_iter = 10L, warmup = 4L, thin = thin, seed = 25L))
+  expect_equal(draw(.Machine$integer.max)$draws, draw(6L)$draws)
+})
+
 test_that("a thin that does divide the run is unaffected", {
   skip_on_cran_budget()
   fx <- .thin_fixture(seed = 22L)

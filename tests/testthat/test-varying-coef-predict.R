@@ -234,8 +234,11 @@ test_that("an NNGP coefficient is predicted from its kriging conditional", {
   s2 <- exp(fit$draws[r, "log_sigma2_svc[1]"])
   ph <- exp(fit$draws[r, "log_phi_svc[1]"])
   uc <- tulpa:::.coords_plain(fit$spatial$unique_coords)
-  newc <- tulpa:::.svc_query_coords(fit$spatial,
+  newc <- tulpa:::.field_coords_at(fit$spatial,
                                     data.frame(lon = c(0.5, 2.5), lat = c(0.5, 2.5)))
+  duplicated_site <- tulpa:::.varying_coef_field_draws(
+    fit, svc_coords = newc[c(2L, 1L, 2L), , drop = FALSE])$svc
+  expect_identical(duplicated_site[, 1L], duplicated_site[, 3L])
   settings <- rbind(original = c(s2, ph), tiny = c(1e-6, 0.3),
                     nugget = c(1e-4, 0.3), regular = c(0.01, 0.3))
   for (i in seq_len(nrow(settings))) {

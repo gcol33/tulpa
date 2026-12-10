@@ -1010,6 +1010,23 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// cpp_nngp_prior_precision
+Rcpp::List cpp_nngp_prior_precision(Rcpp::NumericMatrix coords, Rcpp::IntegerMatrix nn_idx, Rcpp::NumericMatrix nn_dist, Rcpp::IntegerVector nn_order, double sigma2, double phi, int cov_type);
+RcppExport SEXP _tulpa_cpp_nngp_prior_precision(SEXP coordsSEXP, SEXP nn_idxSEXP, SEXP nn_distSEXP, SEXP nn_orderSEXP, SEXP sigma2SEXP, SEXP phiSEXP, SEXP cov_typeSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< Rcpp::NumericMatrix >::type coords(coordsSEXP);
+    Rcpp::traits::input_parameter< Rcpp::IntegerMatrix >::type nn_idx(nn_idxSEXP);
+    Rcpp::traits::input_parameter< Rcpp::NumericMatrix >::type nn_dist(nn_distSEXP);
+    Rcpp::traits::input_parameter< Rcpp::IntegerVector >::type nn_order(nn_orderSEXP);
+    Rcpp::traits::input_parameter< double >::type sigma2(sigma2SEXP);
+    Rcpp::traits::input_parameter< double >::type phi(phiSEXP);
+    Rcpp::traits::input_parameter< int >::type cov_type(cov_typeSEXP);
+    rcpp_result_gen = Rcpp::wrap(cpp_nngp_prior_precision(coords, nn_idx, nn_dist, nn_order, sigma2, phi, cov_type));
+    return rcpp_result_gen;
+END_RCPP
+}
 // cpp_get_max_threads
 int cpp_get_max_threads();
 RcppExport SEXP _tulpa_cpp_get_max_threads() {
@@ -3100,8 +3117,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // cpp_temporal_field_rows
-Rcpp::NumericMatrix cpp_temporal_field_rows(Rcpp::NumericMatrix field, int n_times, std::string structure, Rcpp::NumericVector tau, Rcpp::NumericVector rho, Rcpp::NumericVector sigma2, Rcpp::NumericVector phi, Rcpp::NumericVector time_values, int cov_type, double nu, double period, Rcpp::List query, bool draw);
-RcppExport SEXP _tulpa_cpp_temporal_field_rows(SEXP fieldSEXP, SEXP n_timesSEXP, SEXP structureSEXP, SEXP tauSEXP, SEXP rhoSEXP, SEXP sigma2SEXP, SEXP phiSEXP, SEXP time_valuesSEXP, SEXP cov_typeSEXP, SEXP nuSEXP, SEXP periodSEXP, SEXP querySEXP, SEXP drawSEXP) {
+Rcpp::NumericMatrix cpp_temporal_field_rows(Rcpp::NumericMatrix field, int n_times, std::string structure, Rcpp::NumericVector tau, Rcpp::NumericVector rho, Rcpp::NumericVector sigma2, Rcpp::NumericVector phi, Rcpp::NumericVector time_values, int cov_type, double nu, double period, Rcpp::List query, bool draw, double relative_nugget);
+RcppExport SEXP _tulpa_cpp_temporal_field_rows(SEXP fieldSEXP, SEXP n_timesSEXP, SEXP structureSEXP, SEXP tauSEXP, SEXP rhoSEXP, SEXP sigma2SEXP, SEXP phiSEXP, SEXP time_valuesSEXP, SEXP cov_typeSEXP, SEXP nuSEXP, SEXP periodSEXP, SEXP querySEXP, SEXP drawSEXP, SEXP relative_nuggetSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -3118,7 +3135,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< double >::type period(periodSEXP);
     Rcpp::traits::input_parameter< Rcpp::List >::type query(querySEXP);
     Rcpp::traits::input_parameter< bool >::type draw(drawSEXP);
-    rcpp_result_gen = Rcpp::wrap(cpp_temporal_field_rows(field, n_times, structure, tau, rho, sigma2, phi, time_values, cov_type, nu, period, query, draw));
+    Rcpp::traits::input_parameter< double >::type relative_nugget(relative_nuggetSEXP);
+    rcpp_result_gen = Rcpp::wrap(cpp_temporal_field_rows(field, n_times, structure, tau, rho, sigma2, phi, time_values, cov_type, nu, period, query, draw, relative_nugget));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -3193,6 +3211,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_tulpa_cpp_family_has_zi_phi_deriv", (DL_FUNC) &_tulpa_cpp_family_has_zi_phi_deriv, 1},
     {"_tulpa_cpp_bound_gaussian_loglik", (DL_FUNC) &_tulpa_cpp_bound_gaussian_loglik, 6},
     {"_tulpa_cpp_gp_field_rows", (DL_FUNC) &_tulpa_cpp_gp_field_rows, 9},
+    {"_tulpa_cpp_nngp_prior_precision", (DL_FUNC) &_tulpa_cpp_nngp_prior_precision, 7},
     {"_tulpa_cpp_get_max_threads", (DL_FUNC) &_tulpa_cpp_get_max_threads, 0},
     {"_tulpa_cpp_performance_core_count", (DL_FUNC) &_tulpa_cpp_performance_core_count, 0},
     {"_tulpa_cpp_hsgp_basis_2d", (DL_FUNC) &_tulpa_cpp_hsgp_basis_2d, 3},
@@ -3294,7 +3313,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_tulpa_cpp_spde_density_terms", (DL_FUNC) &_tulpa_cpp_spde_density_terms, 4},
     {"_tulpa_cpp_tulpa_fit_spde_nuts", (DL_FUNC) &_tulpa_cpp_tulpa_fit_spde_nuts, 40},
     {"_tulpa_cpp_varying_coef_draws", (DL_FUNC) &_tulpa_cpp_varying_coef_draws, 19},
-    {"_tulpa_cpp_temporal_field_rows", (DL_FUNC) &_tulpa_cpp_temporal_field_rows, 13},
+    {"_tulpa_cpp_temporal_field_rows", (DL_FUNC) &_tulpa_cpp_temporal_field_rows, 14},
     {NULL, NULL, 0}
 };
 

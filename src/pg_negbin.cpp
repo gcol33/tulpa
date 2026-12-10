@@ -333,7 +333,8 @@ List pg_negbin_gibbs(
   // The random-effect level move, the moment initializer and the compensating
   // (r, beta_0) move all write beta[0] as the intercept.
   pg_require_intercept(X, "negative-binomial");
-  const int n_save = tulpa::pg_n_save(n_iter, n_warmup, thin);
+  const auto schedule = tulpa::pg_draw_schedule(n_iter, n_warmup, thin);
+  const int n_save = schedule.count(n_iter);
   const int team = tulpa_omp_team_size_req(n_threads, N);
 
   // Storage
@@ -381,7 +382,6 @@ List pg_negbin_gibbs(
   double sigma_aux = 2.0 * prior_sigma_scale * prior_sigma_scale;
 
   // Gibbs iterations
-  int save_idx = 0;
   for (int iter = 0; iter < n_iter; iter++) {
 
     // 1. Compute linear predictor. omega is drawn at this eta and update_beta
@@ -502,7 +502,7 @@ List pg_negbin_gibbs(
     r = update_r_negbin(y, eta, r, prior_r_shape, prior_r_rate);
 
     // Save the NB2 coefficients and log-mean predictor.
-    if (iter >= n_warmup && (iter - n_warmup) % thin == 0) {
+    if (const int save_idx = schedule.row(iter); save_idx >= 0) {
       beta_draws(save_idx, _) = beta;
       for (int g = 0; g < n_groups; g++) {
         re_draws(save_idx, g) = re[g];
@@ -523,7 +523,6 @@ List pg_negbin_gibbs(
           eta_draws(save_idx, i) = eta[i];
         }
       }
-      save_idx++;
     }
 
     // Progress
@@ -598,7 +597,8 @@ List pg_negbin_gibbs_spatial(
   const tulpa::PgIcarPrior icar(adj);
   pg_require_intercept(X, "negative-binomial ICAR spatial");
   tulpa::pg_check_pc_prior(prior_sigma_spatial_U, prior_sigma_spatial_alpha, "spatial");
-  const int n_save = tulpa::pg_n_save(n_iter, n_warmup, thin);
+  const auto schedule = tulpa::pg_draw_schedule(n_iter, n_warmup, thin);
+  const int n_save = schedule.count(n_iter);
   // The X * beta recomputations are the same independent per-row work the
   // non-spatial negbin kernel parallelizes, and this kernel took n_threads and
   // ran all of them serially.
@@ -634,7 +634,6 @@ List pg_negbin_gibbs_spatial(
   NumericVector spatial_contrib(N);
 
   // Gibbs iterations
-  int save_idx = 0;
   for (int iter = 0; iter < n_iter; iter++) {
 
     // 1. Compute linear predictor
@@ -737,7 +736,7 @@ List pg_negbin_gibbs_spatial(
     r = update_r_negbin(y, eta, r, prior_r_shape, prior_r_rate);
 
     // Save the NB2 coefficients and log-mean predictor.
-    if (iter >= n_warmup && (iter - n_warmup) % thin == 0) {
+    if (const int save_idx = schedule.row(iter); save_idx >= 0) {
       beta_draws(save_idx, _) = beta;
       for (int g = 0; g < n_re_groups; g++) {
         re_draws(save_idx, g) = re[g];
@@ -764,7 +763,6 @@ List pg_negbin_gibbs_spatial(
           eta_draws(save_idx, i) = eta[i];
         }
       }
-      save_idx++;
     }
 
     // Progress

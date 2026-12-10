@@ -132,105 +132,18 @@ tulpa_spde_precision_Q <- function(spatial, kappa, tau_spde) {
 }
 
 
-# --- Schur complement for SPDE marginal H_beta ----------------------------
-
-# --- NNGP precision rebuild (mirrors src/gpu_nngp_laplace.h logic) --------
-
-#' @keywords internal
-.nngp_cov_fn <- function(cov_type, sigma2, phi_gp) {
-  function(d) {
-    out <- cpp_gp_cov_value(as.numeric(d), sigma2, phi_gp, cov_type)
-    dim(out) <- dim(d)
-    out
-  }
-}
-
-#' Build NNGP precision Lambda = (I - A)' D^-1 (I - A) at given hyperparameters
-#'
-#' Mirrors the algorithm in `src/gpu_nngp_laplace.h::batch_nngp_scatter` plus
-#' `apply_nngp_full_prior_dense` -- for each Vecchia row i (in NNGP order):
-#'   - resolve conditioning set N(i) via `nn_idx` / `nn_order`
-#'   - form the n_nb x n_nb cov matrix C and the n_nb cov vector c
-#'   - solve C alpha = c
-#'   - v_i = sigma^2 - c' alpha
-#'   - beta_i is 1 at i and -alpha_k at each neighbor -> Lambda += beta_i beta_i' / v_i
-#'
-#' Identifiers follow the C++ side: `nn_idx[i, k]` is a 1-based NNGP-order
-#' index, `nn_order[j]` maps NNGP-order j (1-based) to obs idx (1-based).
-#'
 #' @noRd
 .nngp_precision_Q <- function(spatial, sigma2_gp, phi_gp) {
-  ni        <- spatial$neighbor_info
-  n_spatial <- spatial$n_spatial %||% nrow(spatial$unique_coords)
-  nn        <- spatial$nn %||% ncol(ni$nn_idx)
-  cov_type  <- gp_cov_type(spatial)
-  cov_fn    <- .nngp_cov_fn(cov_type, sigma2_gp, phi_gp)
-
-  nn_idx   <- ni$nn_idx
-  nn_dist  <- ni$nn_dist
-  nn_order <- ni$nn_order %||% seq_len(n_spatial)
-  coords   <- as.matrix(spatial$unique_coords)
-
-  # Triplet accumulator (pre-size: each row contributes (n_nb+1)^2 entries)
-  cap <- sum((rowSums(nn_idx > 0) + 1L)^2)
-  ii <- integer(cap); jj <- integer(cap); xx <- numeric(cap); pos <- 0L
-
-  for (i_nngp in seq_len(n_spatial)) {
-    obs_focal <- nn_order[i_nngp]
-    if (obs_focal < 1L || obs_focal > n_spatial) next
-
-    active <- nn_idx[i_nngp, ] > 0
-    n_nb   <- sum(active)
-    if (n_nb == 0L) {
-      pos <- pos + 1L
-      ii[pos] <- obs_focal; jj[pos] <- obs_focal; xx[pos] <- 1 / sigma2_gp
-      next
-    }
-
-    nb_nngp <- nn_idx[i_nngp, active]
-    nb_obs  <- nn_order[nb_nngp]
-
-    c_vec <- cov_fn(nn_dist[i_nngp, seq_len(n_nb)])
-
-    if (n_nb == 1L) {
-      C_mat <- matrix(sigma2_gp, 1, 1)
-    } else {
-      coords_nb <- coords[nb_obs, , drop = FALSE]
-      D <- as.matrix(dist(coords_nb))
-      C_mat <- cov_fn(D)
-      diag(C_mat) <- sigma2_gp
-    }
-
-    alpha_vec <- as.numeric(solve(C_mat, c_vec))
-    v_i       <- max(1e-10, sigma2_gp - sum(c_vec * alpha_vec))
-    tau_i     <- 1 / v_i
-
-    idxs  <- c(obs_focal, nb_obs)
-    coefs <- c(1, -alpha_vec)
-    m     <- length(idxs)
-    outer_xx <- tau_i * tcrossprod(coefs)
-
-    new_n <- m * m
-    rng   <- pos + seq_len(new_n)
-    ii[rng] <- rep(idxs, each  = m)
-    jj[rng] <- rep(idxs, times = m)
-    xx[rng] <- as.numeric(outer_xx)
-    pos     <- pos + new_n
-  }
-
-  if (pos < length(ii)) {
-    ii <- ii[seq_len(pos)]; jj <- jj[seq_len(pos)]; xx <- xx[seq_len(pos)]
-  }
-
-  Q <- Matrix::sparseMatrix(
-    i = ii, j = jj, x = xx, dims = c(n_spatial, n_spatial),
-    use.last.ij = FALSE  # sum duplicates
-  )
-  Matrix::forceSymmetric(Q)
+  ni <- spatial$neighbor_info
+  coords <- as.matrix(spatial$unique_coords)
+  n <- nrow(coords)
+  order <- ni$nn_order %||% seq_len(n)
+  lower <- cpp_nngp_prior_precision(coords, ni$nn_idx, ni$nn_dist,
+                                    as.integer(order - 1L), sigma2_gp, phi_gp,
+                                    gp_cov_type(spatial))
+  Matrix::sparseMatrix(i = lower$i, j = lower$j, x = lower$x, index1 = FALSE,
+                       dims = c(n, n), symmetric = TRUE)
 }
-
-
-# --- Schur complement for NNGP marginal H_beta ----------------------------
 
 #' Build a length-n_obs -> length-n_units indicator design matrix Z
 #'

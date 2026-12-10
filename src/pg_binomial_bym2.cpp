@@ -56,7 +56,8 @@ Rcpp::List cpp_pg_binomial_gibbs_bym2(
   tulpa::pg_check_pc_prior(prior_sigma_spatial_U, prior_sigma_spatial_alpha, "spatial");
   if (!(prior_rho_alpha > 0.0 && prior_rho_beta > 0.0))
     tulpa::stop("BYM2 Beta prior parameters must be positive.");
-  const int n_save = tulpa::pg_n_save(n_iter, n_warmup, thin);
+  const auto schedule = tulpa::pg_draw_schedule(n_iter, n_warmup, thin);
+  const int n_save = schedule.count(n_iter);
   tulpa::PgGibbsCommon C(y, n, X, re_group, n_re_groups, n_save,
                          prior_sigma_re_scale, n_threads, store_eta);
   const int N = C.N;
@@ -87,7 +88,6 @@ Rcpp::List cpp_pg_binomial_gibbs_bym2(
   Rcpp::NumericVector sum_omega_s(n_spatial_units);
   Rcpp::NumericVector sum_resid_s(n_spatial_units);
 
-  int save_idx = 0;
   for (int iter = 0; iter < n_iter; iter++) {
     // Steps 1-5: shared core (compute eta, sample omega, update beta/RE)
     tulpa_parallel_for(C.n_threads_team, N, [&](int i) {
@@ -146,7 +146,7 @@ Rcpp::List cpp_pg_binomial_gibbs_bym2(
     });
 
     // Save draws
-    if (iter >= n_warmup && (iter - n_warmup) % thin == 0) {
+    if (const int save_idx = schedule.row(iter); save_idx >= 0) {
       C.save(save_idx, spatial_contrib.begin());
       for (int s = 0; s < n_spatial_units; s++) {
         phi_scaled_draws(save_idx, s) = phi_scaled[s];
@@ -163,7 +163,6 @@ Rcpp::List cpp_pg_binomial_gibbs_bym2(
           tulpa::log_prior_sigma_pc<double>(sigma_spatial, prior_sigma_spatial_U,
                                                prior_sigma_spatial_alpha) +
           tulpa::pg_bym2_rho_log_prior(rho, prior_rho_alpha, prior_rho_beta);
-      save_idx++;
     }
 
     // Progress

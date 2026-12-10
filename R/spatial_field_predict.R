@@ -606,7 +606,8 @@
 .field_temporal_path <- function(spec, structure, n_times, hyper,
                                  kernel = NULL) {
   lv <- spec$time_levels
-  num <- suppressWarnings(as.numeric(as.character(lv)))
+  num <- if (is.numeric(lv) || inherits(lv, c("Date", "POSIXt"))) as.numeric(lv)
+         else suppressWarnings(as.numeric(as.character(lv)))
   info <- list(time_var = spec$time_var,
                group_var = spec$group_var,
                group_levels = as.character(spec$group_levels),
@@ -639,7 +640,8 @@
     phi = as.numeric(hy$phi %||% numeric(0)),
     time_values = as.numeric(kg$time_values %||% numeric(0)),
     cov_type = as.integer(kg$cov_type %||% 0L), nu = as.numeric(kg$nu %||% 0.5),
-    period = as.numeric(kg$period %||% 1), query = q, draw = isTRUE(draw))
+    period = as.numeric(kg$period %||% 1), query = q, draw = isTRUE(draw),
+    relative_nugget = kg$relative_nugget %||% 0)
 }
 
 # The restriction a projected field carries: the restriction design at the
@@ -773,7 +775,8 @@
     kernel = if (gp) list(time_values = th$temporal_gp_time_values,
                           cov_type = th$temporal_gp_cov_type,
                           nu = th$temporal_gp_nu,
-                          period = th$temporal_gp_period))
+                          period = th$temporal_gp_period,
+                          relative_nugget = th$temporal_gp_relative_nugget))
 }
 
 # A Polya-Gamma Gibbs chain's draws as point cells. Its field columns are the
@@ -899,8 +902,7 @@
 # on: the training coordinates when `newdata` is NULL, else the field's own
 # coordinate columns of `newdata`, standardized as the training ones were.
 #' @keywords internal
-.field_coords_at <- function(object, newdata) {
-  sp <- object$spatial
+.field_coords_at <- function(sp, newdata) {
   cm <- sp$coords_matrix
   if (is.null(newdata)) return(.coords_plain(cm))
   cv <- sp$coord_vars
@@ -910,6 +912,8 @@
          "fitted on: ", paste(miss, collapse = ", "), call. = FALSE)
   }
   nc <- as.matrix(newdata[, cv, drop = FALSE])
+  .check_coords_finite(nc, "newdata coordinates")
+  storage.mode(nc) <- "double"
   if (isTRUE(sp$scale_coords)) {
     ctr <- attr(cm, "scaled:center")
     scl <- attr(cm, "scaled:scale")
@@ -1052,7 +1056,7 @@
       as.matrix(Fr %*% Matrix::t(A))
     },
     hsgp = {
-      inp <- .field_hsgp_inputs(object, src, newdata, comp, cells)
+      inp <- .field_hsgp_inputs(src, newdata, comp, cells)
       basis <- list(phi_basis = inp$prediction)
       sq <- do.call(rbind, inp$spectral)
       u <- unique(cells)
@@ -1083,7 +1087,8 @@
         blk <- comp$block
         nn  <- as.integer(blk$nn %||% sp$nn %||% 10L)
         cty <- as.integer(blk$cov_type %||% gp_cov_type(sp))
-        nc <- .field_coords_at(object, newdata)
+        sites <- .unique_locations(.field_coords_at(sp, newdata))
+        nc <- sites$unique_coords
         u <- unique(cells)
         noise <- if (draw) matrix(stats::rnorm(nrow(Fr) * nrow(nc)), nrow(Fr))
                  else matrix(0, nrow(Fr), nrow(nc))
@@ -1091,7 +1096,7 @@
                           as.integer(match(cells, u) - 1L),
                           .field_theta(src$theta, "sigma2", comp$prefix)[u],
                           .field_theta(src$theta, "phi_gp", comp$prefix)[u],
-                          nn, cty, noise)
+                          nn, cty, noise)[, sites$obs_to_loc, drop = FALSE]
       }
     })
   if (!is.null(comp$restrict)) {
@@ -1115,7 +1120,7 @@
   } else if (is.null(newdata)) {
     Z <- Xu[as.integer(comp$spec$obs_to_loc), , drop = FALSE]
   } else {
-    loc <- .field_fitted_location(.field_coords_at(object, newdata),
+    loc <- .field_fitted_location(.field_coords_at(comp$spec, newdata),
                                   .coords_plain(comp$spec$unique_coords))
     Z <- matrix(0, nrow(newdata), ncol(Xu))
     on <- !is.na(loc)
@@ -1163,7 +1168,7 @@
   shared <- which(vapply(lay$fields, function(comp)
     comp$prefix %in% .axis_prefix(grouped), logical(1)))
   if (length(shared)) eta <- eta + .field_hsgp_sum_at(
-    object, src, newdata, L, cells, draw, lay$fields[shared])
+    src, newdata, L, cells, draw, lay$fields[shared])
   for (comp in lay$fields[setdiff(seq_along(lay$fields), shared)]) {
     eta <- eta + .field_at(object, src, newdata, .field_support(comp, L, cells),
                            cells, draw, comp)

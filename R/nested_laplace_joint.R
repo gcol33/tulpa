@@ -536,7 +536,7 @@
 #'   * `store_Q` (`TRUE` when `prior` carries a block or an arm carries
 #'     random intercepts, else `FALSE`) -- also return the per-grid joint precision Q
 #'     (lower triangle, CSC) as `Q_csc_p_per_grid`, `Q_csc_i_per_grid`,
-#'     `Q_csc_x_per_grid`, `Q_csc_n`. [predict()] reads it for the uncertainty
+#'     `Q_csc_x_per_grid`, `Q_csc_n`. [stats::predict()] reads it for the uncertainty
 #'     of a new row's linear predictor, and callers can compute INLA-style
 #'     total-variance posterior moments (`Var-of-means + Mean-of-Var`) on inner
 #'     latent coordinates such as fixed-effect betas. `FALSE` keeps the fit

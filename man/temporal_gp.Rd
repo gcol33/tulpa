@@ -21,7 +21,7 @@ temporal_gp(
 \arguments{
 \item{time_var}{Name of the time variable in data. Can be a formula
 (e.g., \code{~ year}) or a character string (e.g., \code{"year"}). Should be
-numeric (continuous time) or convertible to numeric.}
+numeric, \code{Date}, or a date-time vector such as \code{POSIXct}.}
 
 \item{cov}{Covariance function: \code{"exponential"} (default, rough),
 \code{"matern"} (tunable smoothness), \code{"gaussian"} (very smooth), or
@@ -32,9 +32,8 @@ numeric (continuous time) or convertible to numeric.}
 \item 0.5: equivalent to exponential (rough)
 \item 1.5: once differentiable (moderate smoothness)
 \item 2.5: twice differentiable (smooth)
-These are the smoothnesses with a closed form; anything between them needs
-a Bessel function of the second kind and is rejected. Ignored for
-non-Matern covariance functions.
+The engine implements these three closed-form kernels.
+Ignored for non-Matern covariance functions.
 }}
 
 \item{period}{Period for periodic covariance (e.g., 12 for monthly, 365 for
@@ -43,8 +42,7 @@ daily data with annual cycle). Only used when \code{cov = "periodic"}.}
 \item{group_var}{Optional name of grouping variable for panel data.
 If provided, separate GPs are estimated for each group.}
 
-\item{shared}{Logical; if TRUE (default), temporal effect enters both
-all processes.}
+\item{shared}{Logical. By default the processes share the temporal effect.}
 
 \item{scale_coords}{Logical; if TRUE (default), time values are scaled to
 unit variance before computing distances. Either way the lengthscale's
@@ -69,10 +67,8 @@ approximation.
 A \code{tulpa_temporal_gp} object
 }
 \description{
-Specify a Gaussian Process (GP) temporal random effect for irregularly-spaced
-or continuous time points. Unlike RW1/RW2/AR1 which assume equally-spaced
-observations, GP temporal effects model correlation as a function of time
-distance.
+Specify a Gaussian process (GP) temporal random effect. Correlation depends
+on elapsed time between observations, including irregularly spaced times.
 
 This is particularly useful for:
 \itemize{
@@ -100,9 +96,8 @@ The correlation function \eqn{C(d; \phi)} depends on time distance \eqn{d}:
 \strong{Implementation}: the exponential kernel (equivalently Matern with
 \code{nu = 0.5}) is an Ornstein-Uhlenbeck process, so its joint density
 factorizes into a first-order Markov chain and evaluates in O(T) with no
-matrix. The other kernels have no finite-dimensional state-space form and
-are evaluated from a dense T x T Cholesky, where T is the number of distinct
-time points.
+matrix. For Matern smoothness 1.5 or 2.5, Gaussian and periodic kernels,
+the engine factors the dense covariance matrix over the T distinct times.
 
 The field is fit on the sampler path: its two hyperparameters
 (\code{log_sigma2_temporal_gp}, \code{logit_phi_temporal_gp}) are sampled jointly with

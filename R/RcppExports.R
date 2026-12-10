@@ -277,6 +277,10 @@ cpp_gp_field_rows <- function(new_coords, unique_coords, field_rows, cell, sigma
     .Call(`_tulpa_cpp_gp_field_rows`, new_coords, unique_coords, field_rows, cell, sigma2_cell, phi_cell, nn, cov_type, noise)
 }
 
+cpp_nngp_prior_precision <- function(coords, nn_idx, nn_dist, nn_order, sigma2, phi, cov_type) {
+    .Call(`_tulpa_cpp_nngp_prior_precision`, coords, nn_idx, nn_dist, nn_order, sigma2, phi, cov_type)
+}
+
 cpp_get_max_threads <- function() {
     .Call(`_tulpa_cpp_get_max_threads`)
 }
@@ -681,7 +685,7 @@ cpp_varying_coef_draws <- function(draws, y, n_trials, X, family, phi = 1.0, sig
     .Call(`_tulpa_cpp_varying_coef_draws`, draws, y, n_trials, X, family, phi, sigma_beta, offset_nullable, re_spec, spatial_spec, temporal_spec, sigma_re_scale, phi2, svc_spec, tvc_spec, zi_spec, svc_coords_new, tvc_new, svc_nn)
 }
 
-cpp_temporal_field_rows <- function(field, n_times, structure, tau, rho, sigma2, phi, time_values, cov_type, nu, period, query, draw) {
-    .Call(`_tulpa_cpp_temporal_field_rows`, field, n_times, structure, tau, rho, sigma2, phi, time_values, cov_type, nu, period, query, draw)
+cpp_temporal_field_rows <- function(field, n_times, structure, tau, rho, sigma2, phi, time_values, cov_type, nu, period, query, draw, relative_nugget = 0.0) {
+    .Call(`_tulpa_cpp_temporal_field_rows`, field, n_times, structure, tau, rho, sigma2, phi, time_values, cov_type, nu, period, query, draw, relative_nugget)
 }
 

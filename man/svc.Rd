@@ -35,13 +35,14 @@ full posterior draws.}
 \value{
 A \code{tulpa_svc_posterior} object containing:
 \itemize{
-\item \code{draws}: Array of posterior draws (draws x locations x terms)
+\item \code{draws}: Array of posterior draws (draws x observations x terms).
+Observations at the same coordinates share a coefficient draw.
 \item \code{coords}: Coordinate matrix
 \item \code{term_names}: Names of SVC terms
 }
 
 \code{summary()} on a \code{tulpa_svc_posterior} returns a \code{tulpa_svc_summary}
-data frame with one row per location and term, holding the observation
+data frame with one row per observation and term, holding the observation
 index, term name, coordinates, and the posterior mean, SD and requested
 quantiles of each spatially varying coefficient.
 }

@@ -306,10 +306,8 @@ validate_temporal_multiscale <- function(temporal, data) {
 #' Gaussian process temporal structure
 #'
 #' @description
-#' Specify a Gaussian Process (GP) temporal random effect for irregularly-spaced
-#' or continuous time points. Unlike RW1/RW2/AR1 which assume equally-spaced
-#' observations, GP temporal effects model correlation as a function of time
-#' distance.
+#' Specify a Gaussian process (GP) temporal random effect. Correlation depends
+#' on elapsed time between observations, including irregularly spaced times.
 #'
 #' This is particularly useful for:
 #' - Irregularly-spaced time series
@@ -318,7 +316,7 @@ validate_temporal_multiscale <- function(temporal, data) {
 #'
 #' @param time_var Name of the time variable in data. Can be a formula
 #'   (e.g., `~ year`) or a character string (e.g., `"year"`). Should be
-#'   numeric (continuous time) or convertible to numeric.
+#'   numeric, `Date`, or a date-time vector such as `POSIXct`.
 #' @param cov Covariance function: `"exponential"` (default, rough),
 #'   `"matern"` (tunable smoothness), `"gaussian"` (very smooth), or
 #'   `"periodic"` (for seasonal patterns).
@@ -326,15 +324,13 @@ validate_temporal_multiscale <- function(temporal, data) {
 #'   - 0.5: equivalent to exponential (rough)
 #'   - 1.5: once differentiable (moderate smoothness)
 #'   - 2.5: twice differentiable (smooth)
-#'   These are the smoothnesses with a closed form; anything between them needs
-#'   a Bessel function of the second kind and is rejected. Ignored for
-#'   non-Matern covariance functions.
+#'   The engine implements these three closed-form kernels.
+#'   Ignored for non-Matern covariance functions.
 #' @param period Period for periodic covariance (e.g., 12 for monthly, 365 for
 #'   daily data with annual cycle). Only used when `cov = "periodic"`.
 #' @param group_var Optional name of grouping variable for panel data.
 #'   If provided, separate GPs are estimated for each group.
-#' @param shared Logical; if TRUE (default), temporal effect enters both
-#'   all processes.
+#' @param shared Logical. By default the processes share the temporal effect.
 #' @param scale_coords Logical; if TRUE (default), time values are scaled to
 #'   unit variance before computing distances. Either way the lengthscale's
 #'   support is placed relative to the spread of the times, and
@@ -369,9 +365,8 @@ validate_temporal_multiscale <- function(temporal, data) {
 #' **Implementation**: the exponential kernel (equivalently Matern with
 #' `nu = 0.5`) is an Ornstein-Uhlenbeck process, so its joint density
 #' factorizes into a first-order Markov chain and evaluates in O(T) with no
-#' matrix. The other kernels have no finite-dimensional state-space form and
-#' are evaluated from a dense T x T Cholesky, where T is the number of distinct
-#' time points.
+#' matrix. For Matern smoothness 1.5 or 2.5, Gaussian and periodic kernels,
+#' the engine factors the dense covariance matrix over the T distinct times.
 #'
 #' The field is fit on the sampler path: its two hyperparameters
 #' (`log_sigma2_temporal_gp`, `logit_phi_temporal_gp`) are sampled jointly with
@@ -508,10 +503,7 @@ validate_temporal_gp <- function(temporal, data) {
     }
   }
 
-  # Check for missing values
-  if (any(is.na(time_vals))) {
-    stop("Time variable contains missing values", call. = FALSE)
-  }
+  .check_time_complete(time_vals, temporal$time_var)
 
   # Scale time values if requested. `period` is a LAG, stated by the user in
   # the raw time units, and the kernel evaluates it against these values -- so

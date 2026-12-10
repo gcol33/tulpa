@@ -6,9 +6,8 @@
 // The exponential kernel is an Ornstein-Uhlenbeck process, so its joint density
 // factorizes into a first-order Markov chain and the prior evaluates in O(T)
 // with no matrix at all. That recursion lives in tulpa_priors_temporal.h and is
-// the fast path. The remaining kernels have no finite-dimensional state-space
-// form, so they are evaluated densely: build the T x T covariance here, factor
-// it, and read the multivariate-normal density off the factor.
+// the fast path. The engine evaluates the other kernels by factoring the
+// covariance matrix over the T distinct times.
 //
 // Only smoothnesses with a closed form are offered. Matern is defined for
 // nu in {0.5, 1.5, 2.5} -- general nu needs a Bessel function of the second
@@ -63,6 +62,10 @@ inline T temporal_cov(double d, const T& sigma2, const T& phi,
         [](const T& x) { return safe_exp(x); });
 }
 
+static inline double temporal_cov_nugget(double variance, double relative_nugget) {
+    return relative_nugget > 0 ? variance * relative_nugget : tulpa_linalg::kNngpNugget;
+}
+
 // Lower Cholesky of the T x T covariance over `time_values`. Returns false when
 // the matrix is not numerically PD, which a caller turns into -Inf rather than
 // a NaN gradient. The jitter matches the NNGP conditional kernels.
@@ -74,8 +77,7 @@ inline bool temporal_cov_chol(const std::vector<double>& time_values,
                               int dense_variant = 0) {
     if (n_times <= 0 || time_values.size() != static_cast<std::size_t>(n_times)) return false;
     const int kind = dense_cov_kind(cov_type, nu);
-    const double nugget = relative_nugget > 0 ? get_value(sigma2) * relative_nugget
-        : tulpa_linalg::kNngpNugget;
+    const double nugget = temporal_cov_nugget(get_value(sigma2), relative_nugget);
     auto& factor = tulpa::device::dense_factor("temporal_gp");
     if (!factor.covariance(time_values, get_value(sigma2), get_value(phi), kind,
                            period, nugget, "temporal_gp", dense_variant)) return false;

@@ -197,7 +197,6 @@ validate_tvc <- function(tvc, data, X) {
   if (!inherits(tvc, "tulpa_tvc")) return(tvc)
 
   N <- nrow(data)
-  p <- ncol(X)
 
   # Check time variable exists
   if (!(tvc$time_var %in% names(data))) {
@@ -276,39 +275,11 @@ validate_tvc <- function(tvc, data, X) {
     tvc$group_index <- rep(1L, N)
   }
 
-  # Resolve TVC terms against design matrix
-  coef_names <- colnames(X)
-  if (is.null(coef_names)) {
-    coef_names <- paste0("V", seq_len(p))
-  }
-
-  if (tvc$terms_spec$type == "index") {
-    tvc_indices <- tvc$terms_spec$indices
-    if (any(tvc_indices < 1 | tvc_indices > p)) {
-      stop(sprintf("TVC term indices must be between 1 and %d", p),
-           call. = FALSE)
-    }
-    tvc_names <- coef_names[tvc_indices]
-
-  } else if (tvc$terms_spec$type == "names") {
-    tvc_indices <- .resolve_varying_coef_columns(
-      tvc$terms_spec$names, has_intercept = FALSE, data, coef_names, "TVC")
-    tvc_names <- coef_names[tvc_indices]
-
-  } else if (tvc$terms_spec$type == "formula") {
-    tt <- terms(tvc$terms_spec$formula)
-    tvc_indices <- .resolve_varying_coef_columns(
-      attr(tt, "term.labels"), has_intercept = attr(tt, "intercept") == 1,
-      data, coef_names, "TVC")
-    tvc_names <- coef_names[tvc_indices]
-  }
-
-  tvc$n_tvc <- length(tvc_indices)
-  tvc$tvc_indices <- tvc_indices
-  tvc$tvc_names <- tvc_names
-
-  # Store design matrix subset for TVC terms
-  tvc$X_tvc <- X[, tvc_indices, drop = FALSE]
+  selected <- .varying_design_terms(tvc$terms_spec, data, X, "TVC")
+  tvc$n_tvc <- length(selected$indices)
+  tvc$tvc_indices <- selected$indices
+  tvc$tvc_names <- selected$names
+  tvc$X_tvc <- X[, selected$indices, drop = FALSE]
 
   # Total TVC parameters = n_times * n_tvc * n_groups
   tvc$n_temporal_params <- tvc$n_times * tvc$n_tvc * tvc$n_groups

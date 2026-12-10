@@ -1,6 +1,7 @@
 // sghmc_sampler.cpp
 // Definitions of the SGHMC and SGLD drivers declared in sghmc_sampler.h.
 
+#include "draw_schedule.h"
 #include <Rcpp.h>
 #include <RcppEigen.h>
 #include "sghmc_sampler.h"
@@ -17,12 +18,8 @@ SGHMCResult run_sghmc_sampler(
     result.success = true;
 
     int n_params = init_params.size();
-    // Post-warmup iterations store when (iter - n_warmup) % n_thin == 0, which
-    // fires ceil(n_post / n_thin) times; a warmup at least as long as the run
-    // stores nothing.
-    const int n_thin = std::max(1, config.n_thin);
-    const int n_post = config.n_iter - config.n_warmup;
-    const int n_save = (n_post > 0) ? ((n_post + n_thin - 1) / n_thin) : 0;
+    const tulpa::DrawSchedule schedule{config.n_warmup, std::max(1, config.n_thin)};
+    const int n_save = schedule.count(config.n_iter);
 
     result.samples.resize(n_save, n_params);
     result.log_lik.resize(n_save);
@@ -66,7 +63,6 @@ SGHMCResult run_sghmc_sampler(
         Rcpp::Rcout << "  Iterations: " << config.n_iter << " (warmup: " << config.n_warmup << ")\n";
     }
 
-    int save_idx = 0;
     double total_accept = 0.0;
 
     for (int iter = 0; iter < config.n_iter; iter++) {
@@ -110,12 +106,11 @@ SGHMCResult run_sghmc_sampler(
         result.epsilon_history.push_back(epsilon);
 
         // Store sample after warmup
-        if (iter >= config.n_warmup && (iter - config.n_warmup) % n_thin == 0) {
+        if (const int save_idx = schedule.row(iter); save_idx >= 0) {
             for (int j = 0; j < n_params; j++) {
                 result.samples(save_idx, j) = state.theta[j];
             }
             result.log_lik[save_idx] = state.log_post;
-            save_idx++;
         }
 
         // Progress
@@ -150,12 +145,8 @@ SGLDResult run_sgld_sampler(
     result.success = true;
 
     int n_params = init_params.size();
-    // Post-warmup iterations store when (iter - n_warmup) % n_thin == 0, which
-    // fires ceil(n_post / n_thin) times; a warmup at least as long as the run
-    // stores nothing.
-    const int n_thin = std::max(1, config.n_thin);
-    const int n_post = config.n_iter - config.n_warmup;
-    const int n_save = (n_post > 0) ? ((n_post + n_thin - 1) / n_thin) : 0;
+    const tulpa::DrawSchedule schedule{config.n_warmup, std::max(1, config.n_thin)};
+    const int n_save = schedule.count(config.n_iter);
 
     result.samples.resize(n_save, n_params);
     result.log_lik.resize(n_save);
@@ -184,7 +175,6 @@ SGLDResult run_sgld_sampler(
         Rcpp::Rcout << "  Iterations: " << config.n_iter << " (warmup: " << config.n_warmup << ")\n";
     }
 
-    int save_idx = 0;
     std::vector<double> grad(n_params);
     std::vector<double> theta_prev = theta;
 
@@ -241,12 +231,11 @@ SGLDResult run_sgld_sampler(
         }
 
         // Store sample after warmup
-        if (iter >= config.n_warmup && (iter - config.n_warmup) % n_thin == 0) {
+        if (const int save_idx = schedule.row(iter); save_idx >= 0) {
             for (int j = 0; j < n_params; j++) {
                 result.samples(save_idx, j) = theta[j];
             }
             result.log_lik[save_idx] = log_post;
-            save_idx++;
         }
 
         // Progress

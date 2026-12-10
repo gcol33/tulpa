@@ -2,6 +2,9 @@
   if (inherits(terms, "formula")) {
     list(type = "formula", formula = terms)
   } else if (is.numeric(terms)) {
+    if (!.valid_one_based_indices(terms, .Machine$integer.max)) {
+      stop("`terms` must contain positive integer column indices.", call. = FALSE)
+    }
     list(type = "index", indices = as.integer(terms))
   } else if (is.character(terms)) {
     list(type = "names", names = terms)
@@ -51,8 +54,22 @@
   unique(idx)
 }
 
-# build_result(info, draws, term_names) constructs the variant-specific
-# posterior object from the (possibly subset) draws and names.
+.varying_design_terms <- function(spec, data, X, kind) {
+  p <- ncol(X)
+  columns <- colnames(X) %||% paste0("V", seq_len(p))
+  if (spec$type == "index") {
+    idx <- spec$indices
+    if (!.valid_one_based_indices(idx, p)) {
+      stop(sprintf("%s term indices must be between 1 and %d", kind, p), call. = FALSE)
+    }
+  } else {
+    tt <- if (spec$type == "formula") terms(spec$formula)
+    labels <- if (is.null(tt)) spec$names else attr(tt, "term.labels")
+    idx <- .resolve_varying_coef_columns(labels, identical(attr(tt, "intercept"), 1L),
+                                         data, columns, kind)
+  }
+  list(indices = idx, names = columns[idx])
+}
 
 # The fit slot a validated field spec lands in. tulpa() attaches every spatial
 # spec at `$spatial` and every temporal one at `$temporal`, so a varying-
@@ -108,10 +125,18 @@
   D <- object$draws
   if (!is.null(rows)) D <- D[rows, , drop = FALSE]
   nn <- as.integer(object$model_inputs$svc_spec$nn %||% 15L)
-  do.call(cpp_varying_coef_draws,
-          c(list(draws = unname(as.matrix(D))), .sampler_model_args(object),
-            list(svc_coords_new = svc_coords, tvc_new = tvc_query,
-                 svc_nn = nn)))
+  sites <- if (!is.null(svc_coords)) .unique_locations(svc_coords)
+  fields <- do.call(cpp_varying_coef_draws,
+                    c(list(draws = unname(as.matrix(D))), .sampler_model_args(object),
+                      list(svc_coords_new = sites$unique_coords, tvc_new = tvc_query,
+                           svc_nn = nn)))
+  if (!is.null(fields$svc) && anyDuplicated(sites$obs_to_loc)) {
+    n <- nrow(sites$unique_coords)
+    offsets <- seq.int(0L, ncol(fields$svc) - 1L, by = n)
+    cols <- as.vector(outer(sites$obs_to_loc, offsets, "+"))
+    fields$svc <- fields$svc[, cols, drop = FALSE]
+  }
+  fields
 }
 
 # The engine's SVC fields as an [n_draws, n_units, n_terms] array: units run

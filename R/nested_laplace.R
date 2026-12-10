@@ -1723,9 +1723,16 @@ tulpa_normalise_weights_safe <- function(lm, what = "grids / data",
        A_p = lapply(csc, `[[`, "p"))
 }
 
-# An NNGP block's neighbour structure as the C++ block builders read it, on
-# either the single-block kernel or the multi-block driver. nn_order is passed
-# 0-based, the convention cpp_laplace_fit_gp also uses.
+.nngp_cov_code <- function(code) {
+  if (is.null(code)) return(gp_cov_type(list(cov = "matern", nu = 2.5)))
+  if (length(code) != 1L || !.valid_integer_vector(code, 0L, 4L)) {
+    stop("`cov_type` must be one integer covariance code from 0 to 4.",
+         call. = FALSE)
+  }
+  as.integer(code)
+}
+
+# Native NNGP block builders take a zero-based site ordering.
 .nl_nngp_field_args <- function(p) {
   n_spatial <- as.integer(p$n_spatial)
   list(
@@ -1735,7 +1742,7 @@ tulpa_normalise_weights_safe <- function(lm, what = "grids / data",
     nn_order  = as.integer((p$nn_order %||% seq_len(n_spatial)) - 1L),
     n_spatial = n_spatial,
     nn        = as.integer(p$nn),
-    cov_type  = as.integer(p$cov_type %||% 2L)  # default Matern-5/2
+    cov_type  = .nngp_cov_code(p$cov_type)
   )
 }
 

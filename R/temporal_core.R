@@ -129,7 +129,7 @@ temporal_rw2 <- function(time_var, group_var = NULL, cyclic = FALSE,
 #' @examples
 #' # Create temporal AR1 specification
 #' temporal_ar1("year")
-#' temporal_ar1("year", group = "site")
+#' temporal_ar1("year", group_var = "site")
 #'
 #' \donttest{
 #' # AR1 temporal correlation
@@ -348,6 +348,10 @@ validate_temporal <- function(temporal, data) {
                         "row %d); every observation needs a time."),
                  time_var, sum(is.na(time_vals)),
                  which(is.na(time_vals))[1L]), call. = FALSE)
+  }
+  if ((is.numeric(time_vals) || inherits(time_vals, c("Date", "POSIXt"))) &&
+      any(!is.finite(as.numeric(time_vals)))) {
+    stop("Time variable '", time_var, "' must contain finite values.", call. = FALSE)
   }
   invisible(TRUE)
 }

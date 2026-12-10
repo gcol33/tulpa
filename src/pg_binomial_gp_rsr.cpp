@@ -85,7 +85,8 @@ Rcpp::List cpp_pg_binomial_gibbs_gp_rsr(
 ) {
     const double prior_beta_sd_value =
         tulpa::read_sigma_beta(prior_beta_sd, "prior_beta_sd");
-  const int n_save = tulpa::pg_n_save(n_iter, n_warmup, thin);
+  const auto schedule = tulpa::pg_draw_schedule(n_iter, n_warmup, thin);
+  const int n_save = schedule.count(n_iter);
   tulpa::PgGibbsCommon C(y, n, X, re_group, n_re_groups, n_save,
                          prior_sigma_re_scale, n_threads, store_eta);
   const int N = C.N;
@@ -116,7 +117,6 @@ Rcpp::List cpp_pg_binomial_gibbs_gp_rsr(
   std::vector<double> Lambda;
   Rcpp::NumericVector w_draw(J);
 
-  int save_idx = 0;
 
   for (int iter = 0; iter < n_iter; iter++) {
     if (verbose && (iter + 1) % 200 == 0) {
@@ -161,7 +161,7 @@ Rcpp::List cpp_pg_binomial_gibbs_gp_rsr(
                                 prior_phi_lower, prior_phi_upper);
 
     // Save draws
-    if (iter >= n_warmup && (iter - n_warmup) % thin == 0) {
+    if (const int save_idx = schedule.row(iter); save_idx >= 0) {
       for (int i = 0; i < N; i++) gp_contrib[i] = w_proj[i];
       C.save(save_idx, gp_contrib.begin());
       for (int s = 0; s < J; s++) {
@@ -175,7 +175,6 @@ Rcpp::List cpp_pg_binomial_gibbs_gp_rsr(
                              prior_sigma_re_scale) +
           tulpa::pg_log_nngp_scale(gp, prior_sigma_gp_U, prior_sigma_gp_alpha,
                                    prior_phi_lower, prior_phi_upper);
-      save_idx++;
     }
 
     if ((iter + 1) % 100 == 0) Rcpp::checkUserInterrupt();

@@ -7,8 +7,7 @@
 # normal and its precision Q_nngp equals K^{-1} exactly. We check
 #   (a) fit$mode[beta] matches the dense reference -> the C++ NNGP kernel the fit
 #       maximizes is the exact GP;
-#   (b) fit$H_beta matches the dense Schur         -> .nngp_precision_Q (the R
-#       reconstruction the marginal SE is built from) equals the fitted precision.
+#   (b) fit$H_beta matches the dense Schur complement over the field.
 
 # Pre-sorted coords so order(coords) == seq_len(n): nn_order is the identity and
 # the obs<->location design Z is I, removing all permutation bookkeeping.
@@ -60,17 +59,55 @@ gp_marginal_reference <- function(y, ntr, X, coords, sigma2, phi) {
   list(beta = th[seq_len(p)], H_beta = XtWX - XtWD %*% solve(DtWD, t(XtWD)))
 }
 
+test_that("NNGP marginal precision uses the fitted diagonal variance", {
+  coords <- cbind(x = c(0, 1, 2), y = c(0, 1, 0))
+  spec <- make_full_nngp_spec(coords)
+  spec$sigma2_gp <- 1e-7
+  spec$phi_gp <- 1
+  X <- cbind(1, c(-1, 0, 1))
+  phi <- 1e-8
+  fit <- tulpa_laplace(y = c(0, 0, 0), n_trials = NULL, re_list = list(),
+                       X = X, family = "gaussian",
+                       phi = phi, spatial = spec)
+  K <- spec$sigma2_gp * exp(-as.matrix(dist(coords)) / spec$phi_gp)
+  diag(K) <- diag(K) + 1e-8 + phi
+  H <- crossprod(X, solve(K, X))
+  expect_lt(max(abs(fit$H_beta - H)) / max(abs(H)), 1e-6)
+})
+
+test_that("NNGP field precision follows the fitted order and empty neighbour sets", {
+  d <- data.frame(x = c(2, 0, 1), y = c(0, 1, 0))
+  spec <- validate_gp(spatial_gp(~ x + y, nn = 2L, scale_coords = FALSE), d)
+  s2 <- 1e-7
+  K <- s2 * exp(-as.matrix(dist(spec$unique_coords)))
+  diag(K) <- diag(K) + 1e-8
+  precision <- function() unname(as.matrix(tulpa:::.nngp_precision_Q(spec, s2, 1)))
+  expect_equal(precision(), unname(solve(K)), tolerance = 1e-10)
+  spec$neighbor_info$nn_idx <- matrix(integer(), 3L, 0L)
+  spec$neighbor_info$nn_dist <- matrix(numeric(), 3L, 0L)
+  expect_equal(precision(), diag(1 / (s2 + 1e-8), 3L))
+})
+
+test_that("nested NNGP inputs resolve the documented Matern default", {
+  coords <- cbind(1:3, 3:1)
+  block <- function(code) tulpa:::.st_spatial_block(
+    "nngp", 1:3, NULL, coords, 2L, code, NULL, NULL, NULL)
+  b <- block(eval(formals(fit_st_nested)$cov_type, environment(fit_st_nested)))
+  expect_identical(b$cov_type, 4L)
+  b$cov_type <- NULL
+  expect_identical(tulpa:::.nl_nngp_field_args(b)$cov_type, 4L)
+  for (code in 0:4) expect_identical(block(code)$cov_type, code)
+  for (bad in list(5L, 1.5, NA_integer_)) {
+    expect_error(block(bad), "cov_type")
+    b$cov_type <- bad
+    expect_error(tulpa:::.nl_nngp_field_args(b), "cov_type")
+  }
+})
+
 skip_on_cran_budget()
 
-test_that(".nngp_cov_fn reads the compiled kernel at every CovType code (#798)", {
+test_that("covariance codes evaluate their closed forms", {
   skip_on_cran_budget()
-  # tulpa::CovType: 0 = exponential, 1 = matern32, 2 = gaussian, 4 = matern52.
-  # .nngp_cov_fn() used to restate these formulas by hand with the PRE-#686
-  # numbering (0/1/2 = exponential/matern32/matern52), so gp_cov_type()'s
-  # code 4 for Matern nu = 2.5 was rejected outright and code 2 would have
-  # silently evaluated Matern 5/2 where the engine means Gaussian. Pinning
-  # against the closed forms keeps the R side from drifting from
-  # inst/include/tulpa/cov_kernel.h again.
   d <- 1; sigma2 <- 1; phi <- 1
   x32 <- sqrt(3) * d / phi
   x52 <- sqrt(5) * d / phi
@@ -81,15 +118,9 @@ test_that(".nngp_cov_fn reads the compiled kernel at every CovType code (#798)",
     `4` = sigma2 * (1 + x52 + x52 * x52 / 3) * exp(-x52)             # matern52
   )
   for (code in c(0L, 1L, 2L, 4L)) {
-    fn <- tulpa:::.nngp_cov_fn(code, sigma2, phi)
-    expect_equal(fn(d), unname(closed[[as.character(code)]]), tolerance = 1e-12)
+    actual <- tulpa:::cpp_gp_cov_value(d, sigma2, phi, code)
+    expect_equal(actual, unname(closed[[as.character(code)]]), tolerance = 1e-12)
   }
-  # matrix input keeps its shape (the NNGP scatter passes a distance matrix).
-  D <- matrix(c(0, 1, 1, 0), 2, 2)
-  fn52 <- tulpa:::.nngp_cov_fn(4L, sigma2, phi)
-  out <- fn52(D)
-  expect_equal(dim(out), dim(D))
-  expect_equal(diag(out), c(sigma2, sigma2))
 })
 
 skip_on_cran()
@@ -120,6 +151,6 @@ test_that("NNGP marginal H_beta matches the exact dense-GP Schur (#225)", {
   ref <- gp_marginal_reference(y, ntr, X, coords, sigma2, phi)
   # (a) same objective -> same mode (kernel Q == exact GP precision).
   expect_lt(max(abs(fit$mode[seq_len(ncol(X))] - ref$beta)), 1e-4)
-  # (b) marginalization matches the dense Schur (jitter 1e-8 is the only gap).
+  # (b) Marginalizing the field yields the dense Schur complement.
   expect_lt(max(abs(fit$H_beta - ref$H_beta)) / max(abs(ref$H_beta)), 1e-4)
 })

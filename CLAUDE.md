@@ -498,9 +498,9 @@ which is why the untemplated copies deleted in #284 were never wired.
 Dispatch is `cov_is_markov()`: exponential (equivalently Matern `nu = 0.5`) is
 an Ornstein-Uhlenbeck process, so its joint density factorizes into a
 first-order Markov chain and evaluates in O(T) with no matrix; Matern 3/2 and
-5/2, Gaussian and periodic have no finite-dimensional state-space form and take
-a dense T x T Cholesky. Matern is closed-form at `nu` in {0.5, 1.5, 2.5} only
-and R rejects the rest at construction (gcol33/tulpa#288 was those choices being
+5/2, Gaussian and periodic use a dense T x T Cholesky in this engine. The
+implemented Matern smoothnesses are `nu` in {0.5, 1.5, 2.5}, and R rejects
+other values at construction (gcol33/tulpa#288 was those choices being
 accepted and then silently run as exponential).
 
 **`temporal_tvc(structure = "gp")` is the same kernel on a COEFFICIENT**

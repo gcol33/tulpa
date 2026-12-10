@@ -18,11 +18,11 @@
     hsgp = .hsgp_nl_block(coords, hsgp_m, hsgp_c, kernel),
     nngp = {
       n_s <- nrow(coords)
-      nn  <- min(as.integer(nn), n_s - 1L)
+      nn  <- min(.check_count(nn, "nn", min = 0L), n_s - 1L)
       b <- .nngp_nl_block(list(unique_coords = coords, n_spatial = n_s,
                                obs_to_loc = spatial_idx),
                           compute_nngp_neighbors(coords, nn), nn)
-      b$cov_type <- as.integer(cov_type)
+      b$cov_type <- .nngp_cov_code(cov_type)
       b
     },
     {
@@ -135,7 +135,8 @@
 #' @param nn Number of nearest neighbours per location, `spatial_type = "nngp"`
 #'   only. Default 10 (clamped to `nrow(coords) - 1`).
 #' @param cov_type Integer NNGP covariance code (`spatial_type = "nngp"` only):
-#'   0 = exponential, 1 = Matern 3/2, 2 = Matern 5/2 (default), 3 = Gaussian.
+#'   0 = exponential, 1 = Matern 3/2, 2 = Gaussian, 3 = spherical,
+#'   4 = Matern 5/2 (the default when `cov_type = NULL`).
 #' @param hsgp_m,hsgp_c Hilbert-space GP basis size per dimension (3 to 50)
 #'   and boundary factor (`>= 1`), `spatial_type = "hsgp"` only -- the
 #'   parameterisation of `spatial_gp(approx = "hsgp")`. A value given is held
@@ -186,7 +187,7 @@ fit_st_nested <- function(y, X, spatial_idx, adjacency, temporal_idx, n_times,
                           re_idx = NULL, n_re_groups = 0L, sigma_re = 1.0,
                           hyperprior = c("proper", "flat"),
                           control = list(),
-                          coords = NULL, nn = 10L, cov_type = 2L,
+                          coords = NULL, nn = 10L, cov_type = NULL,
                           hsgp_m = NULL, hsgp_c = NULL,
                           hsgp_cov = NULL, hsgp_nu = 1.5) {
   tulpa_check_control(control, .CONTROL_KEYS$nested_laplace, "fit_st_nested")

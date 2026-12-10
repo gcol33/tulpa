@@ -71,7 +71,8 @@ Rcpp::List cpp_pg_binomial_gibbs_temporal(
     tulpa::stop("`seasonal_period` must be >= 0; got %d.", {seasonal_period});
   }
 
-  const int n_save = tulpa::pg_n_save(n_iter, n_warmup, thin);
+  const auto schedule = tulpa::pg_draw_schedule(n_iter, n_warmup, thin);
+  const int n_save = schedule.count(n_iter);
   tulpa::pg_check_pc_prior(prior_sigma_trend_U, prior_sigma_trend_alpha, "trend");
   tulpa::pg_check_pc_prior(prior_sigma_seasonal_U, prior_sigma_seasonal_alpha, "seasonal");
   tulpa::pg_check_pc_prior(prior_sigma_short_U, prior_sigma_short_alpha, "short");
@@ -118,7 +119,6 @@ Rcpp::List cpp_pg_binomial_gibbs_temporal(
   std::vector<double> sum_omega_t(n_times, 0.0), sum_resid_t(n_times, 0.0);
   std::vector<double> sum_omega_s(n_seasonal, 0.0), sum_resid_s(n_seasonal, 0.0);
 
-  int save_idx = 0;
 
   for (int iter = 0; iter < n_iter; iter++) {
     if (verbose && (iter + 1) % 200 == 0) {
@@ -354,7 +354,7 @@ Rcpp::List cpp_pg_binomial_gibbs_temporal(
     }
 
     // Save draws
-    if (iter >= n_warmup && (iter - n_warmup) % thin == 0) {
+    if (const int save_idx = schedule.row(iter); save_idx >= 0) {
       for (int i = 0; i < N; i++) {
         const int t = time_idx[i] - 1;
         double temp_eff = 0.0;
@@ -407,7 +407,6 @@ Rcpp::List cpp_pg_binomial_gibbs_temporal(
         lp += tulpa::log_prior_sigma_pc<double>(sigma_short, prior_sigma_short_U, prior_sigma_short_alpha);
       }
       C.log_prob_draws[save_idx] = lp;
-      save_idx++;
     }
 
     if ((iter + 1) % 100 == 0) Rcpp::checkUserInterrupt();

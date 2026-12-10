@@ -86,7 +86,8 @@ A \code{tulpa_svc} object (also of class \code{tulpa_spatial}).
 \description{
 Specify a spatially varying coefficient (SVC): one or more fixed-effect
 coefficients are allowed to vary smoothly over space, with the variation
-governed by a Gaussian process (NNGP or HSGP approximation).
+governed by a nearest-neighbour Gaussian process (NNGP) or a Hilbert-space
+Gaussian process approximation (HSGP).
 }
 \examples{
 # Intercept that varies smoothly over space

@@ -383,7 +383,7 @@
   c(list(
     type             = "nngp",
     coords           = .coords_2col(uc, "gp() / nngp() under a sampler mode")),
-    .nngp_sampler_neighbours(ni, n_loc, spatial$nn),
+    .nngp_sampler_neighbours(ni),
     list(
     obs_to_loc       = as.integer(spatial$obs_to_loc) - 1L,
     cov_type         = gp_cov_type(spatial),
@@ -399,25 +399,19 @@
 }
 
 # The NNGP neighbour structure validate_gp() / validate_svc() computed, in the
-# sampler's index conventions: `nn` neighbours per location (the spec's own
-# count, else the width of the neighbour table), nn_idx / nn_dist as
+# sampler's index conventions: one column per neighbour, nn_idx / nn_dist as
 # [n_loc x nn] matrices, nn_neighbor_dist row-major [i, j1, j2] (omitted when
 # `neighbor_dist = FALSE`), nn_order / nn_order_inv 0-based. Every name carries
 # `suffix`, so one scale of a multi-scale field reads `nn_local`,
 # `nn_idx_local`, ...
 #' @keywords internal
-.nngp_sampler_neighbours <- function(ni, n_loc, nn, suffix = "",
-                                     neighbor_dist = TRUE) {
-  nn <- as.integer(nn %||% ncol(ni$nn_idx))
-  out <- list(
-    nn      = nn,
-    nn_idx  = matrix(as.integer(ni$nn_idx), n_loc, nn),
-    nn_dist = matrix(as.numeric(ni$nn_dist), n_loc, nn))
+.nngp_sampler_neighbours <- function(ni, suffix = "", neighbor_dist = TRUE) {
+  out <- list(nn = ncol(ni$nn_idx), nn_idx = ni$nn_idx, nn_dist = ni$nn_dist)
   if (neighbor_dist) {
     out$nn_neighbor_dist <- as.numeric(aperm(ni$nn_neighbor_dist, c(3, 2, 1)))
   }
   out$nn_order     <- as.integer(ni$nn_order) - 1L
-  out$nn_order_inv <- as.integer(ni$nn_order_inv %||% seq_len(n_loc)) - 1L
+  out$nn_order_inv <- as.integer(ni$nn_order_inv %||% order(ni$nn_order)) - 1L
   names(out) <- paste0(names(out), suffix)
   out
 }
@@ -449,8 +443,8 @@
   c(list(
     type                      = "multiscale",
     coords                    = .coords_2col(uc, "the multiscale GP sampler spec")),
-    .nngp_sampler_neighbours(nil, n_loc, spatial$nn_local, suffix = "_local"),
-    .nngp_sampler_neighbours(nir, n_loc, spatial$nn_regional, suffix = "_regional"),
+    .nngp_sampler_neighbours(nil, suffix = "_local"),
+    .nngp_sampler_neighbours(nir, suffix = "_regional"),
     list(
     obs_to_loc                = as.integer(spatial$obs_to_loc) - 1L,
     cov_type                  = gp_cov_type(spatial),
@@ -609,7 +603,7 @@
     approx          = "nngp",
     coords          = .coords_2col(cm, "svc() under a sampler mode"),
     n_svc           = length(idx)),
-    .nngp_sampler_neighbours(ni, nrow(cm), spatial$nn, neighbor_dist = FALSE),
+    .nngp_sampler_neighbours(ni, neighbor_dist = FALSE),
     list(
     svc_indices     = idx,
     X_svc           = as.numeric(t(Xs)),            # row-major [n_rows x n_svc]

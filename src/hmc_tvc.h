@@ -103,9 +103,9 @@ inline T tvc_log_prior(
 //
 // Dispatch is the same `cov_is_markov()` temporal_gp() takes: the exponential
 // kernel (equivalently Matern nu = 1/2) is an Ornstein-Uhlenbeck process whose
-// density factorizes into an O(T) chain with no matrix; the rest have no
-// finite-dimensional state-space form and take a dense T x T Cholesky. Either
-// way the covariance depends on the COEFFICIENT and not on the group, so it is
+// density factorizes into an O(T) chain. The engine uses a dense T x T
+// Cholesky for the other kernels. The covariance depends on the coefficient
+// and is shared by the groups, so it is
 // built once per j and read by all n_groups blocks -- a dense fit costs
 // n_tvc factorizations per gradient evaluation, not n_tvc * n_groups.
 //

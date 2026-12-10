@@ -579,6 +579,7 @@ unity_hmc.o: \
   hmc_walnuts.cpp \
   mclmc.cpp \
   model_point.cpp \
+  draw_schedule.h \
   hmc_sampler.h \
   ess_sampler.h \
   log_post_impl.h \
@@ -1244,6 +1245,7 @@ unity_pg.o: \
   pg_negbin.h \
   ../inst/include/tulpa/count_math.h \
   elementwise_map.h \
+  draw_schedule.h \
   device_dense.h \
   omp_threads.h \
   pc_prior.h \
@@ -1301,6 +1303,7 @@ unity_samplers.o: \
   hsgp_spectral.h \
   ../inst/include/tulpa/field_setup_api.h \
   restricted_slopes_setup.h \
+  draw_schedule.h \
   sghmc_sampler.h \
   hmc_sampler_decls.h \
   simp/adapt.h \

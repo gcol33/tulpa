@@ -66,7 +66,8 @@ Rcpp::List cpp_pg_binomial_gibbs_multiscale_gp(
 ) {
     const double prior_beta_sd_value =
         tulpa::read_sigma_beta(prior_beta_sd, "prior_beta_sd");
-  const int n_save = tulpa::pg_n_save(n_iter, n_warmup, thin);
+  const auto schedule = tulpa::pg_draw_schedule(n_iter, n_warmup, thin);
+  const int n_save = schedule.count(n_iter);
   tulpa::PgGibbsCommon C(y, n, X, re_group, n_re_groups, n_save,
                          prior_sigma_re_scale, n_threads, store_eta);
   const int N = C.N;
@@ -122,7 +123,6 @@ Rcpp::List cpp_pg_binomial_gibbs_multiscale_gp(
   Rcpp::NumericVector sigma2_regional_draws(n_save);
   Rcpp::NumericVector phi_regional_draws(n_save);
 
-  int save_idx = 0;
 
   for (int iter = 0; iter < n_iter; iter++) {
     if (verbose && (iter + 1) % 200 == 0) {
@@ -154,7 +154,7 @@ Rcpp::List cpp_pg_binomial_gibbs_multiscale_gp(
         regional_contrib.begin());
 
     // Store draws after warmup
-    if (iter >= n_warmup && (iter - n_warmup) % thin == 0) {
+    if (const int save_idx = schedule.row(iter); save_idx >= 0) {
       for (int i = 0; i < N; i++) {
         combined_contrib[i] = local_contrib[i] + regional_contrib[i];
       }
@@ -177,7 +177,6 @@ Rcpp::List cpp_pg_binomial_gibbs_multiscale_gp(
                                    prior_sigma_regional_alpha,
                                    prior_phi_regional_lower,
                                    prior_phi_regional_upper);
-      save_idx++;
     }
 
     if ((iter + 1) % 100 == 0) Rcpp::checkUserInterrupt();

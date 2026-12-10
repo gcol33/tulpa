@@ -179,14 +179,14 @@ test_that("field prediction draws use the summed correlated residual", {
   src <- tulpa:::.field_source_grid(a)
   nd <- data.frame(lon = c(.3, .5, .7), lat = c(.6, .4, .3))
   inp <- lapply(src$layout$fields, function(comp)
-    tulpa:::.field_hsgp_inputs(a, src, nd, comp, 1L))
+    tulpa:::.field_hsgp_inputs(src, nd, comp, 1L))
   p <- tulpa:::cpp_hsgp_sum_projection(lapply(inp, `[[`, "training"),
     lapply(inp, `[[`, "prediction"), lapply(inp, function(p) p$spectral[[1L]]))
   P <- Reduce(`+`, lapply(p, `[[`, "basis"))
   R <- Reduce(`+`, lapply(p, `[[`, "residual_basis"))
   L <- a$modes[rep(1L, 4L), , drop = FALSE]
   set.seed(913L)
-  got <- tulpa:::.field_hsgp_sum_at(a, src, nd, L, rep(1L, 4L), TRUE, src$layout$fields)
+  got <- tulpa:::.field_hsgp_sum_at(src, nd, L, rep(1L, 4L), TRUE, src$layout$fields)
   set.seed(913L)
   expected <- L[, 3:9] %*% t(P) + matrix(rnorm(4L * ncol(R)), 4L) %*% t(R)
   expect_equal(got, expected, tolerance = 1e-12)
