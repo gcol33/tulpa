@@ -16,6 +16,7 @@ LatentBlock make_tgmrf_block(
     const Rcpp::List&                                Q_csc_x_per_grid,
     const Rcpp::NumericVector&                       logdet_Q_per_grid,
     const Rcpp::NumericVector&                       log_pi_theta_per_grid,
+    const Rcpp::List&                                mu_per_grid,
     int                                              block_index
 ) {
     int n_grid_local = Q_csc_p_per_grid.size();
@@ -37,6 +38,13 @@ LatentBlock make_tgmrf_block(
         tulpa::stop("Block %d (type 'tgmrf'): n_latent (%d) must be "
                    "non-negative.", {block_index + 1, size});
     }
+    const bool has_mean = mu_per_grid.size() > 0;
+    if (has_mean && mu_per_grid.size() != n_grid_local) {
+        tulpa::stop("Block %d (type 'tgmrf'): mu_per_grid has length %d, "
+                   "expected one mean per grid point (%d).",
+                   {block_index + 1, static_cast<int>(mu_per_grid.size()),
+                   n_grid_local});
+    }
 
     // Copy CSC triples into C++ vectors so the closures outlive the SEXPs.
     auto Q_p_vec = std::make_shared<std::vector<std::vector<int>>>(n_grid_local);
@@ -44,6 +52,17 @@ LatentBlock make_tgmrf_block(
     auto Q_x_vec = std::make_shared<std::vector<std::vector<double>>>(n_grid_local);
     auto logdet_Q     = std::make_shared<std::vector<double>>(n_grid_local);
     auto log_pi_theta = std::make_shared<std::vector<double>>(n_grid_local);
+    // The prior is N(mu_k, Q_k^-1) on the block's own coordinates, so
+    //   log p(x) = const - 0.5 x'Q x + (Q mu)'x - 0.5 mu'Q mu:
+    // the mean enters as the linear term Q_k mu_k of the gradient and the
+    // constant mu_k'Q_k mu_k of the density, and leaves the Hessian alone.
+    // Both vectors stay empty for a zero-mean block.
+    auto Q_mu     = std::make_shared<std::vector<std::vector<double>>>();
+    auto mu_Q_mu  = std::make_shared<std::vector<double>>();
+    if (has_mean) {
+        Q_mu->resize(n_grid_local);
+        mu_Q_mu->assign(n_grid_local, 0.0);
+    }
 
     for (int k = 0; k < n_grid_local; k++) {
         Rcpp::IntegerVector p_k = Q_csc_p_per_grid[k];
@@ -95,7 +114,38 @@ LatentBlock make_tgmrf_block(
         (*Q_x_vec)[k].assign(x_k.begin(), x_k.end());
         (*logdet_Q)[k]     = logdet_Q_per_grid[k];
         (*log_pi_theta)[k] = log_pi_theta_per_grid[k];
+        if (has_mean) {
+            Rcpp::NumericVector mu_k = mu_per_grid[k];
+            if (static_cast<int>(mu_k.size()) != size) {
+                tulpa::stop("Block %d (type 'tgmrf'): mu_per_grid[[%d]] has "
+                           "length %d, expected n_latent = %d.",
+                           {block_index + 1, k + 1,
+                           static_cast<int>(mu_k.size()), size});
+            }
+            std::vector<double>& b = (*Q_mu)[k];
+            b.assign(size, 0.0);
+            for (int j = 0; j < size; j++) {
+                if (!std::isfinite(mu_k[j])) {
+                    tulpa::stop("Block %d (type 'tgmrf'): mu_per_grid[[%d]][%d] "
+                               "is not finite.",
+                               {block_index + 1, k + 1, j + 1});
+                }
+                for (int idx = p_k[j]; idx < p_k[j + 1]; idx++) {
+                    b[i_k[idx]] += x_k[idx] * mu_k[j];
+                }
+            }
+            double quad = 0.0;
+            for (int j = 0; j < size; j++) quad += mu_k[j] * b[j];
+            (*mu_Q_mu)[k] = quad;
+        }
     }
+
+    // grad += Q_k mu_k over the block, the mean's share of -Q_k (x - mu_k).
+    auto add_mean_gradient = [start, size, has_mean, Q_mu](DenseVec& grad, int k) {
+        if (!has_mean) return;
+        const auto& b = (*Q_mu)[k];
+        for (int j = 0; j < size; j++) grad[start + j] += b[j];
+    };
 
     LatentBlock block;
     block.start = start;
@@ -108,7 +158,8 @@ LatentBlock make_tgmrf_block(
 
     // Dense prior scatter (legacy fallback). Q is stored full (dgCMatrix
     // coerced via generalMatrix); walk every (i, j) once.
-    block.add_prior = [start, size, Q_p_vec, Q_i_vec, Q_x_vec](
+    block.add_prior = [start, size, Q_p_vec, Q_i_vec, Q_x_vec,
+                       add_mean_gradient](
         DenseVec& grad, DenseMat& H,
         const Rcpp::NumericVector& x, int k
     ) {
@@ -124,12 +175,14 @@ LatentBlock make_tgmrf_block(
                 grad[start + i_loc] -= q_ij * xj;
             }
         }
+        add_mean_gradient(grad, k);
     };
 
     // Sparse twin. Q is stored full; lower-triangle-only H writes via
     // SparseHessianBuilder::add (which normalizes orientation internally).
     // Gradient uses the full Q (every (i, j) once).
-    block.add_prior_sparse = [start, size, Q_p_vec, Q_i_vec, Q_x_vec](
+    block.add_prior_sparse = [start, size, Q_p_vec, Q_i_vec, Q_x_vec,
+                              add_mean_gradient](
         SparseHessianBuilder& H, DenseVec& grad,
         const Rcpp::NumericVector& x, int k
     ) {
@@ -147,6 +200,7 @@ LatentBlock make_tgmrf_block(
                 }
             }
         }
+        add_mean_gradient(grad, k);
     };
 
     // Pattern: the UNION over grid points. The builder is initialized once at
@@ -178,8 +232,8 @@ LatentBlock make_tgmrf_block(
         }
     };
 
-    block.log_prior = [start, size, Q_p_vec, Q_i_vec, Q_x_vec,
-                        logdet_Q, log_pi_theta](
+    block.log_prior = [start, size, has_mean, Q_p_vec, Q_i_vec, Q_x_vec,
+                        Q_mu, mu_Q_mu, logdet_Q, log_pi_theta](
         const Rcpp::NumericVector& x, int k
     ) -> double {
         const auto& p_v = (*Q_p_vec)[k];
@@ -193,6 +247,12 @@ LatentBlock make_tgmrf_block(
                 double q_ij  = x_v[idx];
                 quad += x[start + i_loc] * q_ij * xj;
             }
+        }
+        if (has_mean) {
+            const auto& b = (*Q_mu)[k];
+            double cross = 0.0;
+            for (int j = 0; j < size; j++) cross += b[j] * x[start + j];
+            quad += (*mu_Q_mu)[k] - 2.0 * cross;
         }
         return 0.5 * (*logdet_Q)[k]
              - 0.5 * quad

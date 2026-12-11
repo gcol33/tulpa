@@ -8,10 +8,7 @@
   Q <- Matrix::forceSymmetric(Q)
   logdet <- as.numeric(Matrix::determinant(Q, logarithm = TRUE)$modulus)
   Matrix::Cholesky(Q, LDL = FALSE)
-  mu <- if (is.null(block$mu)) numeric(block$n_latent) else block$mu(theta)
-  if (length(mu) != block$n_latent || any(!is.finite(mu))) {
-    stop("`mu(theta)` must have n_latent finite entries.", call. = FALSE)
-  }
+  mu <- .tgmrf_mean(block, theta) %||% numeric(block$n_latent)
   function(W) {
     beta <- W[seq_len(p), , drop = FALSE]
     z <- W[z_cols, , drop = FALSE]

@@ -296,6 +296,18 @@ tgmrf <- function(Q, prior, init,
   )
 }
 
+# A tgmrf block's latent mean at `theta`, NULL for a zero-mean block. The one
+# read of `mu(theta)`: the nested-Laplace cells and the exact joint density
+# both take the mean from here.
+.tgmrf_mean <- function(block, theta) {
+  if (is.null(block$mu)) return(NULL)
+  mu <- block$mu(theta)
+  if (!is.numeric(mu) || length(mu) != block$n_latent || any(!is.finite(mu))) {
+    stop("`mu(theta)` must have n_latent finite entries.", call. = FALSE)
+  }
+  as.numeric(mu)
+}
+
 # The per-axis outer-grid node count of a tgmrf block: NULL (the engine
 # default) or integers >= 2, one per theta axis.
 .tgmrf_check_n_grid <- function(n_grid, theta_dim, arg = "n_grid") {

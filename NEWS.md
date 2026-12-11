@@ -1,5 +1,12 @@
 # tulpa 0.8.0
 
+* A `tgmrf()` or `tgmrf_cpp()` block's mean `mu(theta)` reaches the
+  nested-Laplace solves. The grid, `tulpa_tgmrf()` in every mode and the
+  conditional fits had read the block as zero-mean, so a block with a mean
+  returned the log marginals, the `theta` posterior and the fixed effects of
+  the model without one. The latent coordinates that `latent_effects()`,
+  fitted values and the linear predictor report are the field with its mean
+  (#1305).
 * Grouping terms join their columns by label. `(1 | a/b/c)` expands to `a`,
   `a:b` and `a:b:c`, and `(1 | a:b)` is the crossing of the two columns, for
   numeric identifiers as for factors. A `/` or `:` over anything but column

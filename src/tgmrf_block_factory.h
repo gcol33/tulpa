@@ -8,6 +8,12 @@
 // callbacks; the C++ side never indexes theta_grid for this block (Q_k is
 // fully materialized R-side).
 //
+// Mean. The block's prior is N(mu(theta_k), Q_k^-1) on its own coordinates:
+// `mu_per_grid` holds one length-n_latent mean per grid row, or is empty for a
+// zero-mean block. The latent slots are the field itself, mean included, so
+// every read of the mode (eta, fitted values, field summaries, predictions)
+// carries the mean with no further bookkeeping.
+//
 // Pattern contract. The SparseHessianBuilder is initialized once at fit-
 // time, so the frame it holds is the UNION of the per-grid Q sparsity
 // patterns, assembled by add_prior_pattern below. A grid point whose Q is
@@ -45,6 +51,7 @@ LatentBlock make_tgmrf_block(
     const Rcpp::List&                                Q_csc_x_per_grid,
     const Rcpp::NumericVector&                       logdet_Q_per_grid,
     const Rcpp::NumericVector&                       log_pi_theta_per_grid,
+    const Rcpp::List&                                mu_per_grid,
     int                                              block_index
 );
 

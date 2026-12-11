@@ -1089,11 +1089,13 @@ int build_joint_blocks_of_type(
         Rcpp::List Q_x_list = bs["Q_csc_x_per_grid"];
         Rcpp::NumericVector logdet_Q_v = bs["logdet_Q_per_grid"];
         Rcpp::NumericVector log_pi_v   = bs["log_prior_theta_per_grid"];
+        Rcpp::List mu_list = bs.containsElementNamed("mu_per_grid")
+            ? Rcpp::as<Rcpp::List>(bs["mu_per_grid"]) : Rcpp::List();
 
         tulpa::LatentBlock block = tulpa::make_tgmrf_block(
             latent_offset, size, obs_idx_fn,
             Q_p_list, Q_i_list, Q_x_list,
-            logdet_Q_v, log_pi_v,
+            logdet_Q_v, log_pi_v, mu_list,
             block_index
         );
         blocks.push_back(block);

@@ -2250,7 +2250,7 @@ int cpp_test_tgmrf_block_spec(Rcpp::List bs) {
       /*start=*/0, size,
       [](int, int) -> int { return 1; },
       Q_p_list, Q_i_list, Q_x_list, logdet_Q_v, log_pi_v,
-      /*block_index=*/0);
+      /*mu_per_grid=*/Rcpp::List(), /*block_index=*/0);
   return block.size;
 }
 
@@ -2271,7 +2271,7 @@ Rcpp::List cpp_test_tgmrf_block_pattern(Rcpp::List bs) {
       /*start=*/0, size,
       [](int, int) -> int { return 1; },
       Q_p_list, Q_i_list, Q_x_list, logdet_Q_v, log_pi_v,
-      /*block_index=*/0);
+      /*mu_per_grid=*/Rcpp::List(), /*block_index=*/0);
 
   std::vector<std::pair<int, int>> pat;
   if (block.add_prior_pattern) block.add_prior_pattern(pat);

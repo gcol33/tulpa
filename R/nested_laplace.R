@@ -2073,7 +2073,8 @@ tulpa_normalise_weights_safe <- function(lm, what = "grids / data",
 }
 
 # A tgmrf block's precision at every row of its columns of the outer grid, as
-# CSC triples with log|Q| and log p(theta). Iterating over the block's columns
+# CSC triples with log|Q| and log p(theta), and its mean `mu(theta)` at the
+# same rows when the block declares one. Iterating over the block's columns
 # of the JOINT grid (rather than the block's own grid) is what lets a tgmrf
 # compose with other blocks: where other blocks vary across joint rows and the
 # tgmrf does not, the duplicated Q land at the right joint index. Q and the
@@ -2088,6 +2089,7 @@ tulpa_normalise_weights_safe <- function(lm, what = "grids / data",
   Q_csc_x   <- vector("list", n_cells)
   logdet_Q  <- numeric(n_cells)
   log_pi_th <- numeric(n_cells)
+  mu_cells  <- if (!is.null(p$mu)) vector("list", n_cells)
   use_cpp <- isTRUE(identical(p$backend, "cpp"))
   if (use_cpp) {
     if (is.null(p$cpp_id) || !nzchar(p$cpp_id)) {
@@ -2150,14 +2152,15 @@ tulpa_normalise_weights_safe <- function(lm, what = "grids / data",
            ").", call. = FALSE)
     }
     log_pi_th[k] <- lp
+    if (!is.null(mu_cells)) mu_cells[[k]] <- .tgmrf_mean(p, th)
   }
-  list(
+  c(list(
     Q_csc_p_per_grid         = Q_csc_p,
     Q_csc_i_per_grid         = Q_csc_i,
     Q_csc_x_per_grid         = Q_csc_x,
     logdet_Q_per_grid        = as.numeric(logdet_Q),
     log_prior_theta_per_grid = as.numeric(log_pi_th)
-  )
+  ), if (!is.null(mu_cells)) list(mu_per_grid = mu_cells))
 }
 
 # The registry's response, design and fixed-effect prior (`cargs`) as the one
