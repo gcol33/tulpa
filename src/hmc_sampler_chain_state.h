@@ -12,6 +12,8 @@
 
 #include <Rcpp.h>
 
+#include <tulpa/nuts_select.h>        // SpanSelect, span_select_prob
+
 #include "hmc_sampler_adapt.h"        // DualAveraging
 #include "hmc_sampler_decls.h"        // ModelData, ParamLayout
 #include "hmc_sampler_mass_blocks.h"  // DenseMassMatrix

@@ -44,6 +44,7 @@
 #include <random>
 #include <vector>
 
+#include "nuts_select.h"
 #include "walnuts_config.h"
 
 namespace tulpa {
@@ -237,9 +238,10 @@ template <class C>
 void combine(C& c, int D, bool metropolis, WalnutsSpan& old,
              const WalnutsSpan& added) {
   const double logp_total = log_sum_exp2(old.logp, added.logp);
-  const double log_denominator = metropolis ? old.logp : logp_total;
+  const SpanSelect rule = metropolis ? SpanSelect::BIASED : SpanSelect::UNIFORM;
   std::uniform_real_distribution<double> unif01(0.0, 1.0);
-  if (std::log(unif01(c.rng)) < added.logp - log_denominator) {
+  if (std::log(unif01(c.rng)) <
+      span_select_log_prob(rule, old.logp, added.logp, logp_total)) {
     old.select.theta = added.select.theta;
     old.select.grad = added.select.grad;
     old.select.logp_pos = added.select.logp_pos;

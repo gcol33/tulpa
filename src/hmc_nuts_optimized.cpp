@@ -230,10 +230,11 @@ TreeStats build_tree_fast(
   stats.sum_accept_prob += outer.sum_accept_prob;
   stats.divergent = stats.divergent || outer.divergent;
 
-  // Multinomial sampling
+  // Uniform progressive sampling between the two halves of the subtree
   double new_sum_log_weight = nuts_log_sum_exp(stats.sum_log_weight, outer.sum_log_weight);
-  double accept_prob_outer = std::exp(outer.sum_log_weight - new_sum_log_weight);
-  if (!std::isfinite(accept_prob_outer)) accept_prob_outer = 0.0;
+  const double accept_prob_outer = tulpa::span_select_prob(
+    tulpa::SpanSelect::UNIFORM, stats.sum_log_weight, outer.sum_log_weight,
+    new_sum_log_weight);
 
   std::uniform_real_distribution<double> unif(0.0, 1.0);
   if (unif(rng) < accept_prob_outer) {

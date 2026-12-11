@@ -195,6 +195,7 @@ unity_core.o: \
   hmc_gp_nc.h \
   simp/scheme.h \
   hmc_mass_lowrank.h \
+  ../inst/include/tulpa/nuts_select.h \
   ../inst/include/tulpa/precision_coefficients.h \
   ../inst/include/tulpa/lkj_chol.h \
   spatial_range_prior.h \
@@ -312,6 +313,7 @@ unity_exports.o: \
   temporal_gp_kernel.h \
   simp/scheme.h \
   hmc_mass_lowrank.h \
+  ../inst/include/tulpa/nuts_select.h \
   ../inst/include/tulpa/walnuts_config.h \
   device.h \
   device_dense.h \
@@ -491,6 +493,7 @@ unity_glmm.o: \
   ../inst/include/tulpa/spde_model_data.h \
   simp/scheme.h \
   hmc_mass_lowrank.h \
+  ../inst/include/tulpa/nuts_select.h \
   ../inst/include/tulpa/walnuts_config.h \
   ../inst/include/tulpa/lkj_chol.h \
   ../inst/include/tulpa/device_likelihood.h \
@@ -696,6 +699,7 @@ unity_hmc.o: \
   hmc_hsgp_kernels.h \
   ../inst/include/tulpa/tvc_data.h \
   hmc_mass_lowrank.h \
+  ../inst/include/tulpa/nuts_select.h \
   ../inst/include/tulpa/walnuts_config.h \
   glmm_oracle.h \
   ../inst/include/tulpa/lkj_chol.h \
@@ -893,6 +897,7 @@ unity_laplace.o: \
   temporal_gp_kernel.h \
   simp/scheme.h \
   hmc_mass_lowrank.h \
+  ../inst/include/tulpa/nuts_select.h \
   ../inst/include/tulpa/walnuts_config.h \
   tulpa_priors_re.h \
   tulpa_priors_icar.h \
@@ -1415,6 +1420,7 @@ unity_samplers.o: \
   nngp_cond.h \
   temporal_gp_kernel.h \
   hmc_mass_lowrank.h \
+  ../inst/include/tulpa/nuts_select.h \
   ../inst/include/tulpa/device_math.h \
   ../inst/include/tulpa/precision_coefficients.h \
   tulpa_priors_gp.h \
@@ -1599,6 +1605,7 @@ unity_spatial.o: \
   temporal_gp_kernel.h \
   simp/scheme.h \
   hmc_mass_lowrank.h \
+  ../inst/include/tulpa/nuts_select.h \
   ../inst/include/tulpa/walnuts_config.h \
   ../inst/include/tulpa/device_backend.h \
   sobol_direction_numbers.h \

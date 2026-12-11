@@ -121,7 +121,9 @@ Rcpp::List cpp_test_nuts_resume_kernel(int seed, double epsilon = 0.0) {
       1, 0, 0, 1, seed, false, 1, MassMatrixType::DIAG, 0.85, nullptr, inv, step);
 
   // At depth one the only candidate is one velocity-Verlet step on the
-  // quadratic potential. Its closed-form state and energy define the kernel.
+  // quadratic potential. Its closed-form state and energy define the kernel:
+  // the top-level merge takes the new subtree with probability
+  // min(1, w_new / w_old), biased progressive sampling.
   std::mt19937 rng(seed + 12345);
   std::uniform_real_distribution<double> uniform(0, 1);
   const double jittered = step * (1 + 0.2 * (2 * uniform(rng) - 1));
@@ -142,7 +144,7 @@ Rcpp::List cpp_test_nuts_resume_kernel(int seed, double epsilon = 0.0) {
     H1 += 0.5 * inv[j] * p1[j] * p1[j];
   }
   H1 += potential(q1);
-  const double candidate_prob = 1 / (1 + std::exp(H1 - H0));
+  const double candidate_prob = std::min(1.0, std::exp(H0 - H1));
   const auto expected = uniform(rng) < candidate_prob ? q1 : q0;
   return Rcpp::List::create(
       Rcpp::Named("draw") = resumed.final_position,

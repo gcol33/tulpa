@@ -107,7 +107,7 @@
       std::memcpy(p_sharp_bck_end.data(), p_sharp_init.data(), n_params * sizeof(double));
 
       // Build the NUTS trajectory: grow the tree until a U-turn or max depth,
-      // with the half-relabel, multinomial acceptance, endpoint bookkeeping and
+      // with the half-relabel, biased progressive sampling, endpoint bookkeeping and
       // the 3-juncture generalized-U-turn check. Sets `out_divergent` on any
       // divergent subtree and writes the reached depth to `out_treedepth`.
       auto run_trajectory = [&](double eps_local, auto& mass_metric,
@@ -155,17 +155,13 @@
           }
 
           if (!subtree.stop) {
-            // Multinomial acceptance
+            // Biased progressive sampling: the completed subtree is weighed
+            // against the trajectory it joins, not against the merged one.
             double log_sum_weight_subtree = subtree.sum_log_weight;
             double new_sum_log_weight = nuts_log_sum_exp(sum_log_weight, log_sum_weight_subtree);
-
-            double accept_prob_subtree;
-            if (log_sum_weight_subtree > new_sum_log_weight) {
-              accept_prob_subtree = 1.0;
-            } else {
-              accept_prob_subtree = std::exp(log_sum_weight_subtree - new_sum_log_weight);
-            }
-            if (!std::isfinite(accept_prob_subtree)) accept_prob_subtree = 0.0;
+            const double accept_prob_subtree = tulpa::span_select_prob(
+              tulpa::SpanSelect::BIASED, sum_log_weight, log_sum_weight_subtree,
+              new_sum_log_weight);
 
             std::uniform_real_distribution<double> unif01(0.0, 1.0);
             if (unif01(rng) < accept_prob_subtree) {

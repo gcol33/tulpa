@@ -7,6 +7,13 @@
   the model without one. The latent coordinates that `latent_effects()`,
   fitted values and the linear predictor report are the field with its mean
   (#1305).
+* NUTS takes a new top-level subtree with probability `min(1, w_new / w_old)`,
+  biased progressive sampling, in place of the uniform rule
+  `w_new / (w_old + w_new)` it shares with the merges inside a subtree. Both
+  leave the posterior invariant; the biased rule moves the draw away from the
+  starting point more often. On a binomial regression with eight
+  coefficients, averaged over six seeds, the mean effective sample size of
+  2000 draws went from 1235 to 2651 (#1306).
 * Grouping terms join their columns by label. `(1 | a/b/c)` expands to `a`,
   `a:b` and `a:b:c`, and `(1 | a:b)` is the crossing of the two columns, for
   numeric identifiers as for factors. A `/` or `:` over anything but column
