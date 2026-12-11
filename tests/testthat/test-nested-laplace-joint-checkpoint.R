@@ -207,6 +207,46 @@ test_that("resume onto a changed adjacency is rejected (fingerprint)", {
                       as.numeric(fit_chain$log_marginal))), 1e-6)
 })
 
+test_that("resume onto a changed offset, prior or dispersion is rejected (fingerprint)", {
+    # Each of these moves every cell's mode at an unchanged response, design
+    # and grid, so the per-cell keys still match.
+    sim <- .ck_sim_joint(seed = 23L)
+    prior <- c(list(type = "icar", sigma_grid = c(0.4, 0.6, 0.8)), sim$adj)
+    N <- length(sim$responses$occ$y)
+    changed <- list(
+        offset     = function(r) { r$occ$offset <- rep(0.7, N); r },
+        beta_prior = function(r) {
+            r$occ$beta_prior <- list(mean = c(0, 0), sd = c(0.05, 0.05)); r
+        },
+        phi        = function(r) { r$pos$phi <- 2 * r$pos$phi; r },
+        sigma_re   = function(r) {
+            r$occ$re_idx <- rep(1:4, length.out = N); r$occ$n_re_groups <- 4L
+            r$occ$sigma_re <- 0.3; r
+        }
+    )
+    for (what in names(changed)) {
+        base <- sim
+        if (what == "sigma_re") {
+            base$responses$occ$re_idx <- rep(1:4, length.out = N)
+            base$responses$occ$n_re_groups <- 4L
+        }
+        other <- base
+        other$responses <- changed[[what]](base$responses)
+        path <- tempfile(fileext = ".ckpt")
+        .ck_fit(base, prior,
+                control = list(checkpoint = list(path = path, resume = FALSE)))
+        expect_error(
+            .ck_fit(other, prior,
+                    control = list(checkpoint = list(path = path, resume = TRUE))),
+            "fingerprint", info = what
+        )
+        unlink(path)
+        expect_gt(max(abs(as.numeric(.ck_fit(other, prior)$log_marginal) -
+                          as.numeric(.ck_fit(base, prior)$log_marginal))), 1e-6,
+                  label = what)
+    }
+})
+
 test_that("resume onto a promoted copy block is rejected (fingerprint)", {
     # Promoting an arm to a copy block rescales that arm's field contribution
     # through arm_scale, so every cell's result moves; the copy map was not in

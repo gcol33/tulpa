@@ -1695,8 +1695,8 @@ Rcpp::List cpp_nested_laplace_joint_multi(
 
     // Grid-cell checkpoint/resume. Built only when the R
     // front door supplied a path. The fingerprint folds in everything that
-    // changes a cell's result given its hyperparameter coordinate -- the per-
-    // arm responses + designs, the axis layout, the solver settings, and the
+    // changes a cell's result given its hyperparameter coordinate -- the arms
+    // as the R front door built them, the axis layout, the solver settings, and the
     // latent structure itself (the whole blocks_spec plus the copy map) -- so
     // a resume onto a checkpoint written for different data, a different
     // adjacency or a different block layout errors rather than returning a
@@ -1717,24 +1717,12 @@ Rcpp::List cpp_nested_laplace_joint_multi(
         if (axis_offsets.size() > 0)
             fp.fold(&axis_offsets[0], axis_offsets.size() * sizeof(int));
         fp.fold_str(cell_coupling_name);
-        for (int k = 0; k < n_arms; k++) {
-            const tulpa::ParsedArm& pa = parsed[k];
-            const tulpa::JointArm&  a  = arms[k];
-            fp.fold_pod(a.N);
-            fp.fold_pod(pa.p);
-            fp.fold_pod(pa.n_re_groups);
-            fp.fold_str(a.family);
-            // Per-observation RE group assignment changes each cell's mode /
-            // log_marginal, so fingerprint it alongside n_re_groups (the count).
-            if (pa.re_idx.size()) fp.fold(pa.re_idx.begin(),
-                                          (std::size_t)pa.re_idx.size() * sizeof(double));
-            if (a.y.size())        fp.fold(a.y.begin(),
-                                           (std::size_t)a.y.size() * sizeof(double));
-            if (pa.X.size())       fp.fold(pa.X.begin(),
-                                           (std::size_t)pa.X.size() * sizeof(double));
-            if (a.n_trials.size()) fp.fold(a.n_trials.begin(),
-                                           (std::size_t)a.n_trials.size() * sizeof(int));
-        }
+        // Every arm whole: the response and its trial counts, the design, the
+        // offset, the observation weights, the fixed-effect prior, the
+        // random-effect map and scale, the dispersions and the censoring or
+        // truncation bounds each move every cell's mode and log-marginal.
+        fp.fold_pod(n_arms);
+        tulpa::fold_sexp(fp, arms_list);
         // The latent structure: adjacency, unit / time counts, type strings,
         // cyclic flags, the BYM2 mixing scale -- everything a block factory
         // reads off its spec, folded whole rather than field by field. The copy
