@@ -183,6 +183,13 @@ public:
         }
     }
 
+    // Append the same bytes to every key: a property of the whole call that
+    // decides what each cell's record holds, so a record written under one
+    // request is not read back under another.
+    void add_tag(const std::string& tag) {
+        for (std::string& key : keys_) key.append(tag);
+    }
+
     void add_axis(const std::vector<double>& col) {
         // A degenerate (constant) axis carries no per-cell values -- e.g. rw1 /
         // rw2 pass an empty rho_grid. It contributes nothing to the keys;

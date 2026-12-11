@@ -1701,9 +1701,19 @@ Rcpp::List cpp_nested_laplace_joint_multi(
     // a resume onto a checkpoint written for different data, a different
     // adjacency or a different block layout errors rather than returning a
     // stale result. The per-cell key is the raw bytes of that cell's coordinate
-    // (its theta_grid row plus any per-arm phi-grid value), so refinement-pass
+    // (its theta_grid row plus any per-arm phi-grid value) and the payload the
+    // call asks for (nl_cell_request_tag), so refinement-pass
     // cells append under their own keys and a resumed run hits every previously
     // completed cell regardless of order.
+    // The per-cell linear predictor and its within-cell variance are the pair a
+    // predictive read draws a replicate from (`.tulpa_eta_draws_grid()`), and
+    // the predictor is attachable only at ONE arm -- a multi-arm fit has one
+    // eta per arm and no single [n_grid x N] matrix to carry them in. So the
+    // variance, a real per-cell solve sweep, is asked for exactly where the
+    // mean it belongs to is stored, and `control$fitted_var` can still decline
+    // it (gcol33/tulpa#850).
+    const bool want_eta_var = compute_fitted_var && arms.size() == 1u;
+
     std::unique_ptr<tulpa::GridCheckpoint> ckpt;
     if (!checkpoint_path.empty()) {
         tulpa::Fingerprint fp;
@@ -1745,6 +1755,9 @@ Rcpp::List cpp_nested_laplace_joint_multi(
         for (int a = 0; a < n_arms; a++)
             if (phi_overrides.active(a))
                 kb.add_axis(phi_overrides.values[a].data());
+        kb.add_tag(tulpa::nl_cell_request_tag(want_eta_var, store_Q,
+                                              compute_skew, skew_idx, debias,
+                                              cila));
         ckpt.reset(new tulpa::GridCheckpoint(checkpoint_path, fp.value(),
                                              kb.take()));
     }
@@ -1758,14 +1771,6 @@ Rcpp::List cpp_nested_laplace_joint_multi(
     tulpa::CilaOptions cila_opts;
     const tulpa::CilaOptions* cila_ptr = tulpa::unwrap_cila(cila, cila_opts);
 
-    // The per-cell linear predictor and its within-cell variance are the pair a
-    // predictive read draws a replicate from (`.tulpa_eta_draws_grid()`), and
-    // the predictor is attachable only at ONE arm -- a multi-arm fit has one
-    // eta per arm and no single [n_grid x N] matrix to carry them in. So the
-    // variance, a real per-cell solve sweep, is asked for exactly where the
-    // mean it belongs to is stored, and `control$fitted_var` can still decline
-    // it (gcol33/tulpa#850).
-    const bool want_eta_var = compute_fitted_var && arms.size() == 1u;
 
     Rcpp::List out = tulpa::run_multi_block_nested_laplace_joint(
         n_grid, arms, parsed, blocks, n_x_after_re,

@@ -120,7 +120,11 @@ struct NlEntryRun {
         : ckpt(make_nl_grid_checkpoint(
               in.checkpoint_path, struct_seed, in.max_iter, in.tol,
               in.y, in.n_trials, in.X, in.re_idx, in.n_re_groups, in.sigma_re,
-              in.family, in.phi, in.beta_prior, ckpt_axes, in.offset)),
+              in.family, in.phi, in.beta_prior, ckpt_axes,
+              nl_cell_request_tag(in.compute_fitted_var, in.store_Q,
+                                  in.compute_skew, in.skew_idx, in.debias,
+                                  in.cila),
+              in.offset)),
           skew_idx_ptr(unwrap_skew_idx(in.compute_skew, in.skew_idx,
                                        skew_idx_vec)),
           debias_req(in.debias),

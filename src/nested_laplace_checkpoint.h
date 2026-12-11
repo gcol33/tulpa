@@ -260,6 +260,30 @@ private:
     Fingerprint fp_;
 };
 
+// The payload a call asks each cell to carry beyond its log-marginal and mode:
+// the per-row predictive variance, the stored precision, the inner skewness at
+// the probed coordinates, the subspace debias and the corrected integrated
+// Laplace. The inputs fold into the fingerprint; this goes into every cell's
+// KEY, because the kernel calls of one fit share a checkpoint and differ in
+// what they ask for. A record stored by a call that skipped the variance is
+// then not read back as the cell of a call that wants it, which would report
+// that cell as if it had none.
+inline std::string nl_cell_request_tag(
+    bool eta_var, bool store_Q, bool compute_skew,
+    const Rcpp::Nullable<Rcpp::IntegerVector>& skew_idx,
+    const Rcpp::Nullable<Rcpp::List>& debias,
+    const Rcpp::Nullable<Rcpp::List>& cila) {
+    Fingerprint fp;
+    fp.fold_pod(eta_var);
+    fp.fold_pod(store_Q);
+    fp.fold_pod(compute_skew);
+    if (compute_skew) fold_sexp(fp, skew_idx.get());
+    fold_sexp(fp, debias.get());
+    fold_sexp(fp, cila.get());
+    const std::uint64_t h = fp.value();
+    return std::string(reinterpret_cast<const char*>(&h), sizeof(h));
+}
+
 // Build a checkpoint for a single-arm nested-Laplace kernel (the
 // run_multi_block_nested_laplace / sparse_impl callers: icar, bym2, car_proper,
 // temporal, the ST variants, nngp, hsgp). `struct_seed` is a per-kernel
@@ -285,6 +309,8 @@ std::unique_ptr<GridCheckpoint> make_nl_grid_checkpoint(
     // the same prior written out share a fingerprint.
     const BetaPrior& beta_prior,
     const std::vector<Rcpp::NumericVector>& grid_axes,
+    // nl_cell_request_tag() of the call, appended to every key.
+    const std::string& request_tag,
     // Per-observation inputs a caller may or may not carry. Both move every
     // cell's mode and log-marginal, so two runs differing only in one of them
     // must not share a fingerprint.

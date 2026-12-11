@@ -389,3 +389,35 @@ test_that("a recentred front-door nested fit checkpoints and resumes", {
   expect_equal(coef(f2), coef(f1), tolerance = 1e-9)
   expect_equal(file.size(path), sz)  # the resume re-solved nothing
 })
+
+test_that("a resume that asks for the per-row variance re-solves cells stored without it", {
+  # The kernel calls of one fit share the file and differ in what they ask a
+  # cell for; a record written without the per-row predictive variance read
+  # back by a call that wants it reported that cell as having none.
+  set.seed(19L)
+  n_s <- 14L; N <- 110L
+  adj <- .ck_chain_adj(n_s)
+  w <- as.numeric(arima.sim(n = n_s, list(ar = 0.5))) * 0.7; w <- w - mean(w)
+  sidx <- sample(n_s, N, replace = TRUE); x <- rnorm(N)
+  y <- rbinom(N, 1, plogis(0.2 + 0.6 * x + w[sidx]))
+  X <- cbind(1, x)
+  prior <- c(list(type = "icar", tau_grid = 1 / c(0.6, 1.0, 1.6)^2,
+                  spatial_idx = sidx), adj)
+  fit <- function(fv, ck = NULL) {
+    ctrl <- list(diagnose_k = FALSE, fitted_var = fv)
+    if (!is.null(ck)) ctrl$checkpoint <- ck
+    tulpa_nested_laplace(y = y, n_trials = rep(1L, N), X = X, prior = prior,
+                         family = "binomial", control = ctrl)
+  }
+  path <- tempfile(fileext = ".ckpt"); on.exit(unlink(path), add = TRUE)
+  f_plain <- fit(TRUE)
+  fit(FALSE, list(path = path, resume = FALSE))
+  f_re <- fit(TRUE, list(path = path, resume = TRUE))
+  expect_equal(dim(f_re$fitted_eta_var), dim(f_plain$fitted_eta_var))
+  expect_equal(f_re$fitted_eta_var, f_plain$fitted_eta_var, tolerance = 1e-9)
+  expect_equal(f_re$log_marginal, f_plain$log_marginal, tolerance = 1e-9)
+  # The same request still resumes from the file.
+  f_again <- fit(TRUE, list(path = path, resume = TRUE))
+  expect_gt(f_again$checkpoint_n_loaded, 0)
+  expect_equal(f_again$fitted_eta_var, f_plain$fitted_eta_var, tolerance = 1e-9)
+})

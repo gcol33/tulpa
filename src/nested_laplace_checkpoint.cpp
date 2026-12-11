@@ -19,7 +19,7 @@ std::unique_ptr<GridCheckpoint> make_nl_grid_checkpoint(
     const std::string& family, double phi,
     const BetaPrior& beta_prior,
     const std::vector<Rcpp::NumericVector>& grid_axes,
-
+    const std::string& request_tag,
     Rcpp::Nullable<Rcpp::NumericVector> offset,
     Rcpp::Nullable<Rcpp::NumericVector> weights) {
     if (path.empty()) return nullptr;
@@ -66,6 +66,7 @@ std::unique_ptr<GridCheckpoint> make_nl_grid_checkpoint(
         }
     }
     fp.fold_pod(n_axes);
+    kb.add_tag(request_tag);
     return std::unique_ptr<GridCheckpoint>(
         new GridCheckpoint(path, fp.value(), kb.take()));
 }
