@@ -353,35 +353,28 @@ Rcpp::List cpp_nested_laplace_spde(
         use_rational, rat_poles, rat_weights
     ));
 
-    // Grid-cell checkpoint/resume. Structure fingerprint folds
-    // the SPDE FEM operators (A, C0, G1), nu, and any rational coefficients;
-    // keys are the paired (range, sigma) grid coordinates.
+    // Grid-cell checkpoint/resume. The structural fingerprint folds the SPDE
+    // FEM operators (A, C0, G1), nu and any rational coefficients; the keys are
+    // the paired (range, sigma) grid coordinates.
     tulpa::Fingerprint sfp;
     sfp.fold_str("spde");
     sfp.fold_pod(n_mesh);
     sfp.fold_pod(nu);
-    if (A_x.size())     sfp.fold(A_x.begin(),    (std::size_t)A_x.size() * sizeof(double));
-    if (A_i.size())     sfp.fold(A_i.begin(),    (std::size_t)A_i.size() * sizeof(int));
-    if (A_p.size())     sfp.fold(A_p.begin(),    (std::size_t)A_p.size() * sizeof(int));
-    if (C0_diag.size()) sfp.fold(C0_diag.begin(),(std::size_t)C0_diag.size() * sizeof(double));
-    if (G1_x.size())    sfp.fold(G1_x.begin(),   (std::size_t)G1_x.size() * sizeof(double));
-    if (G1_i.size())    sfp.fold(G1_i.begin(),   (std::size_t)G1_i.size() * sizeof(int));
-    if (G1_p.size())    sfp.fold(G1_p.begin(),   (std::size_t)G1_p.size() * sizeof(int));
+    sfp.fold_rvec(A_x);
+    sfp.fold_rvec(A_i);
+    sfp.fold_rvec(A_p);
+    sfp.fold_rvec(C0_diag);
+    sfp.fold_rvec(G1_x);
+    sfp.fold_rvec(G1_i);
+    sfp.fold_rvec(G1_p);
     sfp.fold_pod(use_rational);
-    if (!rat_poles.empty())   sfp.fold(rat_poles.data(),   rat_poles.size() * sizeof(double));
-    if (!rat_weights.empty()) sfp.fold(rat_weights.data(), rat_weights.size() * sizeof(double));
-    // The shared entry bundle and its runner, the way the other ten grid
-    // entries reach their driver. This one hand-rolled the call, so it
-    // hardcoded prune_tol = 0.0 and passed neither the subspace debias, CILA
-    // nor a screen depth: control$prune / $prune_tol / $screen_iters and the
-    // debias were all unreachable on the SPDE grid, and a knob added to the
-    // bundle would not have reached it either (gcol33/tulpa#699).
-    // TULPA_NL_ENTRY_INPUTS is argument-free by design -- it assigns member by
-    // member in one token sequence, so an entry cannot bind the wrong local --
-    // and it reads the trials vector as `n`, the name the other eleven grid
-    // entries give that argument. This entry's R-facing name is `n_trials` and
-    // stays that way: it is passed by name from the SPDE fixtures, which hand
-    // the SAME list to cpp_laplace_fit_spde(), where `n_trials` is correct.
+    sfp.fold_vec(rat_poles);
+    sfp.fold_vec(rat_weights);
+    // The shared entry bundle and its runner. TULPA_NL_ENTRY_INPUTS is
+    // argument-free -- it assigns member by member in one token sequence, so an
+    // entry cannot bind the wrong local -- and reads the trials vector as `n`.
+    // This entry's R-facing name stays `n_trials`: the SPDE fixtures hand the
+    // same argument list to cpp_laplace_fit_spde(), where that is the name.
     const Rcpp::IntegerVector& n = n_trials;
     tulpa::NlEntryInputs nl_in = TULPA_NL_ENTRY_INPUTS;
 
