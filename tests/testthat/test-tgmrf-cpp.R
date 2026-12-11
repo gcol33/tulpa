@@ -234,3 +234,29 @@ test_that("tgmrf_cpp() recovers theta across seeds and stays R-equivalent", {
   # the compiled path recovers log(sigma) (median bias within the Poisson-AR1 band)
   expect_lt(abs(stats::median(ls_hat) - log(sigma_true)), 0.5)
 })
+
+test_that("the tgmrf_cpp compile cache keys on every exported header", {
+  # <tulpa/tgmrf.h> reaches the AD arena and the ModelData headers through its
+  # includes; a change to any of them has to miss the cache, since sourceCpp()
+  # itself only rebuilds on a change to the source file.
+  inc <- system.file("include", package = "tulpa")
+  tmp <- tempfile("tgmrf-inc-")
+  dir.create(tmp)
+  on.exit(unlink(tmp, recursive = TRUE), add = TRUE)
+  file.copy(file.path(inc, "tulpa"), tmp, recursive = TRUE)
+  src <- tempfile(fileext = ".cpp")
+  writeLines("#include <tulpa/tgmrf.h>", src)
+  on.exit(unlink(src), add = TRUE)
+  key <- function() tulpa:::.tgmrf_cpp_cache_key(src, tmp)
+  k0 <- key()
+  expect_identical(key(), k0)
+  for (h in c("autodiff_arena.h", "gp_data.h")) {
+    f <- file.path(tmp, "tulpa", h)
+    expect_true(file.exists(f))
+    old <- readBin(f, "raw", file.size(f))
+    writeBin(c(old, charToRaw("// edited\n")), f)
+    expect_false(identical(key(), k0), info = h)
+    writeBin(old, f)
+  }
+  expect_identical(key(), k0)
+})

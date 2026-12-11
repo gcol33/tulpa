@@ -1,5 +1,10 @@
 # tulpa 0.8.0
 
+* `tgmrf_cpp()` recompiles when any header under tulpa's `include/tulpa/`
+  changes. The compile cache was keyed on `model_data.h` and `tgmrf.h` alone,
+  so after an edit to a header they include (the AD arena, the data headers
+  behind `ModelData`) a cached DLL built against the old header was loaded.
+
 * A `tgmrf()` or `tgmrf_cpp()` block's mean `mu(theta)` reaches the
   nested-Laplace solves. The grid, `tulpa_tgmrf()` in every mode and the
   conditional fits had read the block as zero-mean, so a block with a mean

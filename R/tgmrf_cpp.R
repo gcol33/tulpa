@@ -18,7 +18,7 @@
 #' @inheritParams tgmrf
 #' @param cpp_file Absolute path to the user's `.cpp` file. The file is
 #'   compiled via [Rcpp::sourceCpp()]. The cache key includes the source
-#'   contents and tulpa's registration and ABI headers.
+#'   contents and every header tulpa exports under `include/tulpa/`.
 #' @param id Character: the stable id used as the registry key. Must match
 #'   the first argument of `TULPA_REGISTER_TGMRF` in the user's `.cpp`.
 #' @param init,mu,graph,grid_span,obs_idx,name,n_grid Same arguments as
@@ -93,9 +93,8 @@ tgmrf_cpp <- function(cpp_file, id, init,
   if (!nzchar(inst_inc) || !dir.exists(inst_inc)) {
     stop("Cannot locate tulpa's inst/include directory.", call. = FALSE)
   }
-  headers <- file.path(inst_inc, "tulpa", c("model_data.h", "tgmrf.h"))
-  key <- .fit_cache_hash(unname(tools::md5sum(c(cpp_file, headers))))
-  cache_dir <- file.path(cache_dir, paste0("tgmrf-", key))
+  cache_dir <- file.path(cache_dir,
+                         paste0("tgmrf-", .tgmrf_cpp_cache_key(cpp_file, inst_inc)))
   if (!dir.exists(cache_dir)) dir.create(cache_dir, recursive = TRUE, showWarnings = FALSE)
   prev_flags <- Sys.getenv("PKG_CPPFLAGS", unset = NA)
   add_flag <- paste0('-I"', inst_inc, '"')
@@ -263,4 +262,18 @@ tulpa_cache_clear <- function(older_than = 0) {
 
 .tulpa_tgmrf_eval_mu <- function(id, theta) {
   cpp_tgmrf_eval_mu(id, as.numeric(theta))
+}
+
+
+# The compile-cache key of a tgmrf_cpp() source: its contents and those of
+# every header under `<inst_inc>/tulpa/`, the tree `<tulpa/tgmrf.h>` reaches
+# through its includes (the AD arena, ModelData and the data headers behind
+# it). Rcpp::sourceCpp() rebuilds on a change to the source file alone, so a
+# header left out of the key leaves a DLL compiled against the old header in
+# the cache.
+#' @keywords internal
+.tgmrf_cpp_cache_key <- function(cpp_file, inst_inc) {
+  headers <- sort(list.files(file.path(inst_inc, "tulpa"), recursive = TRUE,
+                             full.names = TRUE))
+  .fit_cache_hash(unname(tools::md5sum(c(cpp_file, headers))))
 }

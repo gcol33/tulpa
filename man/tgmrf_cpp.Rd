@@ -22,7 +22,7 @@ tgmrf_cpp(
 \arguments{
 \item{cpp_file}{Absolute path to the user's \code{.cpp} file. The file is
 compiled via \code{\link[Rcpp:sourceCpp]{Rcpp::sourceCpp()}}. The cache key includes the source
-contents and tulpa's registration and ABI headers.}
+contents and every header tulpa exports under \verb{include/tulpa/}.}
 
 \item{id}{Character: the stable id used as the registry key. Must match
 the first argument of \code{TULPA_REGISTER_TGMRF} in the user's \code{.cpp}.}
