@@ -504,10 +504,14 @@ format_re_lhs <- function(re) {
 #'
 #' @param formula A formula object (e.g., `y ~ x + (1 | group)`)
 #' @param data Optional data frame. When supplied, a `.` among the fixed
-#'   effects is expanded to every column of `data` the formula does not name
-#'   elsewhere (the response, grouping factors, the columns of `s()`,
-#'   `spatial()`, `temporal()` and offset terms), as `stats::terms()` reads it.
-#'   The expanded formula is returned as `original`.
+#'   effects is expanded to every column of `data` except the ones the formula
+#'   gives another role: the response, the grouping factors of random-effect
+#'   terms, and the columns named inside `s()`, `spatial()`, `temporal()`,
+#'   `latent()` and `offset()` terms. A column that an ordinary fixed-effect
+#'   term or a random slope also names stays part of the expansion, as in
+#'   `lm()`: `y ~ . + I(x^2)` keeps the linear `x`, and `y ~ . + (1 + x | g)`
+#'   keeps the fixed effect of `x`. The expanded formula is returned as
+#'   `original`.
 #' @return A list with:
 #'   - `response`: character, the response variable label (`NULL` if none)
 #'   - `response_expr`: language object, the response (`NULL` if none); for
@@ -802,9 +806,30 @@ tulpa_parse_formula <- function(formula, data = NULL) {
 # other call (`log(.)`, `s(.)`) or inside a random-effect bar is not.
 .FORMULA_TERM_OPS <- c("+", "-", ":", "*", "/", "^", "%in%", "(")
 
+# The calls whose arguments name columns in a role other than a fixed-effect
+# covariate: a smoother's covariate, a field's unit or time index, a latent
+# block, an offset.
+.DOT_RESERVING_TERMS <- c("s", "spatial", "temporal", "latent", "offset")
+
+# The columns a formula gives a role that `.` does not stand for: the response
+# (and its censoring / truncation bounds), the grouping factor of every
+# random-effect bar, and whatever a `.DOT_RESERVING_TERMS` call names. An
+# ordinary term (`x`, `log(x)`, `I(x^2)`) and the slope side of a bar reserve
+# nothing, so `y ~ . + I(x^2)` keeps the linear `x` and `y ~ . + (1 + x | g)`
+# keeps its fixed effect, as `stats::terms(formula, data = data)` reads a
+# fixed-effects formula.
+.formula_reserved_vars <- function(formula) {
+  rhs <- formula[[length(formula)]]
+  lhs <- if (length(formula) == 3L) all.vars(formula[[2L]])
+  groups <- lapply(findbars(rhs), function(bar) all.vars(bar[[3L]]))
+  specials <- lapply(.DOT_RESERVING_TERMS, function(fname) {
+    lapply(find_special_terms(rhs, fname), all.vars)
+  })
+  unique(c(lhs, unlist(groups), unlist(specials)))
+}
+
 # `formula` with each `.` term of its right-hand side replaced by the sum of
-# the columns of `data` the formula names nowhere else, the reading
-# `stats::terms(formula, data = data)` gives a fixed-effects formula. The walk
+# the columns of `data` that `.formula_reserved_vars()` leaves free. The walk
 # is over the parse tree: a formula without a `.` term is returned untouched.
 #' @keywords internal
 .expand_formula_dot <- function(formula, data) {
@@ -820,10 +845,11 @@ tulpa_parse_formula <- function(formula, data = NULL) {
       (combines_terms(e) && any(vapply(as.list(e)[-1L], has_dot, logical(1))))
   }
   if (!has_dot(formula[[rhs_at]])) return(formula)
-  others <- setdiff(names(data), all.vars(formula))
+  others <- setdiff(names(data), .formula_reserved_vars(formula))
   if (!length(others)) {
-    stop("`.` in the formula stands for every column of `data` the formula ",
-         "does not name, and no such column is left.", call. = FALSE)
+    stop("`.` in the formula stands for every column of `data` that is not ",
+         "the response, a grouping factor or the column of a special term, ",
+         "and no such column is left.", call. = FALSE)
   }
   rest <- Reduce(function(a, b) call("+", a, b), lapply(others, as.name))
   if (length(others) > 1L) rest <- call("(", rest)

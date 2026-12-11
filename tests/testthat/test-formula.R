@@ -531,14 +531,35 @@ test_that("`.` on the right-hand side expands to the unused data columns", {
     deparse(tulpa:::.expand_formula_dot(f, data))
   }
   expect_identical(expand(y ~ .), "y ~ (x + z + g)")
-  expect_identical(expand(y ~ . - z + (1 | g)), "y ~ x - z + (1 | g)")
+  expect_identical(expand(y ~ . - z + (1 | g)), "y ~ (x + z) - z + (1 | g)")
   expect_identical(expand(y ~ x + log(z)), "y ~ x + log(z)")
-  expect_error(expand(y ~ . + x + z + g), "no such column")
+  expect_error(expand(y ~ . + (1 | g), d[c("y", "g")]), "no such column")
   expect_error(tulpa_parse_formula(y ~ x + (1 + . | g), d), "random-effect term")
 
   p <- tulpa_parse_formula(y ~ . - z + (1 | g), d)
   expect_identical(attr(stats::terms(p$fixed_formula), "term.labels"), "x")
   expect_identical(p$random_effects[[1L]]$group_var, "g")
+})
+
+test_that("`.` keeps a column another fixed-effect term or a slope names", {
+  d <- data.frame(y = 1:6, x = c(1, 3, 2, 5, 4, 6), z = c(0, 1, 0, 1, 1, 0),
+                  g = rep(1:3, 2), e = 1:6, t = 1:6)
+  fixed_terms <- function(f, data = d) {
+    attr(stats::terms(tulpa_parse_formula(f, data)$fixed_formula), "term.labels")
+  }
+  lm_terms <- function(f, data) attr(stats::terms(f, data = data), "term.labels")
+
+  cols <- d[c("y", "x", "z")]
+  for (f in list(y ~ . + I(x^2), y ~ log(x) + ., y ~ x * ., y ~ x:., y ~ .^2,
+                 y ~ . - z, log(y) ~ .)) {
+    expect_setequal(fixed_terms(f, cols), lm_terms(f, cols))
+  }
+  expect_setequal(fixed_terms(y ~ . + (1 + x | g), d[c("y", "x", "z", "g")]),
+                  c("x", "z"))
+  expect_setequal(fixed_terms(y ~ . + offset(log(e)) + s(t) + (1 | g)),
+                  c("x", "z"))
+  expect_setequal(fixed_terms(cbind(y, e) ~ . + temporal(t) + (1 | g)),
+                  c("x", "z"))
 })
 
 test_that("`y ~ .` fits the model its expansion names", {

@@ -15,8 +15,12 @@
   coefficients, averaged over six seeds, the mean effective sample size of
   2000 draws went from 1235 to 2651 (#1306).
 * A `.` on the right-hand side of a `tulpa()` formula expands to the data
-  columns the formula does not otherwise name, as in `lm()`: `y ~ .`,
-  `y ~ . - z + (1 | g)`. A `.` inside a random-effect term is refused.
+  columns, as in `lm()`: `y ~ .`, `y ~ . - z + (1 | g)`. The response, the
+  grouping factors of random-effect terms and the columns named inside
+  `s()`, `spatial()`, `temporal()`, `latent()` and `offset()` terms are left
+  out. A column that another fixed-effect term or a random slope names stays
+  in: `y ~ . + I(x^2)` keeps the linear `x`, and `y ~ . + (1 + x | g)` keeps
+  the fixed effect of `x`. A `.` inside a random-effect term is refused.
 * A `-` term in a random-effect specification removes the slope:
   `(1 + x - z | g)` is `(1 + x | g)`. It had been stored as a slope named
   `-z`.

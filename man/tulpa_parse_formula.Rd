@@ -13,10 +13,14 @@ tulpa_parse_formula(formula, data = NULL)
 \item{formula}{A formula object (e.g., \code{y ~ x + (1 | group)})}
 
 \item{data}{Optional data frame. When supplied, a \code{.} among the fixed
-effects is expanded to every column of \code{data} the formula does not name
-elsewhere (the response, grouping factors, the columns of \code{s()},
-\code{spatial()}, \code{temporal()} and offset terms), as \code{stats::terms()} reads it.
-The expanded formula is returned as \code{original}.}
+effects is expanded to every column of \code{data} except the ones the formula
+gives another role: the response, the grouping factors of random-effect
+terms, and the columns named inside \code{s()}, \code{spatial()}, \code{temporal()},
+\code{latent()} and \code{offset()} terms. A column that an ordinary fixed-effect
+term or a random slope also names stays part of the expansion, as in
+\code{lm()}: \code{y ~ . + I(x^2)} keeps the linear \code{x}, and \code{y ~ . + (1 + x | g)}
+keeps the fixed effect of \code{x}. The expanded formula is returned as
+\code{original}.}
 
 \item{x}{A \code{tulpa_parsed_formula} object.}
 
