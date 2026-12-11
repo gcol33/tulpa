@@ -21,6 +21,10 @@
   out. A column that another fixed-effect term or a random slope names stays
   in: `y ~ . + I(x^2)` keeps the linear `x`, and `y ~ . + (1 + x | g)` keeps
   the fixed effect of `x`. A `.` inside a random-effect term is refused.
+* `tulpa()` refuses a proper CAR field on an adjacency with an isolated unit
+  on every backend. The sampler modes already did; `mode = "laplace"`
+  returned coefficients of exactly 0 after a mode-find of 0 iterations, and
+  the nested-Laplace modes a fit whose every grid cell was non-finite.
 * A fit that integrates its group effects out (`mode = "agq"`,
   `control$re_cov = "aghq"`) refuses the conditional linear predictor at the
   training rows as it does at new data. `posterior_predict()`,

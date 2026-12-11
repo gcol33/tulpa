@@ -514,17 +514,27 @@
 # D^{-1/2} W D^{-1/2}. These are fixed data (independent of rho / tau), so they
 # are computed once here -- reusing the same eigen-decomposition compute_car_-
 # rho_bounds() uses -- and the C++ prior only evaluates the closed-form sum.
+# Neighbour counts of a proper-CAR adjacency, refused when a unit has none:
+# Q = D - rho W is zero on that unit's row, so the field has no density at any
+# rho and no backend has a model to fit.
+.car_proper_neighbour_counts <- function(adjacency) {
+  nnb <- Matrix::rowSums(adjacency != 0) - (Matrix::diag(adjacency) != 0)
+  if (any(nnb == 0)) {
+    stop(sprintf(paste0(
+      "A proper CAR field needs every unit to have at least one neighbour; ",
+      "%d unit(s) have none, and Q = D - rho W is zero on their rows. Drop ",
+      "the isolated units or use an ICAR / BYM2 field, which give an island ",
+      "its own prior."), sum(nnb == 0)), call. = FALSE)
+  }
+  as.numeric(nnb)
+}
+
 #' @keywords internal
 .car_proper_sampler_spec <- function(spatial) {
   sp <- .spatial_spec_to_nl_prior(spatial)
   adjm <- as.matrix(spatial$adjacency)
   diag(adjm) <- 0
-  nnb <- rowSums(adjm != 0)
-  if (any(nnb == 0)) {
-    stop("Proper-CAR exact NUTS requires a connected adjacency (every unit has ",
-         ">= 1 neighbour); Q = D - rho W is singular at an isolated unit. Drop ",
-         "isolated units or use an ICAR / BYM2 field.", call. = FALSE)
-  }
+  nnb <- .car_proper_neighbour_counts(adjm)
   dm <- 1 / sqrt(nnb)
   Wn  <- adjm * outer(dm, dm)               # D^{-1/2} W D^{-1/2}, symmetric
   eig <- eigen(Wn, symmetric = TRUE, only.values = TRUE)$values
@@ -2529,6 +2539,9 @@ tulpa <- function(formula, data,
       spatial_spec$adjacency <-
         .validate_adjacency_arg(spatial_spec$adjacency, "spatial$adjacency",
                                 field = .isolated_node_field(spatial_type))
+      if (identical(spatial_type, "car_proper")) {
+        .car_proper_neighbour_counts(spatial_spec$adjacency)
+      }
     }
     sp_lc <- spatial_type
     # RSR is a MODIFIER on a field, not a field type: the spec keeps its own

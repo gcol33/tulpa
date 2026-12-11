@@ -137,6 +137,16 @@ test_that("an isolated node is reported with what the field does with it (#962)"
                  "isolated node.*proper CAR field puts no prior")
   expect_warning(spatial(isolated, ~ 1 || g, proper = TRUE),
                  "isolated node.*proper CAR field puts no prior")
+  # No backend has a density to fit there, so every fit door refuses it.
+  set.seed(3)
+  d <- data.frame(x = rnorm(30), u = rep(1:5, 6))
+  d$y <- rpois(30, exp(0.2 + 0.4 * d$x))
+  sp <- suppressWarnings(spatial_car_proper(isolated, group_var = "u"))
+  for (m in c("laplace", "auto", "hmc", "vi")) {
+    expect_error(tulpa(y ~ x + spatial(u), data = d, family = "poisson",
+                       spatial = sp, mode = m),
+                 "at least one neighbour; 1 unit")
+  }
   # check_adjacency() is field-agnostic, so it states every field's handling.
   expect_warning(check_adjacency(isolated),
                  "ICAR field.*BYM2 field.*proper CAR field")
