@@ -21,6 +21,18 @@
   out. A column that another fixed-effect term or a random slope names stays
   in: `y ~ . + I(x^2)` keeps the linear `x`, and `y ~ . + (1 + x | g)` keeps
   the fixed effect of `x`. A `.` inside a random-effect term is refused.
+* A nested-Laplace checkpoint is refused when the offset, the fixed-effect
+  prior, a conditioned dispersion or a conditioned random-effect SD has
+  changed since it was written. The fingerprint covered the response, the
+  design and the field, so a resume after one of those changes reused the
+  earlier cells: with an offset added to the checkpoint article's model the
+  resumed coefficients were 0.20 away from a fresh fit.
+* `mode = "gibbs"` with `family = "neg_binomial_2"` reports the size it
+  samples: `fit$phi` is its posterior mean, `fit$phi_estimated` is `TRUE`, and
+  `posterior_predict()`, WAIC / LOO and `tulpa_kfold()` read it draw by draw.
+  They had read `phi = 1` (replicate variance 7.7 against 4.7 in the data at a
+  true size of 3), and the fit warned that it conditioned on 1. A supplied
+  `phi` is refused there, where it was ignored.
 * `tulpa()` refuses a proper CAR field on an adjacency with an isolated unit
   on every backend. The sampler modes already did; `mode = "laplace"`
   returned coefficients of exactly 0 after a mode-find of 0 iterations, and

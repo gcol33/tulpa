@@ -164,6 +164,13 @@ adjacency_to_list_tulpa <- function(adj) {
               chain_id = rep(1L, nrow(draws)), n_chains = 1L,
               n_samples = nrow(draws), n_params = ncol(draws),
               param_names = colnames(draws))
+  # A sampled negative-binomial size is the dispersion every predictive read
+  # takes draw by draw (`.tulpa_phi_draws()`).
+  if ("log_phi" %in% colnames(draws)) {
+    out$phi_draws <- exp(draws[, "log_phi"])
+    out$phi <- mean(out$phi_draws)
+    out$phi_estimated <- TRUE
+  }
   for (b in names(res$range_tail)) {
     out$range_tail[[spec[[b]]$stem]] <- res$range_tail[[b]]
   }

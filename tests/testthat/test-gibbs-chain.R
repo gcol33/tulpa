@@ -88,3 +88,27 @@ test_that("mode = 'gibbs' carries its chain to the chain accessors", {
   expect_equal(posterior::ndraws(df), 150L)
   expect_true("log_sigma_re" %in% posterior::variables(df))
 })
+
+test_that("a negative-binomial Gibbs fit predicts at the size it sampled", {
+  set.seed(5)
+  g <- rep(1:40, each = 8); n <- length(g); x <- rnorm(n)
+  d <- data.frame(x = x, g = factor(g))
+  d$y <- rnbinom(n, mu = exp(0.2 + 0.5 * x + rnorm(40, 0, 0.5)[g]), size = 3)
+  ctl <- list(n_iter = 1500L, warmup = 700L, seed = 1L)
+  fit <- expect_no_warning(
+    tulpa(y ~ x + (1 | g), data = d, family = "neg_binomial_2", mode = "gibbs",
+          control = ctl),
+    message = "conditioning on phi")
+  size <- exp(fit$draws[, "log_phi"])
+  expect_equal(fit$phi_draws, size)
+  expect_equal(fit$phi, mean(size))
+  expect_true(fit$phi_estimated)
+  # The replicates carry the sampled size's overdispersion. At a size of 1
+  # their variance is far above the data's.
+  rep_var <- mean(apply(posterior_predict(fit, ndraws = 300), 1, var))
+  expect_lt(abs(rep_var / var(d$y) - 1), 0.25)
+  # A supplied size has nothing to condition: the kernel samples it.
+  expect_error(tulpa(y ~ x + (1 | g), data = d, family = "neg_binomial_2",
+                     mode = "gibbs", phi = 3, control = ctl),
+               "samples the negative-binomial size")
+})

@@ -3394,7 +3394,16 @@ tulpa <- function(formula, data,
   # is a starting point rather than a conditioning one.
   # A Gaussian residual variance on the joint route is integrated instead
   # (gcol33/tulpa#1068); every other door still conditions on the 1.0.
-  if (!phi_supplied && !isTRUE(estimate_phi) && !joint_arm &&
+  # The Polya-Gamma negative-binomial kernels sample the size with the rest of
+  # the chain, so there is no value to condition on and none to default.
+  phi_sampled <- identical(sel$backend, "gibbs") &&
+    identical(.family_base(family), "neg_binomial_2")
+  if (phi_sampled && phi_supplied) {
+    stop("mode = 'gibbs' samples the negative-binomial size and does not ",
+         "condition on `phi`. Drop `phi`, or use mode = 'laplace' / 'hmc' to ",
+         "fit at a fixed size.", call. = FALSE)
+  }
+  if (!phi_supplied && !isTRUE(estimate_phi) && !joint_arm && !phi_sampled &&
       .family_base(family) %in% .PHI_FAMILIES) {
     warning("tulpa(): `phi` not supplied; conditioning on phi = 1 for ",
             "family = '", family, "' on backend '", sel$backend, "'. Pass ",
