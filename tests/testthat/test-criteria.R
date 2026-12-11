@@ -397,3 +397,22 @@ test_that("streamed criteria validate chunk sizes and group IDs", {
   expect_error(tulpa_criteria(ll, group = c("a", NA)), "every observation")
   expect_error(tulpa_criteria(ll[, FALSE]), "at least one observation")
 })
+
+test_that("pseudo-BMA+ weights are a function of the fits and leave the RNG alone", {
+  # The Bayesian-bootstrap reweighting is a criteria read like the pointwise
+  # log-likelihood's draw subset: repeatable, and RNG-neutral for the caller.
+  fit <- function(score) structure(list(
+    draws = list(log_lik = matrix(rep(score, each = 4), nrow = 4))),
+    class = "tulpa_fit")
+  set.seed(3)
+  a <- fit(rnorm(40, -1, 0.3))
+  b <- fit(rnorm(40, -1.05, 0.3))
+  w <- function() model_average(a = a, b = b, weights = "pbma+",
+                                fitted_fn = function(f) rep(0, 40))$weights
+  set.seed(11)
+  before <- .Random.seed
+  w1 <- w()
+  expect_identical(.Random.seed, before)
+  set.seed(12)
+  expect_identical(w(), w1)
+})

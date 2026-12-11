@@ -327,10 +327,13 @@ compare_models <- function(..., criterion = c("waic", "loo", "wbic", "loglik")) 
 # Native pseudo-BMA / pseudo-BMA+ weights (Yao et al. 2018): a softmax of the
 # per-model summed elpd; `bb = TRUE` (pseudo-BMA+) averages that softmax over
 # Bayesian-bootstrap (Dirichlet(1)) reweightings of the observations to propagate
-# the elpd's sampling uncertainty.
+# the elpd's sampling uncertainty. The bootstrap draws are pinned to the criteria
+# seed and the caller's stream restored, so the weights are a function of the
+# fits alone, as every other criteria read is.
 .tulpa_pbma_weights <- function(lpd, bb = FALSE, n_boot = 1000L) {
   K <- ncol(lpd); N <- nrow(lpd)
   if (!bb) return(.nl_normalise_weights_safe(colSums(lpd)))
+  .seed_scoped(.DIAGNOSTIC_SEED$criteria)
   W <- matrix(0, n_boot, K)
   for (b in seq_len(n_boot)) {
     g <- stats::rexp(N); g <- N * g / sum(g)    # Dirichlet(1,...,1) * N
