@@ -94,7 +94,7 @@ test_that("a negative-binomial Gibbs fit predicts at the size it sampled", {
   g <- rep(1:40, each = 8); n <- length(g); x <- rnorm(n)
   d <- data.frame(x = x, g = factor(g))
   d$y <- rnbinom(n, mu = exp(0.2 + 0.5 * x + rnorm(40, 0, 0.5)[g]), size = 3)
-  ctl <- list(n_iter = 1500L, warmup = 700L, seed = 1L)
+  ctl <- list(n_iter = 4000L, warmup = 1500L, seed = 1L)
   fit <- expect_no_warning(
     tulpa(y ~ x + (1 | g), data = d, family = "neg_binomial_2", mode = "gibbs",
           control = ctl),

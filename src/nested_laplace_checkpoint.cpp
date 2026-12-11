@@ -17,6 +17,7 @@ std::unique_ptr<GridCheckpoint> make_nl_grid_checkpoint(
     const Rcpp::NumericVector& re_idx,
     int n_re_groups, double sigma_re,
     const std::string& family, double phi,
+    const BetaPrior& beta_prior,
     const std::vector<Rcpp::NumericVector>& grid_axes,
 
     Rcpp::Nullable<Rcpp::NumericVector> offset,
@@ -40,6 +41,10 @@ std::unique_ptr<GridCheckpoint> make_nl_grid_checkpoint(
     fp.fold_rvec(re_idx);
     fp.fold_rvec_nullable(offset);
     fp.fold_rvec_nullable(weights);
+    for (int j = 0; j < static_cast<int>(X.ncol()); j++) {
+        fp.fold_pod(beta_prior.mean_at(j));
+        fp.fold_pod(beta_prior.tau_at(j));
+    }
     // The grid's axis VALUES are not folded: a cell's key is its own exact
     // coordinate, so a cell solved on one grid is the same solve wherever else
     // that coordinate appears, and only fully solved cells are recorded (a

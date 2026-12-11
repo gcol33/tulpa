@@ -23,6 +23,7 @@
 
 #include "checkpoint_io.h"
 #include "laplace_core.h"
+#include "laplace_re_priors.h"
 #include <memory>
 #include <optional>
 #include <string>
@@ -279,6 +280,10 @@ std::unique_ptr<GridCheckpoint> make_nl_grid_checkpoint(
     const Rcpp::NumericVector& re_idx,
     int n_re_groups, double sigma_re,
     const std::string& family, double phi,
+    // The fixed-effect prior moves every cell's mode. It is folded as the
+    // per-coefficient mean and precision it resolves to, so the default and
+    // the same prior written out share a fingerprint.
+    const BetaPrior& beta_prior,
     const std::vector<Rcpp::NumericVector>& grid_axes,
     // Per-observation inputs a caller may or may not carry. Both move every
     // cell's mode and log-marginal, so two runs differing only in one of them

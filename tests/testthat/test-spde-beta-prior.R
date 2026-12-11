@@ -132,6 +132,36 @@ test_that("every nested SPDE cell solves under a supplied beta_prior", {
   }
 })
 
+test_that("a nested SPDE checkpoint separates two fixed-effect priors", {
+  # The prior moves every cell's mode at an unchanged response, design and
+  # grid, so the per-cell keys match and only the fingerprint can refuse a
+  # resume that would replay cells solved under the other prior.
+  fx <- .bp_fixture()
+  sp <- spatial_spde(fx$xy, nu = 1, max_edge = c(0.08, 0.3))
+  path <- tempfile(fileext = ".ckpt"); on.exit(unlink(path), add = TRUE)
+  run <- function(bp, ck = path) tulpa:::cpp_nested_laplace_spde(
+    y = fx$y, n_trials = rep(1L, fx$n), X = fx$X,
+    re_idx = rep(0L, fx$n), n_re_groups = 0L, sigma_re = 1,
+    A_x = sp$A_x, A_i = sp$A_i, A_p = sp$A_p,
+    n_obs = fx$n, n_mesh = sp$n_mesh, C0_diag = sp$C0_diag,
+    G1_x = sp$G1_x, G1_i = sp$G1_i, G1_p = sp$G1_p,
+    range_grid = c(0.1, 0.3), sigma_grid = c(0.5, 1), nu = 1,
+    family = "gaussian", phi = sqrt(fx$phi), tol = 1e-10,
+    checkpoint_path = ck, beta_prior = bp)
+  tight <- list(mean = .bp_m, sd = .bp_s)
+  loose <- list(mean = c(0, 0), sd = c(10, 10))
+  first <- run(tight)
+  expect_error(run(loose), "fingerprint")
+  expect_error(run(NULL), "fingerprint")
+  expect_equal(run(tight)$log_marginal, first$log_marginal, tolerance = 1e-12)
+  # The default prior written out is the same model as NULL.
+  sb <- default_sigma_beta()
+  unlink(path)
+  run(NULL)
+  expect_no_error(run(list(mean = c(0, 0), sd = c(sb, sb))))
+  expect_gt(max(abs(run(loose, "")$log_marginal - first$log_marginal)), 1e-3)
+})
+
 test_that("tulpa() hands beta_prior to the SPDE path and reports it", {
   fx <- .bp_fixture()
   sp <- spatial_spde(fx$xy, nu = 1, max_edge = c(0.08, 0.3))
