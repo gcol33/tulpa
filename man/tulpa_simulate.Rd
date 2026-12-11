@@ -31,8 +31,9 @@ column may be absent or NA; it is not read.}
 \item A named list with \code{beta} (numeric or list per process), \code{u} (list of RE
 blocks, one per RE term per process, each an \verb{n_groups x n_coefs}
 matrix; a vector of length \code{n_groups} is accepted for a
-single-coefficient term), \code{extras} (named list of family-specific
-extras like \code{phi}, \code{sigma_y}).
+single-coefficient term; not needed for a model without random
+effects), \code{extras} (named list of family-specific extras like \code{phi},
+\code{sigma_y}).
 \item A \code{tulpa_fit} object: each simulation takes one posterior draw of the
 fixed effects and, paired with it, of the FITTED random effects (read
 through the same accessor as \code{\link[=ranef]{ranef()}} and \code{\link[=posterior_predict]{posterior_predict()}}). The

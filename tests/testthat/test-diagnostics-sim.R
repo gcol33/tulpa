@@ -156,3 +156,10 @@ test_that("test_outliers() refuses a fit with no extractable response, like its 
 
   expect_s3_class(test_outliers(fit, observed = d$y, nsim = 20L), "htest")
 })
+
+test_that("moran_i() refuses fewer than four observations", {
+  co <- cbind(c(0, 1, 2), c(0, 0, 1))
+  expect_error(moran_i(c(0.1, -0.3, 0.2), co), "at least 4")
+  co4 <- cbind(c(0, 1, 2, 3), c(0, 0, 1, 1))
+  expect_true(is.finite(moran_i(c(0.1, -0.3, 0.2, 0.4), co4)$p.value))
+})

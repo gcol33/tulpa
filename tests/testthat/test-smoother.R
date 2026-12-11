@@ -35,6 +35,13 @@ test_that(".smooth_block_from_call bins and validates", {
   expect_equal(b2$block$n_times, 5L)
   expect_equal(b2$meta$nodes, 1:5)
 
+  # Few unique values that are not equally spaced are binned, since the walk
+  # is one over equally spaced nodes.
+  d4 <- data.frame(x = rep(c(0, 1, 2, 10), 50))
+  b4 <- tulpa:::.smooth_block_from_call(quote(s(x, k = 6)), d4, globalenv())
+  expect_equal(b4$block$n_times, 6L)
+  expect_equal(diff(b4$meta$nodes), rep(10 / 6, 5))
+
   # Options.
   b3 <- tulpa:::.smooth_block_from_call(quote(s(x, k = 10, structure = "rw1")),
                                         d, globalenv())
@@ -49,6 +56,18 @@ test_that(".smooth_block_from_call bins and validates", {
     tulpa:::.smooth_block_from_call(quote(s(x, structure = "spline")), d,
                                     globalenv()),
     "rw")
+})
+
+test_that("the covariate of s() is evaluated at new data as it was at the fit", {
+  skip_on_cran_budget()
+  local({
+    shift <- 2
+    d <- data.frame(x = seq(0, 1, length.out = 50))
+    b <- tulpa:::.smooth_block_from_call(quote(s(x + shift, k = 10)), d,
+                                         environment())
+    expect_identical(tulpa:::.smooth_node_at(b$meta, d, environment()),
+                     b$meta$idx)
+  })
 })
 
 test_that("unsupported smoother combinations error clearly", {

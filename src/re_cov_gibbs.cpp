@@ -67,6 +67,14 @@ static void check_block_dims(int m, const char* field,
     }
 }
 
+// One draw of the sweep's inverse-Wishart, IW(df, Lambda): the door its
+// moments are tested through.
+// [[Rcpp::export]]
+Eigen::MatrixXd cpp_test_rinvwishart(double df, Eigen::MatrixXd Lambda) {
+    Rcpp::RNGScope scope;
+    return tulpa::rinvwishart(df, Lambda);
+}
+
 // blocks: list of per-block specs, each a list with
 //   Z (n x nc), idx (n, 1-based), nc, full (logical), n_groups, nu0,
 //   Lambda0 (nc x nc, full only) or lambda0 (nc, diagonal only),

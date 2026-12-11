@@ -4,9 +4,10 @@
 # GMRF over the binned covariate -- the temporal-field construction with the
 # bin index as "time", so the smoothness hyperparameter integrates through the
 # same nested-Laplace temporal kernels (single block alone, the joint
-# multi-block stack alongside a spatial field or other blocks). The covariate
-# is binned onto k equally spaced nodes (or its sorted unique values when there
-# are fewer than k), which keeps the walk's equal-spacing assumption.
+# multi-block stack alongside a spatial field or other blocks). The walk
+# assumes equally spaced nodes, so the covariate is binned onto k equally
+# spaced nodes; its sorted distinct values are the nodes only when there are at
+# most k of them and they are themselves equally spaced.
 # ------------------------------------------------------------------------------
 
 # Build a nested-Laplace temporal-shaped block (plus metadata) from one
@@ -51,7 +52,7 @@
          call. = FALSE)
   }
   breaks <- NULL
-  if (length(ux) <= k) {
+  if (length(ux) <= k && .smooth_equally_spaced(ux)) {
     nodes <- ux
     idx   <- match(x, ux)
     k_eff <- length(ux)
@@ -75,8 +76,16 @@
   if (type == "rw1") block$cyclic <- FALSE
 
   list(block = block,
-       meta  = list(var = var, nodes = nodes, k = as.integer(k_eff),
-                    type = type, idx = as.integer(idx), breaks = breaks))
+       meta  = list(var = var, expr = var_expr, nodes = nodes,
+                    k = as.integer(k_eff), type = type, idx = as.integer(idx),
+                    breaks = breaks))
+}
+
+# Are the sorted values `ux` equally spaced, to the precision a computed
+# sequence (`seq()`, a rounded measurement) carries?
+.smooth_equally_spaced <- function(ux) {
+  d <- diff(ux)
+  all(abs(d - mean(d)) <= 1e-8 * max(abs(ux), mean(d)))
 }
 
 # The node of the smoother `meta` (an entry of a fit's `smooth_terms`) each row
@@ -84,11 +93,12 @@
 # bin of the equally spaced breaks, or the matching value where the nodes are
 # the covariate's distinct values. A value beyond the fitted range, or between
 # two distinct fitted values, is refused: the smooth carries a value at its
-# nodes only.
+# nodes only. The covariate expression is evaluated as the fit evaluated it:
+# in `newdata`, then in `env`, the environment of the fit's formula.
 #' @keywords internal
-.smooth_node_at <- function(meta, newdata) {
-  x <- tryCatch(eval(str2lang(meta$var), envir = newdata,
-                     enclos = globalenv()),
+.smooth_node_at <- function(meta, newdata, env = globalenv()) {
+  x <- tryCatch(eval(meta$expr, envir = newdata,
+                     enclos = env),
                 error = function(e) {
                   stop("newdata cannot evaluate the covariate of s(", meta$var,
                        "): ", conditionMessage(e), call. = FALSE)

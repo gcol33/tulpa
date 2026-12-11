@@ -410,7 +410,8 @@ resolve_group_rhs <- function(rhs) {
 #' Decompose the LHS of a bar term into intercept flag + slope language objects
 #'
 #' Walks the additive chain of the LHS and separates numeric intercept
-#' indicators (0, 1, -1) from slope term expressions. Returns language
+#' indicators (0, 1, -1) from slope term expressions. A subtracted term
+#' (`- z`) removes a slope named before it and adds none. Returns language
 #' objects, not deparsed strings.
 #'
 #' @param lhs A language object (LHS of a bar term)
@@ -422,6 +423,10 @@ decompose_bar_lhs <- function(lhs) {
   slopes <- list()
 
   for (term in terms) {
+    if (identical(term, as.name("."))) {
+      stop("`.` is not expanded inside a random-effect term; name the slope ",
+           "columns.", call. = FALSE)
+    }
     if (is.numeric(term)) {
       # 0 drops the intercept; -1 does too (the binary `x - 1` form, flattened
       # to a numeric -1 by collect_additive_terms); 1 is the intercept, skipped.
@@ -429,6 +434,12 @@ decompose_bar_lhs <- function(lhs) {
     } else if (is.call(term) && identical(term[[1]], as.name("-")) &&
                length(term) == 2 && is.numeric(term[[2]]) && term[[2]] == 1) {
       has_intercept <- FALSE
+    } else if (is.call(term) && identical(term[[1]], as.name("-")) &&
+               length(term) == 2) {
+      # A subtracted term removes that term from the ones named so far, as
+      # `-` does in any model formula: `1 + x - z` is `1 + x`.
+      same <- vapply(slopes, identical, logical(1), term[[2]])
+      slopes <- slopes[!same]
     } else {
       slopes <- c(slopes, list(term))
     }
@@ -492,6 +503,11 @@ format_re_lhs <- function(re) {
 #' pattern matching on bar terms -- no string manipulation.
 #'
 #' @param formula A formula object (e.g., `y ~ x + (1 | group)`)
+#' @param data Optional data frame. When supplied, a `.` among the fixed
+#'   effects is expanded to every column of `data` the formula does not name
+#'   elsewhere (the response, grouping factors, the columns of `s()`,
+#'   `spatial()`, `temporal()` and offset terms), as `stats::terms()` reads it.
+#'   The expanded formula is returned as `original`.
 #' @return A list with:
 #'   - `response`: character, the response variable label (`NULL` if none)
 #'   - `response_expr`: language object, the response (`NULL` if none); for
@@ -513,8 +529,9 @@ format_re_lhs <- function(re) {
 #' pf$fixed_formula   # y ~ x1 + x2
 #'
 #' @export
-tulpa_parse_formula <- function(formula) {
+tulpa_parse_formula <- function(formula, data = NULL) {
   stopifnot(inherits(formula, "formula"))
+  if (!is.null(data)) formula <- .expand_formula_dot(formula, data)
 
   formula_env <- environment(formula)
 
@@ -780,6 +797,46 @@ tulpa_parse_formula <- function(formula) {
 }
 
 
+# The operators a model formula combines terms with. A `.` standing as an
+# operand of one of these is the "every other column" term; a `.` inside any
+# other call (`log(.)`, `s(.)`) or inside a random-effect bar is not.
+.FORMULA_TERM_OPS <- c("+", "-", ":", "*", "/", "^", "%in%", "(")
+
+# `formula` with each `.` term of its right-hand side replaced by the sum of
+# the columns of `data` the formula names nowhere else, the reading
+# `stats::terms(formula, data = data)` gives a fixed-effects formula. The walk
+# is over the parse tree: a formula without a `.` term is returned untouched.
+#' @keywords internal
+.expand_formula_dot <- function(formula, data) {
+  if (!is.data.frame(data)) return(formula)
+  dot <- as.name(".")
+  rhs_at <- length(formula)
+  combines_terms <- function(e) {
+    is.call(e) && is.name(e[[1L]]) &&
+      as.character(e[[1L]]) %in% .FORMULA_TERM_OPS
+  }
+  has_dot <- function(e) {
+    identical(e, dot) ||
+      (combines_terms(e) && any(vapply(as.list(e)[-1L], has_dot, logical(1))))
+  }
+  if (!has_dot(formula[[rhs_at]])) return(formula)
+  others <- setdiff(names(data), all.vars(formula))
+  if (!length(others)) {
+    stop("`.` in the formula stands for every column of `data` the formula ",
+         "does not name, and no such column is left.", call. = FALSE)
+  }
+  rest <- Reduce(function(a, b) call("+", a, b), lapply(others, as.name))
+  if (length(others) > 1L) rest <- call("(", rest)
+  replace_dot <- function(e) {
+    if (identical(e, dot)) return(rest)
+    if (!combines_terms(e)) return(e)
+    for (i in seq_along(e)[-1L]) e[[i]] <- replace_dot(e[[i]])
+    e
+  }
+  formula[[rhs_at]] <- replace_dot(formula[[rhs_at]])
+  formula
+}
+
 # Every variable a formula names has to resolve where model.frame() looks for
 # it: a column of `data`, else a binding visible from the formula's
 # environment. One that resolves in neither is named here, with the columns
@@ -791,6 +848,12 @@ tulpa_parse_formula <- function(formula) {
   cols <- names(data)
   missing <- vars[!vars %in% cols &
                     !vapply(vars, exists, logical(1), envir = env)]
+  if ("." %in% missing) {
+    stop("`.` in the formula is not expanded here: it stands for every other ",
+         "column of `data` only as a fixed-effect term (`y ~ .`, `y ~ . - x`, ",
+         "`y ~ . + (1 | g)`), read by tulpa() or by ",
+         "tulpa_parse_formula(formula, data).", call. = FALSE)
+  }
   if (length(missing)) {
     shown <- utils::head(cols, 20L)
     stop(sprintf(paste0(

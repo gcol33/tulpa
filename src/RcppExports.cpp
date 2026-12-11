@@ -2323,6 +2323,18 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// cpp_test_rinvwishart
+Eigen::MatrixXd cpp_test_rinvwishart(double df, Eigen::MatrixXd Lambda);
+RcppExport SEXP _tulpa_cpp_test_rinvwishart(SEXP dfSEXP, SEXP LambdaSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< double >::type df(dfSEXP);
+    Rcpp::traits::input_parameter< Eigen::MatrixXd >::type Lambda(LambdaSEXP);
+    rcpp_result_gen = Rcpp::wrap(cpp_test_rinvwishart(df, Lambda));
+    return rcpp_result_gen;
+END_RCPP
+}
 // cpp_re_cov_gibbs_sweep
 List cpp_re_cov_gibbs_sweep(std::string family, double phi, NumericVector y, NumericVector n_trials, NumericMatrix X, List blocks, NumericVector beta0, NumericMatrix L_beta, int n_iter, int n_burnin, int thin, NumericVector beta_prior_mean, NumericVector beta_prior_sd);
 RcppExport SEXP _tulpa_cpp_re_cov_gibbs_sweep(SEXP familySEXP, SEXP phiSEXP, SEXP ySEXP, SEXP n_trialsSEXP, SEXP XSEXP, SEXP blocksSEXP, SEXP beta0SEXP, SEXP L_betaSEXP, SEXP n_iterSEXP, SEXP n_burninSEXP, SEXP thinSEXP, SEXP beta_prior_meanSEXP, SEXP beta_prior_sdSEXP) {
@@ -3278,6 +3290,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_tulpa_cpp_psis_loo_pit", (DL_FUNC) &_tulpa_cpp_psis_loo_pit, 5},
     {"_tulpa_cpp_tulpa_pit", (DL_FUNC) &_tulpa_cpp_tulpa_pit, 4},
     {"_tulpa_cpp_glmm_oracle_make", (DL_FUNC) &_tulpa_cpp_glmm_oracle_make, 9},
+    {"_tulpa_cpp_test_rinvwishart", (DL_FUNC) &_tulpa_cpp_test_rinvwishart, 2},
     {"_tulpa_cpp_re_cov_gibbs_sweep", (DL_FUNC) &_tulpa_cpp_re_cov_gibbs_sweep, 13},
     {"_tulpa_cpp_recov_block_grad", (DL_FUNC) &_tulpa_cpp_recov_block_grad, 4},
     {"_tulpa_cpp_re_em", (DL_FUNC) &_tulpa_cpp_re_em, 16},

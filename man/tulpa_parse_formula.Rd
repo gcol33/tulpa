@@ -5,12 +5,18 @@
 \alias{print.tulpa_parsed_formula}
 \title{Parse a mixed-model formula}
 \usage{
-tulpa_parse_formula(formula)
+tulpa_parse_formula(formula, data = NULL)
 
 \method{print}{tulpa_parsed_formula}(x, ...)
 }
 \arguments{
 \item{formula}{A formula object (e.g., \code{y ~ x + (1 | group)})}
+
+\item{data}{Optional data frame. When supplied, a \code{.} among the fixed
+effects is expanded to every column of \code{data} the formula does not name
+elsewhere (the response, grouping factors, the columns of \code{s()},
+\code{spatial()}, \code{temporal()} and offset terms), as \code{stats::terms()} reads it.
+The expanded formula is returned as \code{original}.}
 
 \item{x}{A \code{tulpa_parsed_formula} object.}
 

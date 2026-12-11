@@ -20,8 +20,9 @@ NULL
 #'   - A named list with `beta` (numeric or list per process), `u` (list of RE
 #'     blocks, one per RE term per process, each an `n_groups x n_coefs`
 #'     matrix; a vector of length `n_groups` is accepted for a
-#'     single-coefficient term), `extras` (named list of family-specific
-#'     extras like `phi`, `sigma_y`).
+#'     single-coefficient term; not needed for a model without random
+#'     effects), `extras` (named list of family-specific extras like `phi`,
+#'     `sigma_y`).
 #'   - A `tulpa_fit` object: each simulation takes one posterior draw of the
 #'     fixed effects and, paired with it, of the FITTED random effects (read
 #'     through the same accessor as [ranef()] and [posterior_predict()]). The
@@ -409,13 +410,20 @@ classify_theta <- function(theta) {
 # Validate a user-supplied theta list against the parsed model structure.
 #' @keywords internal
 validate_theta <- function(theta, built, family) {
-  required <- c("beta", "u")
+  process_names <- names(built)
+  # `u` holds the random-effect blocks, so a model without random effects
+  # has none to supply.
+  has_re <- any(vapply(built, function(b) length(b$re_terms) > 0L, logical(1)))
+  required <- c("beta", if (has_re) "u")
   miss <- setdiff(required, names(theta))
   if (length(miss) > 0L) {
     stop("`theta` missing required slots: ",
          paste(miss, collapse = ", "), call. = FALSE)
   }
-  process_names <- names(built)
+  if (is.null(theta$u)) {
+    theta$u <- stats::setNames(rep(list(list()), length(process_names)),
+                               process_names)
+  }
   if (is.numeric(theta$beta) && length(process_names) == 1L) {
     theta$beta <- stats::setNames(list(theta$beta), process_names)
   }

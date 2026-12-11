@@ -139,6 +139,15 @@ inline void check_tail_len(int tail_len, int S) {
                {tail_len, S});
 }
 
+// A draw matrix read by another matrix's dimensions. Rcpp matrix access is
+// unchecked, so a smaller one is read past its allocation.
+inline void check_same_dims(const Rcpp::NumericMatrix& m, int S, int N,
+                            const char* what, const char* against) {
+  if (m.nrow() != S || m.ncol() != N)
+    tulpa::stop("%s is %d x %d; it must match %s (%d x %d).",
+               {what, (int) m.nrow(), (int) m.ncol(), against, S, N});
+}
+
 }  // namespace
 
 // [[Rcpp::export]]
@@ -174,6 +183,8 @@ Rcpp::NumericVector cpp_psis_loo_pit(Rcpp::NumericMatrix ll, Rcpp::NumericMatrix
                                      int n_threads) {
   const int S = ll.nrow(), N = ll.ncol();
   check_tail_len(tail_len, S);
+  check_same_dims(Fl, S, N, "Fl", "ll");
+  check_same_dims(Fu, S, N, "Fu", "ll");
   std::vector<double> fl_loo(N), fu_loo(N);
   const double* pll = ll.begin(); const double* pfl = Fl.begin();
   const double* pfu = Fu.begin();
@@ -224,6 +235,7 @@ Rcpp::NumericVector cpp_tulpa_pit(Rcpp::NumericMatrix cdf_upper,
                                   Rcpp::NumericMatrix cdf_lower,
                                   bool has_lower, bool jitter) {
   const int S = cdf_upper.nrow(), N = cdf_upper.ncol();
+  if (has_lower) check_same_dims(cdf_lower, S, N, "cdf_lower", "cdf_upper");
   std::vector<double> Fu(N);
   for (int j = 0; j < N; ++j) {
     double a = 0.0; for (int s = 0; s < S; ++s) a += cdf_upper(s, j);

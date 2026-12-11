@@ -215,9 +215,9 @@
   init <- place(init, beta_span, blocks$beta, "fixed-effect")
 
   # Marginal fixed-effect variances at the mode. H_beta is the fixed-effect
-  # block of the joint precision, so its inverse is the conditional covariance
-  # -- an understatement of the marginal, but the right order of magnitude for a
-  # mass matrix, and warmup adapts from there.
+  # Schur complement of the joint precision, so its inverse is the marginal
+  # covariance of the fixed effects at the fitted scales: the starting metric,
+  # which warmup adapts from there.
   H_beta <- fit$H_beta
   if (!is.null(H_beta) && !is.null(beta_span)) {
     v <- tryCatch(diag(.spd_inverse(H_beta)), error = function(e) NULL)

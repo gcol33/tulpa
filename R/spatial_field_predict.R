@@ -948,7 +948,8 @@
   spec <- comp$spec
   if (identical(comp$space, "smooth")) {
     return(if (is.null(newdata)) as.integer(spec$idx)
-           else .smooth_node_at(spec, newdata))
+           else .smooth_node_at(spec, newdata,
+                                environment(object$formula) %||% globalenv()))
   }
   if (identical(comp$space, "latent")) {
     if (is.null(newdata)) return(as.integer(comp$block$obs_idx))

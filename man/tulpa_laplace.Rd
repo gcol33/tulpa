@@ -168,7 +168,8 @@ the returned mode -- the residual the solve actually achieved, which is a
 different question from \code{converged} and the one anything differentiating
 through the mode depends on
 \item \code{log_det_Q}: log-determinant of the Hessian
-\item \code{H_beta}: fixed-effect block of the Hessian (if return_hessian = TRUE)
+\item \code{H_beta}: marginal fixed-effect precision, the Schur complement of the
+joint Hessian on the fixed effects (if return_hessian = TRUE)
 \item \code{H_joint}, \code{H_latent}: the joint latent precision, at the kernel's and
 at the observed curvature (if return_joint_hessian = TRUE)
 \item \code{cov_blocks}: list of per-group posterior covariance matrices, one per

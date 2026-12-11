@@ -211,17 +211,21 @@ test_uniformity <- function(object, observed = NULL, nsim = 250L, seed = 123L,
 
   result <- ks.test(r, "punif")
 
-  if (plot) {
-    n <- length(r)
-    expected <- (seq_len(n) - 0.5) / n
-    plot(sort(r), expected,
-         xlab = "PIT residuals", ylab = "Expected Uniform",
-         main = sprintf("QQ Uniform (KS p = %.3f)", result$p.value),
-         pch = 19, cex = 0.6)
-    abline(0, 1, col = "red", lty = 2)
-  }
+  if (plot) .plot_qq_uniform(r, result$p.value)
 
   result
+}
+
+# The uniform QQ panel of PIT residuals `r`: sorted residuals against the
+# uniform plotting positions, with the identity line, titled with the
+# Kolmogorov-Smirnov p-value `ks_p`.
+.plot_qq_uniform <- function(r, ks_p, cex = 0.6, col = "black", lwd = 1) {
+  n <- length(r)
+  plot(sort(r), (seq_len(n) - 0.5) / n,
+       xlab = "PIT residuals", ylab = "Expected Uniform",
+       main = sprintf("QQ Uniform (KS p = %.3f)", ks_p),
+       pch = 19, cex = cex, col = col)
+  abline(0, 1, col = "red", lty = 2, lwd = lwd)
 }
 
 
@@ -432,6 +436,12 @@ moran_i <- function(object, coords,
 
   N <- length(x)
   coords <- .check_coords_rows(coords, N, "moran_i()")
+  # The randomisation variance of I divides by (N - 1)(N - 2)(N - 3).
+  if (N < 4L) {
+    stop("moran_i() needs at least 4 observations: the variance of Moran's I ",
+         "under randomisation is undefined below that (got ", N, ").",
+         call. = FALSE)
+  }
 
   D <- as.matrix(dist(coords))
   if (weights == "inverse") {
@@ -708,14 +718,9 @@ check_model.default <- function(object, coords = NULL, nsim = 250L,
   on.exit(par(old_par))
 
   # Panel 1: QQ Uniform
-  n <- length(pit)
-  expected <- (seq_len(n) - 0.5) / n
   ks_p <- test_uniformity(pit)$p.value
-  plot(sort(pit), expected,
-       xlab = "PIT residuals", ylab = "Expected Uniform",
-       main = sprintf("QQ Uniform (KS p = %.3f)", ks_p),
-       pch = 19, cex = 0.5, col = adjustcolor("black", 0.6))
-  abline(0, 1, col = "red", lty = 2, lwd = 1.5)
+  .plot_qq_uniform(pit, ks_p, cex = 0.5, col = adjustcolor("black", 0.6),
+                   lwd = 1.5)
 
   # Panel 2: Residuals vs fitted
   fv <- if (inherits(object, "tulpa_fit")) fitted(object, effects = effects)

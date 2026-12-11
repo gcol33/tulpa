@@ -126,3 +126,16 @@ test_that("cpp_tulpa_psis reproduces the R PSIS core (k, is_ess, log-weights)", 
   expect_lt(wi, 1e-9)
   expect_lt(ww, 1e-9)
 })
+
+test_that("the PIT kernels refuse CDF limits that do not match the draws", {
+  skip_on_cran_budget()
+  set.seed(9)
+  S <- 40L; N <- 3L
+  ll <- matrix(stats::rnorm(S * N), S, N)
+  Fl <- matrix(stats::runif(S * N, 0, 0.5), S, N)
+  Fu <- Fl + 0.25
+  expect_error(cpp_psis_loo_pit(ll, Fl[, 1:2], Fu, 8L, 1L), "Fl is 40 x 2")
+  expect_error(cpp_psis_loo_pit(ll, Fl, Fu[1:20, ], 8L, 1L), "Fu is 20 x 3")
+  expect_error(cpp_tulpa_pit(Fu, Fl[1:20, ], TRUE, FALSE), "cdf_lower is 20 x 3")
+  expect_silent(cpp_tulpa_pit(Fu, matrix(0, 1, 1), FALSE, FALSE))
+})

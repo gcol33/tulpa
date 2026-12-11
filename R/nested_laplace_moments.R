@@ -1778,7 +1778,7 @@ tulpa_theta_matrix <- function(res) .nl_theta_matrix(res)
 # parabola was wanted and could not be formed -- the reason it declined, so a
 # fit that fell back to the weighted read on an unresolved axis says so rather
 # than reporting a floor as a spread.
-.nl_axis_sd_choice <- function(vals, log_marg, log_axis = NULL, coord = NULL,
+.nl_axis_sd_choice <- function(vals, log_marg, log_axis = NULL,
                                min_ess = .nl_diag("axis_sd_ess"),
                                stencil_ok = TRUE, mass = FALSE,
                                stencil_declined = "design_weighted") {
@@ -1803,7 +1803,7 @@ tulpa_theta_matrix <- function(res) .nl_theta_matrix(res)
     return(out)
   }
   sd_sten <- .nl_laplace_at_mode_sd_axis(vals, log_marg, log_axis = log_axis,
-                                         coord = coord, mass = mass)
+                                         mass = mass)
   if (is.finite(sd_sten)) {
     out$sd     <- as.numeric(sd_sten)
     out$source <- "stencil"

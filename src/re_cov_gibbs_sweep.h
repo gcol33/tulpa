@@ -55,7 +55,7 @@
 namespace tulpa {
 
 // ---------------------------------------------------------------------------
-// Native inverse-Wishart via Bartlett (port of .rinvwishart in R).
+// Inverse-Wishart via Bartlett.
 //   Sigma ~ IW(df, Lambda)  <=>  Sigma^{-1} ~ Wishart(df, Lambda^{-1}).
 // Sample the Wishart by Bartlett: Lambda^{-1} = C C'; A lower-triangular with
 // A_ii = sqrt(chisq_{df - i + 1}), A_ij ~ N(0,1) for i > j; W = (C A)(C A)';

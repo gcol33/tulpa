@@ -419,7 +419,7 @@
   if (!is.null(bounds)) pts <- pts[pts > bounds[1L] & pts < bounds[2L]]
   slab <- spec$slab_bounds
   if (!is.null(slab)) pts <- pts[pts >= slab[1L] & pts <= slab[2L]]
-  if (!isTRUE(spec$extend) && length(cont)) {
+  if (!.hyper_axis_may_extend(spec) && length(cont)) {
     pts <- pts[pts >= min(cont) & pts <= max(cont)]
   }
   u_pts <- .joint_pareto_fwd(mode$tag, pts)

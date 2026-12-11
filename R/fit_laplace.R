@@ -115,7 +115,8 @@
 #'     different question from `converged` and the one anything differentiating
 #'     through the mode depends on
 #'   - `log_det_Q`: log-determinant of the Hessian
-#'   - `H_beta`: fixed-effect block of the Hessian (if return_hessian = TRUE)
+#'   - `H_beta`: marginal fixed-effect precision, the Schur complement of the
+#'     joint Hessian on the fixed effects (if return_hessian = TRUE)
 #'   - `H_joint`, `H_latent`: the joint latent precision, at the kernel's and
 #'     at the observed curvature (if return_joint_hessian = TRUE)
 #'   - `cov_blocks`: list of per-group posterior covariance matrices, one per

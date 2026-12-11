@@ -204,3 +204,14 @@ test_that("sampler fit reports named fixed effects and separate random effects",
   expect_setequal(names(tidy(fit)),
                   c("term", "estimate", "std.error", "conf.low", "conf.high"))
 })
+
+test_that("glance() counts the draws of every chain", {
+  skip_on_cran()
+  set.seed(1)
+  d <- data.frame(y = rpois(80, 3), x = rnorm(80))
+  fit <- suppressWarnings(tulpa(y ~ x, data = d, family = "poisson", mode = "hmc",
+    control = list(n_iter = 400L, warmup = 200L, n_chains = 2L, seed = 1L)))
+  expect_identical(as.integer(glance(fit)$n_samples),
+                   as.integer(nrow(as.matrix(fit$draws))))
+  expect_identical(as.integer(glance(fit)$n_samples), 400L)
+})

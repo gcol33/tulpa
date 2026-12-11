@@ -79,9 +79,16 @@ exponential AFT) belong to tulpaObs.}
 \item{data}{A data frame. Incomplete rows (an \code{NA} in the response, a
 predictor or a grouping variable) are refused, not dropped.}
 
-\item{family}{Character family name: one of \code{\link[=family_names]{family_names()}}
+\item{family}{The response family: a name from \code{\link[=family_names]{family_names()}}
 (\code{"binomial"}, \code{"poisson"}, \code{"neg_binomial_2"}, \code{"gaussian"}, \code{"beta"},
-...), or a categorical response family -- \code{"multinomial"}
+...), a \verb{<family>_<link>} code for a non-default link
+(\code{"binomial_probit"}, \code{"gamma_inverse"}), or a \code{stats::family} object
+(\code{binomial()}, \code{Gamma(link = "log")}), whose link is carried. Common
+alternative spellings resolve to the registry name (\code{"negbin"}, \code{"nb2"},
+\code{"nbinom2"} and \code{"negative_binomial"} to \code{"neg_binomial_2"}, \code{"nb1"} and
+\code{"nbinom1"} to \code{"neg_binomial_1"}, \code{"student_t"} to \code{"t"}), as does a
+capitalized name (\code{"Gamma"}). Also a categorical response family --
+\code{"multinomial"}
 (baseline-category logit via \code{\link[=tulpa_multinomial]{tulpa_multinomial()}}), \code{"ordinal"}
 (cumulative logit via \code{\link[=tulpa_ordinal]{tulpa_ordinal()}}), or \code{"ordinal_probit"}
 (cumulative probit). Categorical families take fixed-effect models only.}
@@ -116,7 +123,11 @@ backend that DETERMINES the RE scale itself -- by integrating it
 samplers, which carry \code{log_sigma_re} in the latent vector) or maximizing
 over it (\code{eb}, \code{agq}) -- and supplying it there warns.}
 
-\item{n_trials}{Binomial denominators (length \code{nrow(data)}), or \code{NULL}.}
+\item{n_trials}{Binomial denominators: positive integers, length 1
+(recycled) or \code{nrow(data)}; \code{NULL} for one trial per row. Read by
+\code{"binomial"} and \code{"beta_binomial"} only; refused for any other family,
+and beside a \code{cbind(successes, failures)} response, which carries the
+denominators itself.}
 
 \item{weights}{Optional observation weights (non-negative numeric vector,
 length \code{nrow(data)}): each observation's log-likelihood contribution is

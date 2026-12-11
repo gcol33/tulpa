@@ -34,30 +34,6 @@
 # likelihood source (the native GLMM oracle, src/glmm_oracle.h). The summary
 # reuses `.re_cov_derived_summary` (shared with the grid integrator).
 
-# inverse-Wishart sampler via Bartlett (native, no dependency) ---------------
-# Sigma ~ IW(df, Lambda)  <=>  Sigma^{-1} ~ Wishart(df, Lambda^{-1}). Sample the
-# Wishart by Bartlett (Lambda^{-1} = C C'; A lower-triangular with
-# A_ii = sqrt(chisq_{df - i + 1}), A_ij ~ N(0,1) for i > j; W = C A A' C'), then
-# invert. Requires df > p - 1 (so a 1x1 block, the scalar inverse-gamma, needs
-# only df > 0).
-.rinvwishart <- function(df, Lambda) {
-  p <- nrow(Lambda)
-  if (df <= p - 1L) {
-    stop(sprintf("inverse-Wishart df = %g must exceed p - 1 = %d.", df, p - 1L),
-         call. = FALSE)
-  }
-  V <- chol2inv(chol(Lambda))            # Lambda^{-1} (SPD)
-  C <- t(chol(V))                        # V = C C'
-  A <- matrix(0, p, p)
-  for (i in seq_len(p)) {
-    A[i, i] <- sqrt(stats::rchisq(1L, df - i + 1L))
-    if (i > 1L) A[i, seq_len(i - 1L)] <- stats::rnorm(i - 1L)
-  }
-  CA <- C %*% A
-  W  <- tcrossprod(CA)                   # Wishart(df, V) = Sigma^{-1}
-  chol2inv(chol(W))                      # Sigma
-}
-
 # Symmetrize + eigen-floor a proposal covariance block to SPD, then return its
 # lower Cholesky factor (the random-walk proposal shape).
 .re_chol_spd <- function(S, floor = 1e-8) {

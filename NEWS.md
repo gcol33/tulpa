@@ -14,6 +14,27 @@
   starting point more often. On a binomial regression with eight
   coefficients, averaged over six seeds, the mean effective sample size of
   2000 draws went from 1235 to 2651 (#1306).
+* A `.` on the right-hand side of a `tulpa()` formula expands to the data
+  columns the formula does not otherwise name, as in `lm()`: `y ~ .`,
+  `y ~ . - z + (1 | g)`. A `.` inside a random-effect term is refused.
+* A `-` term in a random-effect specification removes the slope:
+  `(1 + x - z | g)` is `(1 + x | g)`. It had been stored as a slope named
+  `-z`.
+* `glance()` on a multi-chain sampler fit reports the draws of all chains in
+  `n_samples`.
+* `tulpa_simulate()` and `prior_predict()` take a `theta` list without `u`
+  for a model with no random-effect term.
+* `moran_i()` refuses fewer than four observations, where the variance of the
+  statistic is undefined and the p-value was `NaN`.
+* An `s()` term whose covariate has at most `k` distinct values uses them as
+  its nodes only when they are equally spaced, which the random walk assumes;
+  otherwise the covariate is binned onto `k` equally spaced nodes. At new
+  data the covariate expression is evaluated in the environment of the fit's
+  formula.
+* The PIT kernels behind `tulpa_pit()` refuse predictive-CDF matrices whose
+  dimensions differ from the draws they are read by.
+* `?tulpa` lists the accepted spellings of `family` and the accepted lengths
+  of `n_trials`.
 * Grouping terms join their columns by label. `(1 | a/b/c)` expands to `a`,
   `a:b` and `a:b:c`, and `(1 | a:b)` is the crossing of the two columns, for
   numeric identifiers as for factors. A `/` or `:` over anything but column

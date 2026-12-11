@@ -1655,7 +1655,10 @@ tidy.tulpa_fit <- function(x, conf.level = 0.95, ...) {
 glance.tulpa_fit <- function(x, ...) {
   data.frame(
     n_fixed     = x$n_fixed %||% NA_integer_,
-    n_samples   = x$n_samples %||% { fd <- .fixed_draws_mat(x); if (!is.null(fd)) nrow(fd) else NA_integer_ },
+    # The draws the fit holds, pooled over chains: a multi-chain sampler's
+    # `$n_samples` is its per-chain count.
+    n_samples   = if (!is.null(.fit_draws(x))) .tulpa_draw_count(x)
+                  else x$n_samples %||% NROW(.fixed_draws_mat(x) %||% NA),
     logLik      = as.numeric(logLik(x)),
     n_divergent = if (!is.null(x$divergent)) sum(x$divergent) else NA_integer_,
     mean_accept = x$mean_accept %||% (if (!is.null(x$accept_prob)) mean(x$accept_prob) else NA_real_),

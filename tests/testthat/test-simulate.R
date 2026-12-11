@@ -231,3 +231,14 @@ test_that("tulpa_simulate(theta = fit) reproduces the fitted group means (#891)"
     expect_lt(max(abs(log(sim) - log(obs))), 0.3)
   }
 })
+
+test_that("a model without random effects simulates from theta without `u`", {
+  d <- data.frame(x = 1:4)
+  fam <- make_gaussian_family()
+  th <- list(beta = c(-1, 2), extras = list(sigma_y = 1))
+  s <- tulpa_simulate(y ~ x, fam, d, theta = th, seed = 3)
+  expect_equal(s$linpred[[1]]$y, -1 + 2 * d$x)
+  expect_error(tulpa_simulate(y ~ x + (1 | g), fam,
+                              data.frame(x = 1:4, g = c(1, 1, 2, 2)), theta = th),
+               "u")
+})

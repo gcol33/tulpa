@@ -56,12 +56,12 @@ test_that("the fixed-effect alias of each RE design column is found exactly", {
 skip_on_cran()
 
 
-test_that(".rinvwishart reproduces the inverse-Wishart mean", {
+test_that("the sweep's inverse-Wishart draw reproduces the inverse-Wishart mean", {
   skip_if_not_slow()
   set.seed(1L)
   nu <- 20L; p <- 2L
   Lambda <- matrix(c(2, 0.5, 0.5, 1), 2)
-  draws <- replicate(8000L, tulpa:::.rinvwishart(nu, Lambda), simplify = FALSE)
+  draws <- replicate(8000L, tulpa:::cpp_test_rinvwishart(nu, Lambda), simplify = FALSE)
   Sbar <- Reduce(`+`, draws) / length(draws)
   # E[Sigma] = Lambda / (nu - p - 1)
   expect_equal(Sbar, Lambda / (nu - p - 1L), tolerance = 0.05)

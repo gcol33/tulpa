@@ -56,8 +56,7 @@
   x <- as.numeric(x)
   dens <- spec$slab_log_density
   out <- if (is.null(dens)) rep(0, length(x)) else
-    .hyper_prior_carry(x, dens, spec$log_scale,
-                       spec$slab_log_density_coord %||% "natural")
+    .hyper_prior_carry(x, dens, spec$log_scale)
   slab <- spec$slab_bounds
   if (!is.null(slab)) out[!(x >= slab[1L] & x <= slab[2L])] <- -Inf
   out
@@ -472,26 +471,18 @@
 
 # Prior mass of the lowest continuum cell of an axis whose continuum reaches its
 # atom: the declared density integrated from zero to the cell's upper edge
-# `edge_u` (on the integration coordinate). Integrated on the coordinate the
-# density is declared on -- the natural scale from 0, or the log coordinate from
-# -Inf -- where the cell is a finite interval or an integrable tail.
+# `edge_u` (on the integration coordinate). Integrated on the natural scale,
+# the coordinate the density is declared on, where the cell is the finite
+# interval from 0.
 #
 # `log_tilt`, a function of the natural-scale value, multiplies the density by
 # `exp(log_tilt(x))` inside the integral: the likelihood shape the cell is scored
 # with (`.hyper_floor_cell_log_tilt()`).
 .hyper_floor_cell_mass <- function(edge_u, dens, spec, log_tilt = NULL) {
-  coord <- spec$slab_log_density_coord %||% "natural"
   tilt <- if (is.null(log_tilt)) function(a) 0 else log_tilt
-  if (identical(coord, "natural")) {
-    f <- function(x) exp(.hyper_prior_carry(x, dens, FALSE) + tilt(x))
-    hi <- if (isTRUE(spec$log_scale)) exp(edge_u) else edge_u
-    lo <- 0
-  } else {
-    f <- function(x) exp(.hyper_prior_carry(x, dens, FALSE) + tilt(exp(x)))
-    hi <- edge_u
-    lo <- -Inf
-  }
-  m <- tryCatch(stats::integrate(f, lo, hi, rel.tol = 1e-10)$value,
+  f <- function(x) exp(.hyper_prior_carry(x, dens, FALSE) + tilt(x))
+  hi <- if (isTRUE(spec$log_scale)) exp(edge_u) else edge_u
+  m <- tryCatch(stats::integrate(f, 0, hi, rel.tol = 1e-10)$value,
                 error = function(e) NA_real_)
   if (!is.finite(m) || m < 0) NA_real_ else m
 }

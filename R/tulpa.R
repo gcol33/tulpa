@@ -1903,9 +1903,16 @@
 #'   exponential AFT) belong to tulpaObs.
 #' @param data A data frame. Incomplete rows (an `NA` in the response, a
 #'   predictor or a grouping variable) are refused, not dropped.
-#' @param family Character family name: one of [family_names()]
+#' @param family The response family: a name from [family_names()]
 #'   (`"binomial"`, `"poisson"`, `"neg_binomial_2"`, `"gaussian"`, `"beta"`,
-#'   ...), or a categorical response family -- `"multinomial"`
+#'   ...), a `<family>_<link>` code for a non-default link
+#'   (`"binomial_probit"`, `"gamma_inverse"`), or a `stats::family` object
+#'   (`binomial()`, `Gamma(link = "log")`), whose link is carried. Common
+#'   alternative spellings resolve to the registry name (`"negbin"`, `"nb2"`,
+#'   `"nbinom2"` and `"negative_binomial"` to `"neg_binomial_2"`, `"nb1"` and
+#'   `"nbinom1"` to `"neg_binomial_1"`, `"student_t"` to `"t"`), as does a
+#'   capitalized name (`"Gamma"`). Also a categorical response family --
+#'   `"multinomial"`
 #'   (baseline-category logit via [tulpa_multinomial()]), `"ordinal"`
 #'   (cumulative logit via [tulpa_ordinal()]), or `"ordinal_probit"`
 #'   (cumulative probit). Categorical families take fixed-effect models only.
@@ -1937,7 +1944,11 @@
 #'   (`re_cov_nested`, `re_cov_gibbs`), sampling it (`gibbs` and the ModelData
 #'   samplers, which carry `log_sigma_re` in the latent vector) or maximizing
 #'   over it (`eb`, `agq`) -- and supplying it there warns.
-#' @param n_trials Binomial denominators (length `nrow(data)`), or `NULL`.
+#' @param n_trials Binomial denominators: positive integers, length 1
+#'   (recycled) or `nrow(data)`; `NULL` for one trial per row. Read by
+#'   `"binomial"` and `"beta_binomial"` only; refused for any other family,
+#'   and beside a `cbind(successes, failures)` response, which carries the
+#'   denominators itself.
 #' @param weights Optional observation weights (non-negative numeric vector,
 #'   length `nrow(data)`): each observation's log-likelihood contribution is
 #'   scaled by its weight (prior / frequency weights, e.g. survey weights or
@@ -2337,7 +2348,8 @@ tulpa <- function(formula, data,
   # Tweedie requires the power up front (and in (1, 2)); fail before fitting.
   if (identical(family, "tweedie")) .tweedie_power(phi2)
 
-  parsed <- tulpa_parse_formula(formula)
+  parsed <- tulpa_parse_formula(formula, data)
+  formula <- parsed$original
   bundle <- tulpa_build_model_data(parsed, data)
   bundle$y <- .numeric_response(family, bundle$y)
   .assert_complete_groups(bundle$re_terms)

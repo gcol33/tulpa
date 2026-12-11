@@ -523,3 +523,37 @@ test_that("no-intercept random factors have one slope per level", {
   expect_error(tulpa_build_model_data(tulpa_parse_formula(y ~ (1 + offset(y) | g)), d),
                "offset.*random-effect")
 })
+
+test_that("`.` on the right-hand side expands to the unused data columns", {
+  d <- data.frame(y = 1:6, x = c(1, 3, 2, 5, 4, 6), z = c(0, 1, 0, 1, 1, 0),
+                  g = rep(1:3, 2))
+  expand <- function(f, data = d) {
+    deparse(tulpa:::.expand_formula_dot(f, data))
+  }
+  expect_identical(expand(y ~ .), "y ~ (x + z + g)")
+  expect_identical(expand(y ~ . - z + (1 | g)), "y ~ x - z + (1 | g)")
+  expect_identical(expand(y ~ x + log(z)), "y ~ x + log(z)")
+  expect_error(expand(y ~ . + x + z + g), "no such column")
+  expect_error(tulpa_parse_formula(y ~ x + (1 + . | g), d), "random-effect term")
+
+  p <- tulpa_parse_formula(y ~ . - z + (1 | g), d)
+  expect_identical(attr(stats::terms(p$fixed_formula), "term.labels"), "x")
+  expect_identical(p$random_effects[[1L]]$group_var, "g")
+})
+
+test_that("`y ~ .` fits the model its expansion names", {
+  skip_on_cran()
+  set.seed(1)
+  d <- data.frame(y = rpois(80, 3), x = rnorm(80), z = rnorm(80))
+  dot  <- tulpa(y ~ ., data = d, family = "poisson", mode = "laplace")
+  full <- tulpa(y ~ x + z, data = d, family = "poisson", mode = "laplace")
+  expect_equal(unname(coef(dot)), unname(coef(full)))
+  expect_equal(predict(dot, newdata = d[1:5, ]), predict(full, newdata = d[1:5, ]))
+})
+
+test_that("a `-` slope in a random-effect term removes the slope", {
+  p <- tulpa_parse_formula(y ~ x + (1 + x + z - z | g))
+  expect_identical(p$random_effects[[1L]]$slope_terms, list(quote(x)))
+  q <- tulpa_parse_formula(y ~ x + (1 + x - z | g))
+  expect_identical(q$random_effects[[1L]]$slope_terms, list(quote(x)))
+})
