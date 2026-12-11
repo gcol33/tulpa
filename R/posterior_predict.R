@@ -847,13 +847,10 @@
     M <- .tulpa_re_map(object, des)
     if (!is.null(M) && length(M@x)) {
       rd <- .tulpa_re_coef_draws(object, beta, keep, nrow(M))
-      if (is.null(rd) && !is.null(newdata)) {
-        .re_estimate_unavailable(object, "posterior_predict")
-      }
-      if (is.null(rd)) {
-        message("posterior_predict(): no random-effect draws or point ",
-                "values available; replicates are population-level.")
-      }
+      # A fit that integrated its group effects out carries none to condition
+      # on, at the training rows as at new ones: the predictor without them is
+      # the population level, which `re_form = NA` asks for by name.
+      if (is.null(rd)) .re_estimate_unavailable(object, "posterior_predict")
     }
   }
   if (is.null(newdata) && latent) {

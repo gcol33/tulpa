@@ -114,6 +114,20 @@ test_that("a fit that integrates its groups out refuses the conditional read and
   # A group the fit did not see needs only the covariance.
   expect_length(predict(fit, newdata = data.frame(x = 0, g = "new"),
                         se.fit = TRUE)$fit, 1L)
+
+  # The training rows are refused the same way: a predictor without the group
+  # effects is the population level, and a criterion scored there is not the
+  # conditional one the other backends report.
+  expect_error(posterior_predict(fit, ndraws = 10), "re_form = NA")
+  expect_error(posterior_linpred(fit, ndraws = 10), "re_form = NA")
+  expect_error(dic(fit), "re_form = NA")
+  expect_error(cpo(fit), "re_form = NA")
+  # compare_models() gives a fit with no pointwise log-likelihood an NA row.
+  cm <- compare_models(aghq = fit, eb = .prc_fit(), criterion = "waic")
+  expect_true(is.na(cm$elpd[cm$model == "aghq"]))
+  expect_true(is.finite(cm$elpd[cm$model == "eb"]))
+  pop <- posterior_linpred(fit, ndraws = 10, re_form = NA)
+  expect_identical(dim(pop), c(10L, nrow(sim$d)))
 })
 
 test_that("K-fold scores a held-out row at its group's effect", {

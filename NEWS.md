@@ -21,6 +21,15 @@
   out. A column that another fixed-effect term or a random slope names stays
   in: `y ~ . + I(x^2)` keeps the linear `x`, and `y ~ . + (1 + x | g)` keeps
   the fixed effect of `x`. A `.` inside a random-effect term is refused.
+* A fit that integrates its group effects out (`mode = "agq"`,
+  `control$re_cov = "aghq"`) refuses the conditional linear predictor at the
+  training rows as it does at new data. `posterior_predict()`,
+  `posterior_linpred()` and the criteria built on them (`dic()`, `cpo()`,
+  `loo::waic()`, `loo::loo()`) had dropped the group effects with a message
+  and scored the fixed effects alone: on a Poisson random-intercept model the
+  WAIC read 1186 where the conditional fits read 843. `re_form = NA` gives
+  the population level; `compare_models()` reports an `NA` row for such a
+  fit.
 * A `-` term in a random-effect specification removes the slope:
   `(1 + x - z | g)` is `(1 + x | g)`. It had been stored as a slope named
   `-z`.
