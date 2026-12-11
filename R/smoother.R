@@ -156,10 +156,14 @@ smooth_effects <- function(object, term = 1L) {
     stop("This fit carries no s(...) smoother terms.", call. = FALSE)
   }
   if (is.character(term)) {
-    j <- match(term, vapply(sm, function(s) s$var, character(1)))
-    if (is.na(term <- j)) {
-      stop("No smoother on covariate '", term, "'.", call. = FALSE)
+    vars <- vapply(sm, function(s) s$var, character(1))
+    j <- if (length(term) == 1L) match(term, vars) else NA_integer_
+    if (is.na(j)) {
+      stop("No smoother on covariate ", paste0("'", term, "'", collapse = ", "),
+           ". Smoothed covariates: ", paste(vars, collapse = ", "), ".",
+           call. = FALSE)
     }
+    term <- j
   }
   term <- as.integer(term)
   if (term < 1L || term > length(sm)) {

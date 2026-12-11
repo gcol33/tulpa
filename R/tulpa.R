@@ -1120,8 +1120,8 @@
       # Forward only the keys the inner fitter reads: front-door-only knobs
       # (grid shape, backend selection) were consumed above and would trip
       # tulpa_nested_laplace()'s own whitelist.
-      control     = .control_subset(control, .CONTROL_KEYS$nested_laplace,
-                                    backend)
+      control     = .nl_quiet_progress(
+        .control_subset(control, .CONTROL_KEYS$nested_laplace, backend))
     )
     # Where the RE blocks landed in the prior list, and whether their SD was
     # integrated or conditioned. Read by VarCorr() / ranef() so they report the

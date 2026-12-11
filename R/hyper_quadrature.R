@@ -150,23 +150,29 @@
 # a grid contradicting one says nothing about the other -- a proper-CAR axis laid
 # on an adjacency eigenvalue interval reaches below zero, which contradicts a
 # lower bound of 0 while leaving 1 as true an upper bound as it was.
-.hyper_domain_clamp <- function(bd, u, spec) {
+#
+# `stated` marks edges the caller declared (a slab) rather than ones mirrored
+# off the nodes. A stated edge may sit on the bound itself, open or not: the
+# bound carries no mass, and the span it closes is the one the caller named.
+# One beyond the bound is cut back to it.
+.hyper_domain_clamp <- function(bd, u, spec, stated = FALSE) {
   dom <- .hyper_axis_domain(spec)
   if (is.null(dom) || length(u) < 1L) return(bd)
   b <- suppressWarnings(.hyper_axis_coord(dom$bounds, spec))
   if (length(b) != 2L || anyNA(b)) return(bd)
-  inside <- function(x, k) {
+  inside <- function(x, k, open = dom$open[k]) {
     if (!is.finite(b[k])) return(rep(TRUE, length(x)))
     if (k == 1L) {
-      if (dom$open[1L]) x > b[1L] else x >= b[1L]
+      if (open) x > b[1L] else x >= b[1L]
     } else {
-      if (dom$open[2L]) x < b[2L] else x <= b[2L]
+      if (open) x < b[2L] else x <= b[2L]
     }
   }
   ends <- c(u[1L], u[length(u)])
   for (k in 1:2) {
-    if (!is.finite(b[k]) || !all(inside(u, k)) || inside(bd[k], k)) next
-    e <- if (dom$open[k]) (ends[k] + b[k]) / 2 else b[k]
+    if (!is.finite(b[k]) || !all(inside(u, k)) ||
+        inside(bd[k], k, open = dom$open[k] && !stated)) next
+    e <- if (dom$open[k] && !stated) (ends[k] + b[k]) / 2 else b[k]
     if (!is.finite(e)) e <- ends[k]
     bd[k] <- e
   }
@@ -303,7 +309,7 @@
         else if (is.null(pt)) .hyper_span_coord_bounds(u, spec, declared)
         else .hyper_axis_coord(pt$from(.hyper_span_coord_bounds(
           pt$to(x), spec, declared, to = pt$to)), spec)
-  if (close_domain) bd <- .hyper_domain_clamp(bd, u, spec)
+  if (close_domain) bd <- .hyper_domain_clamp(bd, u, spec, stated = !is.null(slab))
   if (K < 2L) return(bd)
   mid <- if (is.null(pt)) (u[-K] + u[-1L]) / 2 else {
     v <- pt$to(x)
@@ -731,7 +737,7 @@ tulpa_hyper_copy_slab_density <- function(upper) .hyper_copy_slab_density(upper)
     nat <- sort(as.numeric(spec$slab_bounds))
     if (sum(cont >= nat[1L] & cont <= nat[2L]) < 2L) return(NULL)
     bd <- sort(.hyper_axis_coord(nat, spec))
-    cl <- .hyper_domain_clamp(bd, u, spec)
+    cl <- .hyper_domain_clamp(bd, u, spec, stated = TRUE)
     # A declared span already inside the domain is returned exactly as
     # declared, rather than round-tripped through the integration coordinate.
     if (identical(cl, bd)) return(nat)

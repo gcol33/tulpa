@@ -1049,7 +1049,8 @@ temporal_corr <- function(object, probs = c(0.025, 0.975)) {
 #' @param data A data.frame with response and predictors.
 #' @param weights Optional weights (e.g., inverse of standard errors).
 #' @param n_boot Number of bootstrap replicates for CI (default 1000, 0 to skip).
-#' @param probs Quantile probabilities for bootstrap CI (default 0.025, 0.975).
+#' @param probs The lower and upper quantile probabilities of the bootstrap
+#'   interval (default 0.025, 0.975).
 #'
 #' @importFrom stats lm quantile
 #' @return A list of class `"post_hoc_lm"` with:
@@ -1072,6 +1073,12 @@ temporal_corr <- function(object, probs = c(0.025, 0.975)) {
 #' @export
 post_hoc_lm <- function(formula, data, weights = NULL,
                         n_boot = 1000L, probs = c(0.025, 0.975)) {
+  if (!is.numeric(probs) || length(probs) != 2L || anyNA(probs) ||
+      any(probs <= 0 | probs >= 1) || probs[1L] >= probs[2L]) {
+    stop("`probs` must be two increasing probabilities strictly between 0 ",
+         "and 1: the lower and upper bootstrap interval limits.",
+         call. = FALSE)
+  }
   # lm() resolves a bare `weights` symbol in the formula's environment, not this
   # function's, so a local weights vector is passed as a data column referenced
   # by name in the model frame.
@@ -1111,14 +1118,17 @@ post_hoc_lm <- function(formula, data, weights = NULL,
         },
         error = function(e) NULL
       )
-      if (!is.null(boot_fit)) boot_coefs[b, ] <- coef(boot_fit)
+      # A resample that lost a factor level estimates fewer coefficients; the
+      # ones it has are placed by name and the rest stay missing.
+      if (!is.null(boot_fit)) {
+        cf <- coef(boot_fit)
+        boot_coefs[b, names(cf)] <- cf
+      }
     }
-    # Add bootstrap CIs to summary
-    for (j in seq_len(ncol(boot_coefs))) {
-      qs <- quantile(boot_coefs[, j], probs = probs, na.rm = TRUE)
-      result_summary$conf.low[j] <- qs[1]
-      result_summary$conf.high[j] <- qs[2]
-    }
+    qs <- apply(boot_coefs[, result_summary$term, drop = FALSE], 2L, quantile,
+                probs = probs, na.rm = TRUE)
+    result_summary$conf.low <- unname(qs[1L, ])
+    result_summary$conf.high <- unname(qs[2L, ])
   }
 
   out <- list(

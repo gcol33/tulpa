@@ -2619,6 +2619,22 @@ prior_from_spec <- function(spec, data) {
   )
 }
 
+# The console bar of a fit reached through a wrapper of the grid drivers
+# (tulpa() and the fitters it routes to) is off unless asked for: `control`
+# gains `progress = FALSE` when it states no `progress` itself. A control with
+# no progress key at all is left alone while the scoped `tulpa.nl_progress`
+# option is set, so a caller's fit-wide request still reaches the grid.
+.nl_quiet_progress <- function(control) {
+  control <- control %||% list()
+  if (!is.null(control[["progress"]])) return(control)
+  has_knob <- !is.null(control$progress.every) ||
+    !is.null(control$progress.throttle) || !is.null(control$progress.file)
+  if (has_knob || !is.list(getOption("tulpa.nl_progress", NULL))) {
+    control[["progress"]] <- FALSE
+  }
+  control
+}
+
 # Resolve a checkpoint spec to a normalized `list(path, resume)`.
 # `control$checkpoint = list(path = , resume = TRUE)` enables it; `resume =
 # FALSE` starts over (the caller removes any prior file before the first

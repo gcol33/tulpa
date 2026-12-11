@@ -199,7 +199,7 @@
   ctrl <- .control_subset(ctrl_in, .CONTROL_KEYS$nested_laplace_joint,
                           "nested_laplace_joint", reads = "n_draws")
   ctrl$store_Q <- TRUE
-  ctrl$progress <- ctrl$progress %||% FALSE
+  ctrl <- .nl_quiet_progress(ctrl)
 
   jfit <- tulpa_nested_laplace_joint(responses = arms,
                                      prior = rep(list(blk), F_),

@@ -167,3 +167,12 @@ test_that("smooth_effects() reads the smoother's block when random effects follo
   # Measured: 0.99 at the smoother's block, -0.32 at the random effects'.
   expect_gt(cor(sm$estimate, sin(2 * sm$x)), 0.95)
 })
+
+test_that("smooth_effects() names the covariate it has no smoother on", {
+  fit <- list(smooth_terms = list(list(var = "x"), list(var = "depth")))
+  expect_error(smooth_effects(fit, term = "elev"),
+               "No smoother on covariate 'elev'. Smoothed covariates: x, depth.",
+               fixed = TRUE)
+  expect_error(smooth_effects(fit, term = c("x", "depth")),
+               "No smoother on covariate 'x', 'depth'", fixed = TRUE)
+})

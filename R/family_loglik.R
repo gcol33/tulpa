@@ -750,6 +750,10 @@ family_names <- function() names(.FAMILY_OPS)
 # compound Poisson-gamma and carries a point mass at zero.
 .POSITIVE_FAMILIES <- c("gamma", "lognormal", "inverse_gaussian")
 
+# Families supported on the non-negative reals: a continuous positive part and
+# a point mass at zero.
+.NONNEGATIVE_FAMILIES <- "tweedie"
+
 # Families carried by the R registry but not by the compiled kernels. Every
 # shipped family is now wired into src/laplace_family_link.h, so this is empty;
 # it stays as the gate a newly registered family passes through until its
@@ -933,6 +937,13 @@ family_names <- function() names(.FAMILY_OPS)
       "(minimum %s). The log-density is undefined at zero, so these ",
       "observations are outside the support."),
       family, sum(yf <= 0), format(min(yf))), call. = FALSE)
+  }
+
+  if (base %in% .NONNEGATIVE_FAMILIES && length(yf) && min(yf) < 0) {
+    stop(sprintf(paste0(
+      "family = '%s' requires `y` >= 0; got %d negative value(s) ",
+      "(minimum %s)."),
+      family, sum(yf < 0), format(min(yf))), call. = FALSE)
   }
 
   if (.family_reads_trials(base) && length(yf)) {

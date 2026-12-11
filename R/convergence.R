@@ -786,18 +786,24 @@ get_draws_array <- function(fit) list(draws = tulpa_draws_array(fit))
 
 #' Select the "main" model parameters for diagnostic display
 #'
-#' Drops per-element latent-field entries (names ending in a bracketed index,
-#' e.g. `u[12]`, `w[3]`) so plots and summaries focus on scalar coefficients
-#' and hyperparameters rather than thousands of latent values.
+#' Drops per-element latent-field entries so plots and summaries focus on
+#' scalar coefficients and hyperparameters rather than thousands of latent
+#' values. An element is a name ending in a bracketed numeric index (`u[12]`,
+#' `w[3,2]`) or in a sampler's per-group random-effect label (`re[t1.g3]`,
+#' `re[t2.g3.c1]`: term, group and, with slopes, coefficient). A
+#' hyperparameter indexed by term or coefficient alone (`log_sigma_re[t1.c2]`,
+#' `L_re[t1.1]`) is kept.
 #'
 #' @param param_names Character vector of parameter names.
-#' @return The subset of `param_names` that are not bracketed-index entries
+#' @return The subset of `param_names` that are not per-element entries
 #'   (or the full vector if that would be empty).
 #' @examples
 #' select_main_params(c("beta[1]", "beta[2]", "log_sigma_re", "re[1]", "re[2]"))
+#' select_main_params(c("x", "log_sigma_re[t1.c1]", "re[t1.g1.c1]", "re[t1.g2.c1]"))
 #' @export
 select_main_params <- function(param_names) {
-  keep <- !grepl("\\[[0-9]+(,[0-9]+)*\\]$", param_names)
+  element <- "\\[([0-9]+(,[0-9]+)*|t[0-9]+\\.g[0-9]+(\\.c[0-9]+)?)\\]$"
+  keep <- !grepl(element, param_names)
   if (!any(keep)) return(param_names)
   param_names[keep]
 }

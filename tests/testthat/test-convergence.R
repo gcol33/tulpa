@@ -363,3 +363,10 @@ test_that("plotting and summary layer runs end-to-end on a multi-chain fit", {
   skip_if_not_installed("bayesplot")
   expect_no_error(plot_pairs(fit, pars = c("theta1", "theta2")))
 })
+
+test_that("select_main_params drops the sampler's per-group random effects", {
+  pn <- c("(Intercept)", "x", "log_sigma_re[t1.c1]", "log_sigma_re[t1.c2]",
+          "L_re[t1.1]", "log_sigma_re[t2]", "re[t1.g1.c1]", "re[t1.g1.c2]",
+          "re[t1.g12.c1]", "re[t2.g3]")
+  expect_identical(select_main_params(pn), pn[1:6])
+})

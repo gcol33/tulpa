@@ -5,8 +5,111 @@
 #include "mclmc.h"
 #include "mclmc_modeldata.h"
 #include <Rcpp.h>
+#include <utility>
 
 namespace tulpa {
+
+namespace mclmc_detail {
+
+using LogProbGrad = std::function<double(const std::vector<double>&,
+                                         std::vector<double>&)>;
+
+// The state both samplers advance: the position, its momentum and gradient,
+// and one leapfrog trajectory proposed from it. The two samplers differ only
+// in what they do with a proposal and in how they adapt the step size.
+struct Chain {
+    const LogProbGrad& log_prob_grad;
+    int dim;
+    int L;
+    std::vector<double> mass, inv_mass;
+    std::vector<double> q, p, grad;
+    std::vector<double> q_prop, p_prop, grad_prop;
+    double lp = 0.0, lp_prop = 0.0;
+    double H_old = 0.0, H_new = 0.0;
+    long long n_grad_evals = 0;
+    std::mt19937 rng;
+    MCLMCResult result;
+
+    Chain(const LogProbGrad& log_prob_grad_, const std::vector<double>& init,
+          int dim_, int n_iter, int L_, const std::vector<double>& mass_diag,
+          unsigned int seed)
+        : log_prob_grad(log_prob_grad_), dim(dim_), L(L_), rng(seed) {
+        if (dim < 1) {
+            throw std::invalid_argument(
+                "tulpa MCLMC: dim must be at least 1, got " + std::to_string(dim) + ".");
+        }
+        if (static_cast<int>(init.size()) != dim) {
+            throw std::invalid_argument(
+                "tulpa MCLMC: init has " + std::to_string(init.size()) +
+                " entries but dim is " + std::to_string(dim) + ".");
+        }
+        setup_mass(dim, mass_diag, mass, inv_mass);
+        if (L <= 0) {
+            // sqrt(d) alone gives one leapfrog step per trajectory at d = 1,
+            // too few to explore in low dimension.
+            L = std::max(5, static_cast<int>(std::sqrt(static_cast<double>(dim))));
+        }
+        q.assign(init.begin(), init.end());
+        p.resize(dim);
+        grad.assign(dim, 0.0);
+        q_prop.resize(dim);
+        p_prop.resize(dim);
+        grad_prop.resize(dim);
+        lp = log_prob_grad(q, grad);
+        n_grad_evals = 1;
+        init_momentum(p, mass, inv_mass, dim, rng);
+        result.draws.reserve(n_iter);
+        result.lp.reserve(n_iter);
+    }
+
+    // L leapfrog steps from the current state at step size `eps`.
+    void propose(double eps) {
+        q_prop = q;
+        p_prop = p;
+        grad_prop = grad;
+        lp_prop = lp;
+        H_old = -lp + kinetic_energy(p_prop, inv_mass, dim);
+        for (int step = 0; step < L; step++) {
+            lp_prop = leapfrog_step(q_prop, p_prop, grad_prop, inv_mass, eps,
+                                    dim, log_prob_grad);
+            n_grad_evals++;
+        }
+        H_new = -lp_prop + kinetic_energy(p_prop, inv_mass, dim);
+    }
+
+    bool diverged() const {
+        return !std::isfinite(lp_prop) || !std::isfinite(H_new) ||
+               std::abs(H_new - H_old) > kDivergenceThresh;
+    }
+
+    void accept() {
+        q = q_prop;
+        p = p_prop;
+        grad = grad_prop;
+        lp = lp_prop;
+    }
+
+    // Langevin refresh of the momentum, which leaves p ~ N(0, mass) invariant.
+    // The momentum is not projected back onto the energy shell: leapfrog does
+    // not conserve the shell, and projecting would bias the position marginal.
+    void refresh() { partial_refresh(p, mass, kTrajectoryRefresh, dim, rng); }
+
+    void store() {
+        result.draws.push_back(q);
+        result.lp.push_back(lp);
+    }
+
+    MCLMCResult finish(double accept_rate, double step_size, int n_divergences) {
+        result.accept_rate = accept_rate;
+        result.step_size_final = step_size;
+        result.L_final = static_cast<double>(L);
+        result.n_grad_evals = n_grad_evals;
+        result.n_divergences = n_divergences;
+        return std::move(result);
+    }
+};
+
+}  // namespace mclmc_detail
 
 MCLMCResult mclmc_sample(
     const std::function<double(const std::vector<double>&,
@@ -21,101 +124,42 @@ MCLMCResult mclmc_sample(
     unsigned int seed) {
     using namespace mclmc_detail;
 
-    if (dim < 1) {
-        throw std::invalid_argument(
-            "tulpa MCLMC: dim must be at least 1, got " + std::to_string(dim) + ".");
-    }
-    if (static_cast<int>(init.size()) != dim) {
-        throw std::invalid_argument(
-            "tulpa MCLMC: init has " + std::to_string(init.size()) +
-            " entries but dim is " + std::to_string(dim) + ".");
-    }
-    std::vector<double> mass, inv_mass;
-    setup_mass(dim, mass_diag, mass, inv_mass);
-
-    if (L <= 0) {
-        // Need enough leapfrog steps per trajectory to give meaningful
-        // exploration even in low dim; sqrt(d) alone gives L=1 for d=1.
-        L = std::max(5, static_cast<int>(std::sqrt(static_cast<double>(dim))));
-    }
-    bool adapt_eps = (step_size <= 0.0);
+    Chain chain(log_prob_grad, init, dim, n_iter, L, mass_diag, seed);
+    const bool adapt_eps = (step_size <= 0.0);
     if (adapt_eps) {
-        // Default: aggressive eps for unadjusted (no MH safety net needed)
+        // Every trajectory is accepted, so the starting step can be large.
         step_size = 0.5 / std::pow(static_cast<double>(dim), 0.25);
     }
 
-    std::mt19937 rng(seed);
-
-    std::vector<double> q(init.begin(), init.end());
-    std::vector<double> p(dim);
-    std::vector<double> grad(dim, 0.0);
-
-    double lp = log_prob_grad(q, grad);
-    long long n_grad_evals = 1;
-
-    init_momentum(p, mass, inv_mass, dim, rng);
-
-    int total_iter = n_warmup + n_iter;
-    MCLMCResult result;
-    result.draws.reserve(n_iter);
-    result.lp.reserve(n_iter);
-
+    const int total_iter = n_warmup + n_iter;
     int n_divergences = 0;
     double smoothed_error_ratio = kTargetEnergyRatio;
     double eps_div_min = std::numeric_limits<double>::infinity();
 
-    std::vector<double> q_prop(dim);
-    std::vector<double> p_prop(dim);
-    std::vector<double> grad_prop(dim);
-
     for (int iter = 1; iter <= total_iter; iter++) {
-        bool warmup = (iter <= n_warmup);
-        double eps = step_size;
-        const double alpha = kTrajectoryRefresh;
+        const bool warmup = (iter <= n_warmup);
+        const double eps = step_size;
 
-        // Always accept the leapfrog trajectory (unadjusted).
-        std::copy(q.begin(), q.end(), q_prop.begin());
-        std::copy(p.begin(), p.end(), p_prop.begin());
-        std::copy(grad.begin(), grad.end(), grad_prop.begin());
-        double lp_prop = lp;
-
-        double H_old = -lp + kinetic_energy(p_prop, inv_mass, dim);
-
-        for (int step = 0; step < L; step++) {
-            lp_prop = leapfrog_step(q_prop, p_prop, grad_prop, inv_mass, eps,
-                                    dim, log_prob_grad);
-            n_grad_evals++;
-        }
-
-        double H_new = -lp_prop + kinetic_energy(p_prop, inv_mass, dim);
-        double energy_error = std::abs(H_new - H_old);
-        bool diverged = !std::isfinite(lp_prop) || !std::isfinite(H_new) ||
-                        energy_error > kDivergenceThresh;
+        chain.propose(eps);
+        const double energy_error = std::abs(chain.H_new - chain.H_old);
+        const bool diverged = chain.diverged();
 
         if (diverged) {
             n_divergences++;
-            // Record divergence-derived ceiling and shrink eps immediately.
+            // The diverging step size caps every later one, and the step is
+            // halved at once.
             if (eps < eps_div_min) eps_div_min = eps;
             step_size = std::max(kEpsMin, 0.5 * step_size);
-            // Restart momentum so we can recover from the diverged state
-            init_momentum(p, mass, inv_mass, dim, rng);
+            // A fresh momentum lets the chain leave the diverged state.
+            init_momentum(chain.p, chain.mass, chain.inv_mass, dim, chain.rng);
         } else {
-            std::copy(q_prop.begin(), q_prop.end(), q.begin());
-            std::copy(p_prop.begin(), p_prop.end(), p.begin());
-            std::copy(grad_prop.begin(), grad_prop.end(), grad.begin());
-            lp = lp_prop;
+            chain.accept();
         }
 
-        // Canonical Langevin refresh — preserves p ~ N(0, mass).
-        // (No energy-shell projection here: doing so would destroy the
-        // canonical p-marginal that leapfrog conserves and bias the q-chain.
-        // The MH-adjusted variant keeps project_energy because the MH step
-        // corrects whatever the proposal kernel does.)
-        partial_refresh(p, mass, alpha, dim, rng);
+        chain.refresh();
 
-        // Step-size adaptation during warmup:
-        // energy error scales as eps^3 for leapfrog, so adjust eps
-        // by (target/observed)^{1/3} to move towards the target.
+        // The leapfrog energy error scales as eps^3, so the step moves by
+        // (target / observed)^(1/3) towards the target.
         if (warmup && adapt_eps && !diverged) {
             double observed_ratio = energy_error / static_cast<double>(dim);
             smoothed_error_ratio = kSmoothAlpha * observed_ratio
@@ -132,21 +176,13 @@ MCLMCResult mclmc_sample(
             }
         }
 
-        if (!warmup) {
-            result.draws.push_back(q);
-            result.lp.push_back(lp);
-        }
+        if (!warmup) chain.store();
     }
 
-    // "accept_rate" for unadjusted = fraction of non-divergent trajectories.
-    result.accept_rate = static_cast<double>(total_iter - n_divergences)
-                         / static_cast<double>(total_iter);
-    result.step_size_final = step_size;
-    result.L_final = static_cast<double>(L);
-    result.n_grad_evals = n_grad_evals;
-    result.n_divergences = n_divergences;
-
-    return result;
+    // The unadjusted sampler reports the share of non-divergent trajectories.
+    return chain.finish(static_cast<double>(total_iter - n_divergences)
+                            / static_cast<double>(total_iter),
+                        step_size, n_divergences);
 }
 
 MCLMCResult mamclmc_sample(
@@ -162,130 +198,61 @@ MCLMCResult mamclmc_sample(
     unsigned int seed) {
     using namespace mclmc_detail;
 
-    if (dim < 1) {
-        throw std::invalid_argument(
-            "tulpa MCLMC: dim must be at least 1, got " + std::to_string(dim) + ".");
-    }
-    if (static_cast<int>(init.size()) != dim) {
-        throw std::invalid_argument(
-            "tulpa MCLMC: init has " + std::to_string(init.size()) +
-            " entries but dim is " + std::to_string(dim) + ".");
-    }
-    std::vector<double> mass, inv_mass;
-    setup_mass(dim, mass_diag, mass, inv_mass);
-
-    if (L <= 0) {
-        // Need enough leapfrog steps per trajectory to give meaningful
-        // exploration even in low dim; sqrt(d) alone gives L=1 for d=1.
-        L = std::max(5, static_cast<int>(std::sqrt(static_cast<double>(dim))));
-    }
-    bool adapt_eps = (step_size <= 0.0);
+    Chain chain(log_prob_grad, init, dim, n_iter, L, mass_diag, seed);
+    const bool adapt_eps = (step_size <= 0.0);
     if (adapt_eps) {
         step_size = 0.3 / std::pow(static_cast<double>(dim), 0.25);
     }
-
-    std::mt19937 rng(seed);
     std::uniform_real_distribution<double> uniform(0.0, 1.0);
 
-    std::vector<double> q(init.begin(), init.end());
-    std::vector<double> p(dim);
-    std::vector<double> grad(dim, 0.0);
-
-    double lp = log_prob_grad(q, grad);
-    long long n_grad_evals = 1;
-
-    init_momentum(p, mass, inv_mass, dim, rng);
-
     DualAverage da(step_size);
-    double target_accept = 0.9;  // MAMCLMC targets high acceptance
+    const double target_accept = 0.9;
 
-    int total_iter = n_warmup + n_iter;
-    MCLMCResult result;
-    result.draws.reserve(n_iter);
-    result.lp.reserve(n_iter);
-
+    const int total_iter = n_warmup + n_iter;
     int n_accept = 0;
     int n_post_warmup = 0;
     int n_divergences = 0;
 
-    std::vector<double> q_prop(dim);
-    std::vector<double> p_prop(dim);
-    std::vector<double> grad_prop(dim);
-
     for (int iter = 1; iter <= total_iter; iter++) {
-        bool warmup = (iter <= n_warmup);
-        double eps = warmup ? da.eps() : step_size;
-        const double alpha = kTrajectoryRefresh;
+        const bool warmup = (iter <= n_warmup);
+        const double eps = warmup ? da.eps() : step_size;
 
-        std::copy(q.begin(), q.end(), q_prop.begin());
-        std::copy(p.begin(), p.end(), p_prop.begin());
-        std::copy(grad.begin(), grad.end(), grad_prop.begin());
-        double lp_prop = lp;
+        chain.propose(eps);
+        if (chain.diverged()) n_divergences++;
 
-        double H_old = -lp + kinetic_energy(p_prop, inv_mass, dim);
-
-        for (int step = 0; step < L; step++) {
-            lp_prop = leapfrog_step(q_prop, p_prop, grad_prop, inv_mass, eps,
-                                    dim, log_prob_grad);
-            n_grad_evals++;
-        }
-
-        double H_new = -lp_prop + kinetic_energy(p_prop, inv_mass, dim);
-
-        bool diverged = !std::isfinite(lp_prop) || !std::isfinite(H_new) ||
-                        std::abs(H_new - H_old) > kDivergenceThresh;
-        if (diverged) {
-            n_divergences++;
-        }
-
-        double log_accept_prob = -(H_new - H_old);
+        double log_accept_prob = -(chain.H_new - chain.H_old);
         if (!std::isfinite(log_accept_prob)) log_accept_prob = -1e300;
         log_accept_prob = std::min(log_accept_prob, 0.0);
-        double accept_prob = std::exp(log_accept_prob);
+        const double accept_prob = std::exp(log_accept_prob);
 
-        bool accepted = (uniform(rng) < accept_prob);
+        const bool accepted = (uniform(chain.rng) < accept_prob);
         if (accepted) {
-            std::copy(q_prop.begin(), q_prop.end(), q.begin());
-            std::copy(p_prop.begin(), p_prop.end(), p.begin());
-            std::copy(grad_prop.begin(), grad_prop.end(), grad.begin());
-            lp = lp_prop;
+            chain.accept();
         } else {
             // Generalized-HMC / partial-refresh reversibility (Horowitz 1991;
             // Neal 2011, sec. 5.3): flip the momentum on rejection so the
             // leapfrog proposal followed by the Langevin refresh leaves the
             // canonical distribution invariant.
-            for (int i = 0; i < dim; i++) p[i] = -p[i];
+            for (int i = 0; i < dim; i++) chain.p[i] = -chain.p[i];
         }
 
-        // Canonical Langevin refresh — preserves p ~ N(0, mass).
-        // (project_energy was in the original tail but biases the q-marginal
-        // because it destroys the canonical p distribution that leapfrog
-        // and refresh both preserve. With true microcanonical dynamics it
-        // would be a fixed point; with leapfrog it is not.)
-        partial_refresh(p, mass, alpha, dim, rng);
+        chain.refresh();
 
         if (warmup && adapt_eps) {
-            double error_stat = target_accept - accept_prob;
-            da.update(error_stat, iter);
+            da.update(target_accept - accept_prob, iter);
             step_size = da.eps_bar();
         }
 
         if (!warmup) {
-            result.draws.push_back(q);
-            result.lp.push_back(lp);
+            chain.store();
             if (accepted) n_accept++;
             n_post_warmup++;
         }
     }
 
-    result.accept_rate = (n_post_warmup > 0) ?
-        static_cast<double>(n_accept) / n_post_warmup : 0.0;
-    result.step_size_final = step_size;
-    result.L_final = static_cast<double>(L);
-    result.n_grad_evals = n_grad_evals;
-    result.n_divergences = n_divergences;
-
-    return result;
+    return chain.finish(n_post_warmup > 0
+                            ? static_cast<double>(n_accept) / n_post_warmup : 0.0,
+                        step_size, n_divergences);
 }
 
 } // namespace tulpa

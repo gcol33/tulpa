@@ -172,7 +172,7 @@
                                  "nested_laplace_joint")
   )
   if (!is.null(bundle$X_zi)) out$cell_coupling <- .JOINT_ZI_COUPLING
-  out$control$progress <- out$control$progress %||% FALSE
+  out$control <- .nl_quiet_progress(out$control)
   # With a block, the joint door keeps each cell's precision by default: the
   # per-group random effects are read off it (`.joint_arm_attach_re()`), and
   # the latent posterior is drawn from it at new rows

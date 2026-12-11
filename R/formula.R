@@ -355,31 +355,37 @@ parse_bar_term <- function(bar_term) {
 #'
 #' Three cases:
 #'   - simple name: `g` -> one spec with `group_vars = "g"`.
-#'   - nested `/` :   `a/b` -> two specs (`"a"`, `c("a","b")`).
-#'   - other call:    `factor(g)` or `g1:g2` -> one spec carrying the
-#'     language object in `group_expr` so we evaluate it at build time
-#'     instead of guessing column names.
+#'   - a chain of column names joined by the formula operators `/` and `:`.
+#'     Nesting `a/b/c` gives one spec per level (`"a"`, `c("a","b")`,
+#'     `c("a","b","c")`), and `a:b` one spec on the interaction of its columns.
+#'     Neither operator is evaluated as arithmetic.
+#'   - other call:    `factor(g)` -> one spec carrying the language object in
+#'     `group_expr` so we evaluate it at build time instead of guessing column
+#'     names.
 #'
 #' @param rhs A language object (RHS of `|` or `||`).
 #' @return List of group specs.
 #' @noRd
 resolve_group_rhs <- function(rhs) {
-  # Nested grouping a/b
-  if (is.call(rhs) && identical(rhs[[1]], as.name("/")) && is.name(rhs[[2]]) && is.name(rhs[[3]])) {
-    parent_name <- as.character(rhs[[2]])
-    child_name  <- as.character(rhs[[3]])
-    return(list(
-      list(
-        group_var  = parent_name,
-        group_vars = parent_name,
-        group_expr = NULL
-      ),
-      list(
-        group_var  = paste0(parent_name, ":", child_name),
-        group_vars = c(parent_name, child_name),
-        group_expr = NULL
-      )
-    ))
+  is_op <- function(e, op) {
+    is.call(e) && identical(e[[1L]], as.name(op)) && length(e) == 3L
+  }
+  flatten <- function(e, op) {
+    if (is_op(e, op)) c(flatten(e[[2L]], op), flatten(e[[3L]], op)) else list(e)
+  }
+  if (is_op(rhs, "/") || is_op(rhs, ":")) {
+    levels <- lapply(flatten(rhs, "/"), flatten, op = ":")
+    if (!all(vapply(unlist(levels, recursive = FALSE), is.name, logical(1)))) {
+      stop("Grouping `", paste(deparse(rhs, width.cutoff = 500L), collapse = ""),
+           "` must join column names only: `/` nests and `:` crosses grouping ",
+           "columns. Wrap an arithmetic expression in I().", call. = FALSE)
+    }
+    levels <- lapply(levels, function(l) vapply(l, as.character, character(1)))
+    return(lapply(seq_along(levels), function(k) {
+      vars <- unique(unlist(levels[seq_len(k)]))
+      list(group_var = paste(vars, collapse = ":"), group_vars = vars,
+           group_expr = NULL)
+    }))
   }
 
   # Simple name
@@ -1064,6 +1070,11 @@ tulpa_build_model_data <- function(parsed, data) {
 resolve_group_factor <- function(re_spec, data, env) {
   if (!is.null(re_spec$group_expr)) {
     val <- eval(re_spec$group_expr, envir = data, enclos = env)
+    if (length(val) != nrow(data)) {
+      stop(sprintf(paste0("Grouping expression `%s` gives %d value(s) for %d ",
+                          "row(s) of data; it needs one per row."),
+                   re_spec$group_var, length(val), nrow(data)), call. = FALSE)
+    }
     return(as.factor(val))
   }
   gvars <- re_spec$group_vars

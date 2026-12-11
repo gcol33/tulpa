@@ -54,3 +54,48 @@ test_that("a progress.* knob suppresses the scoped-option fallback", {
   expect_identical(r$progress_file, "ctl")
   expect_true(r$progress)
 })
+
+test_that("a wrapper of the grid drivers is quiet unless progress is asked for", {
+  op <- options(tulpa.nl_progress = NULL)
+  on.exit(options(op), add = TRUE)
+  expect_false(.nl_progress_args(.nl_quiet_progress(list()))$progress)
+  expect_false(.nl_progress_args(.nl_quiet_progress(NULL))$progress)
+  expect_true(.nl_progress_args(.nl_quiet_progress(list(progress = TRUE)))$progress)
+  r <- .nl_progress_args(.nl_quiet_progress(list(progress.file = "hb.log",
+                                                 progress.every = 5L)))
+  expect_false(r$progress)
+  expect_identical(r$progress_file, "hb.log")
+  expect_identical(r$progress_every, 5L)
+})
+
+test_that("a wrapper leaves a fit-scoped progress request in force", {
+  scoped <- list(progress = TRUE, progress_every = 3L, progress_throttle = 0,
+                 progress_file = "")
+  op <- options(tulpa.nl_progress = scoped)
+  on.exit(options(op), add = TRUE)
+  expect_identical(.nl_progress_args(.nl_quiet_progress(list())), scoped)
+  expect_false(.nl_progress_args(.nl_quiet_progress(list(progress = FALSE)))$progress)
+})
+
+test_that("tulpa() prints no cell progress by default on any nested route", {
+  skip_on_cran()
+  set.seed(4)
+  d <- data.frame(x = rnorm(120), t = rep(1:12, 10),
+                  g = factor(rep(1:10, each = 12)))
+  d$y <- rpois(120, exp(0.2 + 0.3 * d$x))
+  d$z <- 0.2 + 0.3 * d$x + rnorm(120)
+  op <- options(tulpa.nl_progress = NULL)
+  on.exit(options(op), add = TRUE)
+  out_field <- utils::capture.output(fit <- suppressWarnings(
+    tulpa(y ~ x, data = d, family = "poisson", temporal = temporal_rw1("t"))))
+  expect_identical(fit$backend, "nested_laplace")
+  expect_identical(out_field, character(0))
+  out_arm <- utils::capture.output(fit <- suppressWarnings(
+    tulpa(z ~ x + (1 | g), data = d, family = "gaussian")))
+  expect_identical(fit$backend, "nested_laplace_joint")
+  expect_identical(out_arm, character(0))
+  out_asked <- utils::capture.output(suppressWarnings(
+    tulpa(y ~ x, data = d, family = "poisson", temporal = temporal_rw1("t"),
+          control = list(progress = TRUE))))
+  expect_true(any(grepl("cells", out_asked, fixed = TRUE)))
+})

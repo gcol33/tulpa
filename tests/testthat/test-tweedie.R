@@ -24,6 +24,13 @@ test_that("tweedie validation fires", {
   # y < 0 is outside the support.
   expect_identical(
     tulpa:::family_loglik(0, -1, "tweedie", phi = 1, phi2 = 1.5), -Inf)
+  d$y[3] <- -1
+  expect_error(
+    tulpa(y ~ x, data = d, family = "tweedie", mode = "laplace", phi = 1,
+          phi2 = 1.5),
+    "requires `y` >= 0; got 1 negative value", fixed = TRUE)
+  d$y[3] <- 0
+  expect_true(tulpa:::.validate_family_support("tweedie", d$y))
 })
 
 skip_on_cran()

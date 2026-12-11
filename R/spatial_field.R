@@ -621,7 +621,7 @@ tulpa_bar_field_replicate <- function(adjacency, node, by) {
   ctrl <- .control_subset(ctrl_in, .CONTROL_KEYS$nested_laplace_joint,
                           "nested_laplace_joint", reads = "n_draws")
   ctrl$store_Q <- TRUE
-  ctrl$progress <- ctrl$progress %||% FALSE
+  ctrl <- .nl_quiet_progress(ctrl)
   # Two or more fields make the tensor outer grid blow up multiplicatively;
   # CCD is the engine's recommended path for k >= 2 outer axes (same posterior,
   # polynomial node count). A single field keeps the driver's default grid.

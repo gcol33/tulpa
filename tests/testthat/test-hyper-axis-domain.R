@@ -394,3 +394,27 @@ test_that("no bounded axis reports a support outside its domain", {
         }
     }
 })
+
+test_that("a declared slab that reaches the axis bound is integrated whole", {
+    # Uniform(0, 1) prior on r, likelihood r^30 (1 - r)^4: the evidence is
+    # B(31, 5) wherever the nodes sit.
+    inner <- function(h) list(log_marginal = 30 * log(h[[1]]) + 4 * log1p(-h[[1]]))
+    exact <- lbeta(31, 5)
+    for (lo in c(0.3, 0.05)) {
+        g <- seq(lo, 0.97, length.out = 41)
+        spec <- hyper_axis_spec("w", grid = g, bounds = c(0, 1),
+                                slab_bounds = c(0, 1))
+        edges <- tulpa:::.hyper_axis_cell_edges(g, spec)
+        expect_identical(edges[c(1L, length(edges))], c(0, 1))
+        expect_identical(tulpa:::.hyper_axis_support(g, spec), c(0, 1))
+        fit <- tulpa_hyper_grid(list(spec), inner, combine = "none",
+                                control = list(progress = FALSE))
+        expect_equal(fit$log_evidence, exact, tolerance = 2e-3)
+    }
+    # A slab stated beyond the bound is cut back to it.
+    g <- seq(0.3, 0.97, length.out = 41)
+    wide <- hyper_axis_spec("w", grid = g, bounds = c(0, 1),
+                            slab_bounds = c(0, 1))
+    wide$slab_bounds <- c(-0.5, 1.5)
+    expect_identical(tulpa:::.hyper_axis_support(g, wide), c(0, 1))
+})

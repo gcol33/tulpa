@@ -1,5 +1,28 @@
 # tulpa 0.8.0
 
+* Grouping terms join their columns by label. `(1 | a/b/c)` expands to `a`,
+  `a:b` and `a:b:c`, and `(1 | a:b)` is the crossing of the two columns, for
+  numeric identifiers as for factors. A `/` or `:` over anything but column
+  names is refused, and a grouping expression has to give one value per row.
+* `family = "tweedie"` refuses a negative response.
+* `smooth_effects(term =)` names the requested term when the fit has no such
+  smooth.
+* `tulpa()` fits with a temporal or smooth field print no grid progress unless
+  `control$progress` asks for it, as the other nested routes do. A progress
+  option set for the calling scope reaches every nested route.
+* `select_main_params()` drops the per-group random-effect draws of a sampler
+  fit (`re[t1.g3]`, `re[t1.g3.c2]`).
+* `post_hoc_lm()` places each bootstrap refit's coefficients by name, so a
+  resample that loses a factor level or a model with an aliased coefficient
+  keeps its intervals on the right terms. `probs` has to be two increasing
+  probabilities.
+* `glance()` reports `converged` over the grid cells that carry posterior
+  weight.
+* `vcov()` on a fit whose fixed effects are a mixture over grid cells has the
+  variances `summary()` reports on its diagonal.
+* A stated outer-axis edge that coincides with the bound of the axis's domain
+  is kept at the bound in the quadrature measure.
+
 * Gibbs, elliptical slice and stochastic-gradient samplers retain the first
   post-warmup draw even when the thinning interval approaches R's integer limit.
 * Fixed-effect standard errors for nearest-neighbour Gaussian process fits

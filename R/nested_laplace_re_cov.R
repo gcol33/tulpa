@@ -1220,7 +1220,7 @@ tulpa_re_cov_nested <- function(y, n_trials = NULL, X, re_terms,
   }
   jctl <- control[intersect(names(control), .CONTROL_KEYS$nested_laplace_joint)]
   jctl$n_quad <- n_quad
-  jctl$progress <- jctl$progress %||% FALSE
+  jctl <- .nl_quiet_progress(jctl)
   # Latent positions are stated in this fit's order, [fixed | random effects
   # block by block, group by group, coefficient by coefficient]; `perm` takes
   # each to its position in the joint latent vector.

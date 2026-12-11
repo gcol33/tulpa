@@ -24,7 +24,8 @@ post_hoc_lm(
 
 \item{n_boot}{Number of bootstrap replicates for CI (default 1000, 0 to skip).}
 
-\item{probs}{Quantile probabilities for bootstrap CI (default 0.025, 0.975).}
+\item{probs}{The lower and upper quantile probabilities of the bootstrap
+interval (default 0.025, 0.975).}
 
 \item{x}{A \code{post_hoc_lm} result.}
 

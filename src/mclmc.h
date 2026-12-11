@@ -97,6 +97,17 @@ private:
     double log_eps_, log_eps_bar_, H_bar_;
 };
 
+// Project momentum onto the microcanonical energy shell (KE == dim/2).
+// Pure rescaling — preserves the direction of p.
+inline void project_energy(std::vector<double>& p,
+                            const std::vector<double>& inv_mass, int dim) {
+    double KE = 0.0;
+    for (int i = 0; i < dim; i++) KE += p[i] * p[i] * inv_mass[i];
+    if (KE < 1e-300) return;
+    double scale = std::sqrt(static_cast<double>(dim) / KE);
+    for (int i = 0; i < dim; i++) p[i] *= scale;
+}
+
 // ----------------------------------------------------------------------------
 // Helpers
 // ----------------------------------------------------------------------------
@@ -109,12 +120,7 @@ inline void init_momentum(std::vector<double>& p,
         p[i] = normal(rng) * std::sqrt(mass[i]);
     }
     // Project onto microcanonical energy shell: KE = dim/2 (equipartition)
-    double KE = 0.0;
-    for (int i = 0; i < dim; i++) KE += p[i] * p[i] * inv_mass[i];
-    if (KE > 1e-300) {
-        double scale = std::sqrt(static_cast<double>(dim) / KE);
-        for (int i = 0; i < dim; i++) p[i] *= scale;
-    }
+    project_energy(p, inv_mass, dim);
 }
 
 inline double kinetic_energy(const std::vector<double>& p,
@@ -157,17 +163,6 @@ inline void partial_refresh(std::vector<double>& p,
         double z = normal(rng) * std::sqrt(mass[i]);
         p[i] = a * p[i] + sqrt_1ma2 * z;
     }
-}
-
-// Project momentum onto the microcanonical energy shell (KE == dim/2).
-// Pure rescaling — preserves the direction of p.
-inline void project_energy(std::vector<double>& p,
-                            const std::vector<double>& inv_mass, int dim) {
-    double KE = 0.0;
-    for (int i = 0; i < dim; i++) KE += p[i] * p[i] * inv_mass[i];
-    if (KE < 1e-300) return;
-    double scale = std::sqrt(static_cast<double>(dim) / KE);
-    for (int i = 0; i < dim; i++) p[i] *= scale;
 }
 
 // Mass-matrix setup helper used by both samplers

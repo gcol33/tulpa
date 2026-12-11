@@ -488,8 +488,16 @@
 # definition of "this fit has a mode to report".
 #' @keywords internal
 .nested_any_weighted_converged <- function(object) {
+  ok <- .nested_weighted_converged(object)
+  is.null(ok) || any(ok)
+}
+
+# The convergence flag of every cell the weights put mass on, or NULL for a
+# fit that records none. A scalar flag (a single solve) is its own one cell.
+#' @keywords internal
+.nested_weighted_converged <- function(object) {
   conv <- object$converged
-  if (is.null(conv) || !length(conv)) return(TRUE)
+  if (is.null(conv) || !length(conv)) return(NULL)
   ok <- .nested_converged_cells(object, length(conv))
   w  <- object$weights
   keep <- if (is.null(w) || length(w) != length(ok)) {
@@ -500,7 +508,7 @@
   # An all-NA or all-zero weight vector says nothing about WHICH cells matter,
   # so every cell is read rather than none.
   if (!any(keep)) keep <- rep(TRUE, length(ok))
-  any(ok[keep])
+  ok[keep]
 }
 
 # Fixed-effect covariance of ONE outer-grid cell: the inverse of the cell's
@@ -513,6 +521,20 @@
   tryCatch(.spd_inverse(Hg), error = function(e) matrix(NA_real_, p, p))
 }
 
+
+# The exact mean and SD the fit carries for each of its `n_fixed` fixed-effect
+# draw columns (NA where only the draws describe a column), or NULL when the
+# draws were not sampled from moments the fit reports.
+#' @keywords internal
+.fit_exact_fixed_moments <- function(object, n_fixed) {
+  raw <- object[["draws"]]
+  if (!is.matrix(raw) || nrow(raw) < 1L) return(NULL)
+  ex <- .tulpa_exact_moments(
+    raw, .tulpa_draw_names(colnames(raw), object, ncol(raw)), object)
+  cols <- .fixed_draw_cols(object)
+  if (is.null(ex) || length(cols) != n_fixed) return(NULL)
+  list(mean = ex$mean[cols], sd = ex$sd[cols])
+}
 
 # Fixed-effect coefficient table (estimate, std.error, conf.low, conf.high),
 # normalized across posterior shapes. The single source the coefficient-facing
@@ -530,16 +552,11 @@
     se  <- apply(fd, 2, stats::sd)
     # Draws sampled from a mixture the fit carries report its exact moments,
     # the read diagnostics() makes of the same draws (gcol33/tulpa#949).
-    raw <- object[["draws"]]
-    if (is.matrix(raw) && nrow(raw) >= 1L) {
-      ex <- .tulpa_exact_moments(
-        raw, .tulpa_draw_names(colnames(raw), object, ncol(raw)), object)
-      cols <- .fixed_draw_cols(object)
-      if (!is.null(ex) && length(cols) == ncol(fd)) {
-        hit <- which(is.finite(ex$mean[cols]))
-        est[hit] <- ex$mean[cols][hit]
-        se[hit]  <- ex$sd[cols][hit]
-      }
+    ex <- .fit_exact_fixed_moments(object, ncol(fd))
+    if (!is.null(ex)) {
+      hit <- which(is.finite(ex$mean))
+      est[hit] <- ex$mean[hit]
+      se[hit]  <- ex$sd[hit]
     }
     return(data.frame(
       term      = nm,
@@ -1290,13 +1307,23 @@ confint.tulpa_fit <- function(object, parm = NULL, level = 0.95, ...) {
 #' @param ... Ignored.
 #' @return Fixed-effect variance-covariance matrix (empirical for sampler tiers,
 #'   `H_beta^-1` for the Laplace tier, the stated covariance on a fit whose
-#'   reported posterior is a closed-form Gaussian).
+#'   reported posterior is a closed-form Gaussian). On a fit whose draws were
+#'   sampled from a mixture it carries, the variances are that mixture's exact
+#'   ones, as in `summary()`, and the correlations are the draws'.
 #' @export
 vcov.tulpa_fit <- function(object, ...) {
   fd  <- .summary_draws_mat(object)
   mom <- .nested_fixed_moments(object)
   if (!is.null(fd)) {
     V <- stats::cov(fd)
+    # Draws sampled from a mixture the fit carries: the variances are the
+    # mixture's own, the ones summary() reports, on the draws' correlations.
+    ex <- .fit_exact_fixed_moments(object, ncol(fd))
+    if (!is.null(ex)) {
+      scale <- ex$sd / sqrt(diag(V))
+      scale[!is.finite(scale)] <- 1
+      V <- V * tcrossprod(scale)
+    }
   } else if (!is.null(mom)) {
     p <- object$n_fixed %||% nrow(mom$cov)
     V <- mom$cov[seq_len(p), seq_len(p), drop = FALSE]
@@ -1632,13 +1659,10 @@ glance.tulpa_fit <- function(x, ...) {
     logLik      = as.numeric(logLik(x)),
     n_divergent = if (!is.null(x$divergent)) sum(x$divergent) else NA_integer_,
     mean_accept = x$mean_accept %||% (if (!is.null(x$accept_prob)) mean(x$accept_prob) else NA_real_),
-    # A nested fit's $converged is per outer grid cell, and a vector here
-    # recycles every other column to its length -- so glance() returned one row
-    # per cell against a documented single-row contract, and a
-    # do.call(rbind, lapply(fits, glance)) silently produced a table whose row
-    # count depended on each fit's grid size (gcol33/tulpa#711). Reduce it the
-    # way .nested_any_weighted_converged() already reads it.
-    converged   = all(x$converged %||% NA),
+    # A nested fit's $converged is per outer grid cell. The row reports one
+    # flag: whether every cell carrying posterior weight reached its mode. A
+    # cell the weights dropped does not enter the posterior.
+    converged   = all(.nested_weighted_converged(x) %||% NA),
     stringsAsFactors = FALSE
   )
 }

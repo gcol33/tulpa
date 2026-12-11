@@ -14,7 +14,9 @@
 \value{
 Fixed-effect variance-covariance matrix (empirical for sampler tiers,
 \code{H_beta^-1} for the Laplace tier, the stated covariance on a fit whose
-reported posterior is a closed-form Gaussian).
+reported posterior is a closed-form Gaussian). On a fit whose draws were
+sampled from a mixture it carries, the variances are that mixture's exact
+ones, as in \code{summary()}, and the correlations are the draws'.
 }
 \description{
 Variance-covariance matrix of the fixed effects

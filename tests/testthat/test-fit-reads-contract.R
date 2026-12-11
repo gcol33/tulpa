@@ -223,3 +223,37 @@ test_that("a sampler fit with random effects and zero inflation reads beta_zi wh
                as.numeric((1 - plogis(lz)) * exp(colMeans(es))),
                tolerance = 1e-10)
 })
+
+test_that("vcov() and summary() report one SE on a fit drawn from its own mixture", {
+  skip_on_cran()
+  set.seed(7)
+  d <- data.frame(x = rnorm(240), g = factor(rep(1:24, each = 10)))
+  b <- cbind(rnorm(24, 0, 0.6), rnorm(24, 0, 0.3))
+  d$y <- 0.4 + 0.7 * d$x + b[d$g, 1L] + b[d$g, 2L] * d$x + rnorm(240)
+  fit <- suppressWarnings(tulpa(y ~ x + (1 + x | g), data = d,
+                                family = "gaussian", phi = 1, mode = "laplace"))
+  expect_identical(fit$backend, "re_cov_nested")
+  expect_false(is.null(attr(fit$draws, "grid_mixture")))
+  s <- coef(summary(fit))
+  V <- vcov(fit)
+  expect_equal(unname(sqrt(diag(V))), s$std.error, tolerance = 1e-12)
+  fd <- tulpa:::.summary_draws_mat(fit)
+  expect_equal(unname(stats::cov2cor(V)), unname(stats::cor(fd)),
+               tolerance = 1e-12)
+})
+
+test_that("glance() reads convergence off the cells that carry weight", {
+  fit <- structure(list(converged = c(FALSE, TRUE, TRUE),
+                        weights = c(0, 0.4, 0.6), n_fixed = 1L,
+                        log_marginal = c(-3, -2, -1)), class = "tulpa_fit")
+  expect_true(glance(fit)$converged)
+  expect_true(tulpa:::.nested_any_weighted_converged(fit))
+  fit$converged <- c(TRUE, FALSE, TRUE)
+  expect_false(glance(fit)$converged)
+  expect_true(tulpa:::.nested_any_weighted_converged(fit))
+  fit$converged <- TRUE
+  fit$weights <- NULL
+  expect_true(glance(fit)$converged)
+  fit$converged <- NULL
+  expect_identical(glance(fit)$converged, NA)
+})
