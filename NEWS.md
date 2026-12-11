@@ -16,9 +16,10 @@
   2000 draws went from 1235 to 2651 (#1306).
 * A `.` on the right-hand side of a `tulpa()` formula expands to the data
   columns, as in `lm()`: `y ~ .`, `y ~ . - z + (1 | g)`. The response, the
-  grouping factors of random-effect terms and the columns named inside
-  `s()`, `spatial()`, `temporal()`, `latent()` and `offset()` terms are left
-  out. A column that another fixed-effect term or a random slope names stays
+  grouping factors of random-effect terms, the columns named inside
+  `s()`, `spatial()`, `temporal()`, `latent()` and `offset()` terms and the
+  coordinate, time and grouping columns of a `spatial =`, `temporal =` or
+  `spatiotemporal =` spec are left out. A column that another fixed-effect term or a random slope names stays
   in: `y ~ . + I(x^2)` keeps the linear `x`, and `y ~ . + (1 + x | g)` keeps
   the fixed effect of `x`. A `.` inside a random-effect term is refused.
 * A nested-Laplace checkpoint is refused when the offset, the fixed-effect

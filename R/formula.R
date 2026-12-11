@@ -828,11 +828,31 @@ tulpa_parse_formula <- function(formula, data = NULL) {
   unique(c(lhs, unlist(groups), unlist(specials)))
 }
 
-# `formula` with each `.` term of its right-hand side replaced by the sum of
-# the columns of `data` that `.formula_reserved_vars()` leaves free. The walk
-# is over the parse tree: a formula without a `.` term is returned untouched.
+# The data columns a field spec handed beside the formula (`spatial =`,
+# `temporal =`, `spatiotemporal =`) reads as its index: the coordinates, the
+# time variable and the panel or unit grouping. A covariate the spec carries a
+# varying coefficient on keeps its fixed effect and is not among them. A list
+# of specs, and a spec composed of others (a space-time interaction's
+# `spatial` and `temporal`), gives the union.
 #' @keywords internal
-.expand_formula_dot <- function(formula, data) {
+.spec_index_vars <- function(spec) {
+  if (!is.list(spec)) return(character(0))
+  if (is.null(names(spec))) {
+    return(unique(unlist(lapply(spec, .spec_index_vars), use.names = FALSE)))
+  }
+  fields <- spec[intersect(c("coord_vars", "time_var", "group_var"), names(spec))]
+  parts <- lapply(spec[intersect(c("spatial", "temporal"), names(spec))],
+                  .spec_index_vars)
+  unique(as.character(unlist(c(fields, parts), use.names = FALSE)))
+}
+
+# `formula` with each `.` term of its right-hand side replaced by the sum of
+# the columns of `data` that `.formula_reserved_vars()` leaves free, and that
+# `reserved` (the index columns of the specs beside the formula) does not
+# name. The walk is over the parse tree: a formula without a `.` term is
+# returned untouched.
+#' @keywords internal
+.expand_formula_dot <- function(formula, data, reserved = character(0)) {
   if (!is.data.frame(data)) return(formula)
   dot <- as.name(".")
   rhs_at <- length(formula)
@@ -845,11 +865,12 @@ tulpa_parse_formula <- function(formula, data = NULL) {
       (combines_terms(e) && any(vapply(as.list(e)[-1L], has_dot, logical(1))))
   }
   if (!has_dot(formula[[rhs_at]])) return(formula)
-  others <- setdiff(names(data), .formula_reserved_vars(formula))
+  others <- setdiff(names(data), c(.formula_reserved_vars(formula), reserved))
   if (!length(others)) {
     stop("`.` in the formula stands for every column of `data` that is not ",
-         "the response, a grouping factor or the column of a special term, ",
-         "and no such column is left.", call. = FALSE)
+         "the response, a grouping factor, the column of a special term or an ",
+         "index column of a field spec, and no such column is left.",
+         call. = FALSE)
   }
   rest <- Reduce(function(a, b) call("+", a, b), lapply(others, as.name))
   if (length(others) > 1L) rest <- call("(", rest)

@@ -2358,6 +2358,10 @@ tulpa <- function(formula, data,
   # Tweedie requires the power up front (and in (1, 2)); fail before fitting.
   if (identical(family, "tweedie")) .tweedie_power(phi2)
 
+  # A field spec's index columns are not covariates of the `.` term.
+  formula <- .expand_formula_dot(formula, data, reserved = c(
+    .spec_index_vars(spatial), .spec_index_vars(temporal),
+    .spec_index_vars(spatiotemporal)))
   parsed <- tulpa_parse_formula(formula, data)
   formula <- parsed$original
   bundle <- tulpa_build_model_data(parsed, data)

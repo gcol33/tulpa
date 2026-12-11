@@ -572,6 +572,34 @@ test_that("`y ~ .` fits the model its expansion names", {
   expect_equal(predict(dot, newdata = d[1:5, ]), predict(full, newdata = d[1:5, ]))
 })
 
+test_that("`.` leaves out the index columns of a field spec beside the formula", {
+  # A spec handed to `spatial =` / `temporal =` reads its coordinates, time
+  # and grouping columns as an index. Read by `.` as well, the time column of
+  # an RW2 walk entered as a linear fixed effect, a direction the walk's
+  # intrinsic prior leaves free.
+  idx <- tulpa:::.spec_index_vars
+  expect_setequal(idx(temporal_rw2("t", group_var = "site")), c("t", "site"))
+  expect_setequal(idx(spatial_gp(~ lon + lat)), c("lon", "lat"))
+  expect_setequal(idx(list(temporal_rw1("t"), spatial_gp(~ lon + lat))),
+                  c("t", "lon", "lat"))
+  expect_identical(idx(NULL), character(0))
+  d <- data.frame(y = 1, x = 1, t = 1, lon = 1, lat = 1)
+  expand <- function(f, r) deparse(tulpa:::.expand_formula_dot(f, d, r))
+  expect_identical(expand(y ~ ., idx(temporal_rw2("t"))),
+                   "y ~ (x + lon + lat)")
+  expect_identical(expand(y ~ ., c(idx(temporal_rw2("t")),
+                                   idx(spatial_gp(~ lon + lat)))),
+                   "y ~ x")
+  skip_on_cran()
+  set.seed(4)
+  T <- 30; n <- 300
+  dt <- data.frame(t = sample(T, n, TRUE), x = rnorm(n))
+  dt$y <- rpois(n, exp(0.3 + 0.4 * dt$x))
+  fit <- tulpa(y ~ ., data = dt, family = "poisson",
+               temporal = temporal_rw2("t"))
+  expect_setequal(names(coef(fit)), c("(Intercept)", "x"))
+})
+
 test_that("a `-` slope in a random-effect term removes the slope", {
   p <- tulpa_parse_formula(y ~ x + (1 + x + z - z | g))
   expect_identical(p$random_effects[[1L]]$slope_terms, list(quote(x)))
