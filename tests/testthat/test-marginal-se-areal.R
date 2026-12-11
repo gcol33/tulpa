@@ -52,7 +52,7 @@ areal_reference <- function(spatial_type, y, ntr, X, W, unit) {
   Dm <- as.matrix(D); nlat <- ncol(Dm)
   M  <- cbind(X, Dm)
   # Mode-find with the kernel's default beta prior so the modes line up; the
-  # marginal itself omits that prior precision, as the engine's H_beta does.
+  # marginal carries that prior precision, as the joint Hessian does.
   Qjoint <- Matrix::bdiag(
     Matrix::Diagonal(p, 1 / default_sigma_beta()^2), Qlat)
   # The structured field's sum is held at zero as a hard constraint
@@ -81,7 +81,8 @@ areal_reference <- function(spatial_type, y, ntr, X, W, unit) {
   C <- solve(DtWD)
   Cc <- C - (C %*% a) %*% t(C %*% a) / as.numeric(t(a) %*% C %*% a)
   list(beta = th[seq_len(p)],
-       H_beta = XtWX - XtWD %*% Cc %*% t(XtWD))
+       H_beta = XtWX - XtWD %*% Cc %*% t(XtWD) +
+         diag(1 / default_sigma_beta()^2, p))
 }
 
 for (ty in c("icar", "car", "bym2")) {

@@ -252,8 +252,6 @@ test_that("the spatial mode and its H_beta describe the same weighted model", {
   Pinv_c <- Pinv - tcrossprod(a) / sum(a)
   schur <- H[idx_b, idx_b] -
     H[idx_b, idx_u] %*% Pinv_c %*% t(H[idx_b, idx_u])
-  # The engine's marginal omits the fixed-effect prior precision the mode carries.
-  schur <- schur - diag(1 / default_sigma_beta()^2, p)
 
   expect_lt(max(abs(fit$H_beta - schur)) / max(abs(schur)), 1e-6)
   expect_lt(max(abs(ref$tscore(fit$mode))), 1e-8)

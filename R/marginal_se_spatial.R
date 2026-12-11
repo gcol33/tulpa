@@ -585,3 +585,64 @@ tulpa_car_precision_Q <- function(adjacency, rho = 1, tau = 1) {
     re_idx = re_idx, n_re_groups = n_re_groups, sigma_re = sigma_re, y = y
   )
 }
+
+
+# The marginal fixed-effect precision of a conditional spatial-field Laplace
+# fit at the hyperparameters its mode was solved at: the Schur complement of
+# the field (and any iid RE block) out of the joint curvature, plus the
+# fixed-effect prior's precision. The joint curvature of the non-spatial path
+# carries that prior already (.laplace_marginal_H_fixed()); the Schur forms
+# below are built from the likelihood and the latent priors, so the prior is
+# added here, the engine default when `beta_prior` is NULL. `result` is the
+# kernel's fit, read for the hyperparameters each field type was solved at.
+# NULL for a field type without a Schur form, and with a warning when the
+# Schur complement could not be formed.
+#' @keywords internal
+.spatial_marginal_H_beta <- function(spatial, result, X, family, phi, n_trials,
+                                     weights = NULL, offset = NULL,
+                                     re_idx = NULL, n_re_groups = 0L,
+                                     sigma_re = 1.0, y, beta_prior = NULL) {
+  type <- if (spatial$type == "car") "icar" else spatial$type
+  form <- switch(type,
+    spde = list(fn = .marginal_H_beta_spde, label = "SPDE", args = list(
+      range_val = result$range %||% spatial$prior_range[1],
+      sigma_val = result$sigma %||% spatial$prior_sigma[1])),
+    gp = list(fn = .marginal_H_beta_gp, label = "NNGP", args = list(
+      sigma2_gp = result$sigma2_gp %||% spatial$sigma2_gp %||% 1.0,
+      phi_gp    = result$phi_gp    %||% spatial$phi_gp    %||% 1.0)),
+    car_proper = list(fn = .marginal_H_beta_car_proper, label = "CAR_proper",
+      args = list(tau = result$tau %||% 1.0, rho = result$rho %||% 0.5)),
+    icar = list(fn = .marginal_H_beta_icar, label = "ICAR/CAR", args = list()),
+    # The conditional BYM2 kernel holds sigma = 1, rho = 0.5; the Schur is
+    # built at those same values.
+    bym2 = list(fn = .marginal_H_beta_bym2, label = "BYM2", args = list(
+      sigma_spatial = 1.0, rho = 0.5)),
+    hsgp = list(fn = .marginal_H_beta_hsgp, label = "HSGP", args = list(
+      phi_basis = result$phi_basis, lambda_eig = result$lambda_eig,
+      sigma2 = result$sigma2 %||% 1.0,
+      lengthscale = result$lengthscale %||% 1.0)),
+    NULL)
+  if (is.null(form)) return(NULL)
+  H <- tryCatch(
+    do.call(form$fn, c(list(
+      mode = result$mode, X = X, spatial = spatial, family = family,
+      phi = phi, n_trials = n_trials, weights = weights, offset = offset,
+      re_idx = re_idx, n_re_groups = n_re_groups, sigma_re = sigma_re, y = y),
+      form$args)),
+    error = function(e) {
+      warning("Marginal H_beta (", form$label, " Schur) failed: ",
+              conditionMessage(e), ". Returning H_beta = NULL.", call. = FALSE)
+      NULL
+    })
+  if (is.null(H)) return(NULL)
+  H + diag(.beta_prior_precision(beta_prior, ncol(X)), ncol(X))
+}
+
+# Per-coefficient precision of a fixed-effect prior as the kernels resolve
+# it: `1 / sd^2` of a normalized `beta_prior` (0 at sd = Inf), the engine
+# default `1 / .tulpa_prior_sd("laplace")^2` when it is NULL.
+#' @keywords internal
+.beta_prior_precision <- function(beta_prior, p) {
+  if (is.null(beta_prior)) return(rep(1 / .tulpa_prior_sd("laplace")^2, p))
+  1 / .normalize_beta_prior(beta_prior, p)$sd^2
+}

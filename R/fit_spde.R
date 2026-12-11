@@ -286,19 +286,13 @@ fit_spde <- function(y, X, spatial,
 
   # Fixed-effect marginal curvature so the generic accessors (coef / summary /
   # confint / vcov / predict) work on an SPDE fit: the field-marginal Schur
-  # complement (.marginal_H_beta_spde) at the hyperparameters the mode was
-  # solved at, the same block mode = "laplace" attaches.
-  fit$H_beta <- fit$H_beta %||% tryCatch(
-    .marginal_H_beta_spde(
-      mode = fit$mode, X = X, spatial = sp,
-      family = family, phi = phi,
-      n_trials = n_trials, offset = offset,
-      range_val = fit$range, sigma_val = fit$sigma,
-      re_idx = no_re_idx, n_re_groups = no_re_n_groups, sigma_re = no_re_sigma,
-      y = y
-    ),
-    error = function(e) NULL
-  )
+  # complement at the hyperparameters the mode was solved at, with the
+  # fixed-effect prior, the same block mode = "laplace" attaches.
+  fit$H_beta <- fit$H_beta %||% suppressWarnings(.spatial_marginal_H_beta(
+    sp, fit, X = X, family = family, phi = phi,
+    n_trials = n_trials, offset = offset,
+    re_idx = no_re_idx, n_re_groups = no_re_n_groups, sigma_re = no_re_sigma,
+    y = y, beta_prior = bp))
   fit$beta_prior <- .normalize_beta_prior(beta_prior, ncol(X))
   .finalize_fit(fit, backend = "spde",
                 n_fixed = ncol(X), fixed_names = colnames(X),

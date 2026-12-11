@@ -300,8 +300,11 @@ test_that("tulpa_laplace returns marginal H_beta for a fractional-nu SPDE (#85)"
   XtWD <- as.matrix(Matrix::crossprod(X, W * D))
   DtWD <- Matrix::crossprod(D, W * D)
   P_uu <- as.matrix(Matrix::forceSymmetric(DtWD + asm$Q))
-  full <- rbind(cbind(as.matrix(XtWX), XtWD),
-                cbind(t(XtWD),         P_uu))
+  # The mode was solved under the engine's default fixed-effect prior, so the
+  # joint posterior precision carries it.
+  full <- rbind(cbind(as.matrix(XtWX) + diag(1 / default_sigma_beta()^2, p),
+                      XtWD),
+                cbind(t(XtWD), P_uu))
   beta_cov_full <- solve(full)[seq_len(p), seq_len(p)]
   expect_equal(unname(solve(fit$H_beta)), unname(beta_cov_full), tolerance = 1e-5)
 })

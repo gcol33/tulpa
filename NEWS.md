@@ -27,6 +27,19 @@
   design and the field, so a resume after one of those changes reused the
   earlier cells: with an offset added to the checkpoint article's model the
   resumed coefficients were 0.20 away from a fresh fit.
+* The fixed-effect precision `H_beta` of a conditional spatial-field Laplace
+  fit (SPDE, NNGP, HSGP, ICAR / CAR, proper CAR, BYM2), and so `vcov()`,
+  `confint()` and `summary()` on it, carries the fixed-effect prior the mode
+  was solved under, as the non-spatial path's does. It held the likelihood
+  and field terms only: on a gaussian SPDE fit with `beta_prior = list(sd =
+  c(0.4, 0.05))` the reported slope SD was 0.066 against the exact posterior
+  SD 0.040.
+* A resumed nested-Laplace fit re-solves a cell its checkpoint holds without
+  the payload the call asks for (the per-row predictive variance, the stored
+  precision, the skew probe, the subspace debias, the corrected integrated
+  Laplace). A fit checkpointed with `control$fitted_var = FALSE` and resumed
+  with it on returned no `fitted_eta_var`. The SPDE grid's checkpoint also
+  separates two fixed-effect priors.
 * `mode = "gibbs"` with `family = "neg_binomial_2"` reports the size it
   samples: `fit$phi` is its posterior mean, `fit$phi_estimated` is `TRUE`, and
   `posterior_predict()`, WAIC / LOO and `tulpa_kfold()` read it draw by draw.

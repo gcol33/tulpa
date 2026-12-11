@@ -92,6 +92,43 @@ test_that("a supplied beta_prior is the prior of the single-point SPDE solve", {
   }
 })
 
+test_that("the SPDE fixed-effect precision carries the supplied prior", {
+  # At fixed hyperparameters the gaussian posterior of beta is exactly
+  # N(., (X' V0^-1 X + S^-1)^-1), V0 the field covariance plus phi I. The
+  # field Schur complement is X' V0^-1 X; the prior's S^-1 is the rest.
+  fx <- .bp_fixture()
+  s <- c(0.4, 0.05)
+  for (nu in c(1, 0.5)) {
+    sp <- spatial_spde(fx$xy, nu = nu, max_edge = c(0.08, 0.3))
+    V0 <- .bp_field_cov(sp, 0.25, 0.7) + diag(fx$phi, fx$n)
+    exact <- solve(crossprod(fx$X, solve(V0, fx$X)) + diag(1 / s^2))
+    fit <- fit_spde(fx$y, fx$X, sp, family = "gaussian", phi = fx$phi,
+                    range = 0.25, sigma = 0.7, nested_laplace = FALSE,
+                    beta_prior = list(mean = .bp_m, sd = s),
+                    control = list(tol = 1e-10))
+    expect_equal(unname(vcov(fit)), unname(exact), tolerance = 1e-6, info = paste("nu", nu))
+    # tulpa_laplace() solves at the spec's own range and sigma.
+    tl <- tulpa_laplace(y = fx$y, n_trials = rep(1L, fx$n), X = fx$X,
+                        family = "gaussian", phi = fx$phi, spatial = sp,
+                        beta_prior = list(mean = .bp_m, sd = s), tol = 1e-10)
+    V1 <- .bp_field_cov(sp, sp$prior_range[1], sp$prior_sigma[1]) +
+      diag(fx$phi, fx$n)
+    expect_equal(unname(solve(tl$H_beta)),
+                 unname(solve(crossprod(fx$X, solve(V1, fx$X)) + diag(1 / s^2))),
+                 tolerance = 1e-6, info = paste("nu", nu))
+  }
+  # NULL is the engine default prior, N(0, 2.5^2).
+  sb <- default_sigma_beta()
+  sp <- spatial_spde(fx$xy, nu = 1, max_edge = c(0.08, 0.3))
+  V0 <- .bp_field_cov(sp, 0.25, 0.7) + diag(fx$phi, fx$n)
+  f0 <- fit_spde(fx$y, fx$X, sp, family = "gaussian", phi = fx$phi,
+                 range = 0.25, sigma = 0.7, nested_laplace = FALSE,
+                 control = list(tol = 1e-10))
+  expect_equal(unname(vcov(f0)),
+               unname(solve(crossprod(fx$X, solve(V0, fx$X)) + diag(1 / sb^2, 2))),
+               tolerance = 1e-6)
+})
+
 test_that("tulpa_laplace() carries beta_prior onto an SPDE field and refuses it elsewhere", {
   fx <- .bp_fixture()
   sp <- spatial_spde(fx$xy, nu = 1, max_edge = c(0.08, 0.3))

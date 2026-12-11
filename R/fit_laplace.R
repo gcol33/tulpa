@@ -369,115 +369,16 @@ tulpa_laplace <- function(y, n_trials, X,
   if (!isTRUE(return_joint_hessian)) result$H_joint <- NULL
   if (isTRUE(return_joint_hessian) && !is.null(H_obs)) result$H_latent <- H_obs
 
-  # Marginal H_beta for spatial-field Laplace via Schur on the joint Hessian.
-  # See .marginal_H_beta_spde() / .marginal_H_beta_gp().
+  # Marginal H_beta for spatial-field Laplace via Schur on the joint Hessian,
+  # with the fixed-effect prior the mode was solved under.
   # A restricted field's H_beta comes with its multi-block cell.
-  if (return_hessian && !is.null(result$mode) && !is.null(spatial) &&
+  if (return_hessian && !is.null(result$mode) && is_spatial_field &&
       !isTRUE(spatial$rsr)) {
-    if (identical(spatial$type, "spde")) {
-      range_val <- result$range %||% spatial$prior_range[1]
-      sigma_val <- result$sigma %||% spatial$prior_sigma[1]
-      result$H_beta <- tryCatch(
-        .marginal_H_beta_spde(
-          mode = result$mode, X = X, spatial = spatial,
-          family = family, phi = phi,
-          n_trials = n_trials, weights = weights, offset = offset,
-          range_val = range_val, sigma_val = sigma_val,
-          re_idx = re_idx, n_re_groups = n_re_groups, sigma_re = sigma_re,
-          y = y
-        ),
-        error = function(e) {
-          warning("Marginal H_beta (SPDE Schur) failed: ", conditionMessage(e),
-                  ". Returning H_beta = NULL.", call. = FALSE)
-          NULL
-        }
-      )
-    } else if (identical(spatial$type, "gp")) {
-      sigma2_val <- result$sigma2_gp %||% spatial$sigma2_gp %||% 1.0
-      phi_gp_val <- result$phi_gp    %||% spatial$phi_gp    %||% 1.0
-      result$H_beta <- tryCatch(
-        .marginal_H_beta_gp(
-          mode = result$mode, X = X, spatial = spatial,
-          family = family, phi = phi,
-          n_trials = n_trials, weights = weights, offset = offset,
-          sigma2_gp = sigma2_val, phi_gp = phi_gp_val,
-          re_idx = re_idx, n_re_groups = n_re_groups, sigma_re = sigma_re,
-          y = y
-        ),
-        error = function(e) {
-          warning("Marginal H_beta (NNGP Schur) failed: ", conditionMessage(e),
-                  ". Returning H_beta = NULL.", call. = FALSE)
-          NULL
-        }
-      )
-    } else if (identical(spatial$type, "car_proper")) {
-      result$H_beta <- tryCatch(
-        .marginal_H_beta_car_proper(
-          mode = result$mode, X = X, spatial = spatial,
-          family = family, phi = phi,
-          n_trials = n_trials, weights = weights, offset = offset,
-          tau = result$tau %||% 1.0, rho = result$rho %||% 0.5,
-          re_idx = re_idx, n_re_groups = n_re_groups, sigma_re = sigma_re,
-          y = y
-        ),
-        error = function(e) {
-          warning("Marginal H_beta (CAR_proper Schur) failed: ",
-                  conditionMessage(e), ". Returning H_beta = NULL.", call. = FALSE)
-          NULL
-        }
-      )
-    } else if (spatial$type %in% c("icar", "car")) {
-      result$H_beta <- tryCatch(
-        .marginal_H_beta_icar(
-          mode = result$mode, X = X, spatial = spatial,
-          family = family, phi = phi,
-          n_trials = n_trials, weights = weights, offset = offset,
-          re_idx = re_idx, n_re_groups = n_re_groups, sigma_re = sigma_re,
-          y = y
-        ),
-        error = function(e) {
-          warning("Marginal H_beta (ICAR/CAR Schur) failed: ",
-                  conditionMessage(e), ". Returning H_beta = NULL.", call. = FALSE)
-          NULL
-        }
-      )
-    } else if (identical(spatial$type, "bym2")) {
-      # The conditional BYM2 kernel hardcodes sigma = 1, rho = 0.5; the marginal
-      # Schur is built at those same fixed hyperparameters.
-      result$H_beta <- tryCatch(
-        .marginal_H_beta_bym2(
-          mode = result$mode, X = X, spatial = spatial,
-          family = family, phi = phi,
-          n_trials = n_trials, weights = weights, offset = offset,
-          sigma_spatial = 1.0, rho = 0.5,
-          re_idx = re_idx, n_re_groups = n_re_groups, sigma_re = sigma_re,
-          y = y
-        ),
-        error = function(e) {
-          warning("Marginal H_beta (BYM2 Schur) failed: ",
-                  conditionMessage(e), ". Returning H_beta = NULL.", call. = FALSE)
-          NULL
-        }
-      )
-    } else if (identical(spatial$type, "hsgp")) {
-      result$H_beta <- tryCatch(
-        .marginal_H_beta_hsgp(
-          mode = result$mode, X = X, spatial = spatial,
-          family = family, phi = phi,
-          n_trials = n_trials, weights = weights, offset = offset,
-          phi_basis = result$phi_basis, lambda_eig = result$lambda_eig,
-          sigma2 = result$sigma2 %||% 1.0,
-          lengthscale = result$lengthscale %||% 1.0,
-          re_idx = re_idx, n_re_groups = n_re_groups, sigma_re = sigma_re,
-          y = y
-        ),
-        error = function(e) {
-          warning("Marginal H_beta (HSGP Schur) failed: ", conditionMessage(e),
-                  ". Returning H_beta = NULL.", call. = FALSE)
-          NULL
-        }
-      )
-    }
+    result$H_beta <- .spatial_marginal_H_beta(
+      spatial, result, X = X, family = family, phi = phi,
+      n_trials = n_trials, weights = weights, offset = offset,
+      re_idx = re_idx, n_re_groups = n_re_groups, sigma_re = sigma_re,
+      y = y, beta_prior = bp)
   }
 
   # Zero inflation extends the fixed block rather than adding a separate one:

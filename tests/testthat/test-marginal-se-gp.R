@@ -56,7 +56,8 @@ gp_marginal_reference <- function(y, ntr, X, coords, sigma2, phi) {
   XtWX <- crossprod(X, Wv * X)
   XtWD <- crossprod(X, Wv * Z)
   DtWD <- crossprod(Z, Wv * Z) + Q
-  list(beta = th[seq_len(p)], H_beta = XtWX - XtWD %*% solve(DtWD, t(XtWD)))
+  list(beta = th[seq_len(p)], H_beta = XtWX - XtWD %*% solve(DtWD, t(XtWD)) +
+         diag(1 / default_sigma_beta()^2, p))
 }
 
 test_that("NNGP marginal precision uses the fitted diagonal variance", {
