@@ -45,7 +45,11 @@ or a tuning knob that belongs in \code{control}.}
 random effects, and \code{offset(...)} terms are recognised. As in \code{\link[stats:lm]{stats::lm()}} and
 lme4, aliased fixed-effect columns of a rank-deficient design are dropped
 with a warning, and unused levels of a grouping factor are dropped. A
-binomial response may be logical (\code{TRUE} a success).
+binomial response may be logical (\code{TRUE} a success). A \code{.} among the
+fixed effects stands for the columns of \code{data} that have no other role
+(\code{\link[=tulpa_parse_formula]{tulpa_parse_formula()}} lists them); the coordinate, time and grouping
+columns of a \code{spatial}, \code{temporal} or \code{spatiotemporal} spec are left out
+too.
 
 A gaussian response may carry a bound term after a \code{|}:
 \itemize{

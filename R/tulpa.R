@@ -1883,7 +1883,11 @@
 #'   random effects, and `offset(...)` terms are recognised. As in [stats::lm()] and
 #'   lme4, aliased fixed-effect columns of a rank-deficient design are dropped
 #'   with a warning, and unused levels of a grouping factor are dropped. A
-#'   binomial response may be logical (`TRUE` a success).
+#'   binomial response may be logical (`TRUE` a success). A `.` among the
+#'   fixed effects stands for the columns of `data` that have no other role
+#'   ([tulpa_parse_formula()] lists them); the coordinate, time and grouping
+#'   columns of a `spatial`, `temporal` or `spatiotemporal` spec are left out
+#'   too.
 #'
 #'   A gaussian response may carry a bound term after a `|`:
 #'   * `y | cens(lower, upper)` -- each row records that the latent value fell
