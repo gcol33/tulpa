@@ -2497,7 +2497,6 @@ predict.tulpa_fit <- function(object, newdata = NULL,
   # Formula random effects (`re_form`): a group the fit saw at the posterior
   # mean of its effect, a new group at its prior mean, zero -- the conditional
   # point read fitted() uses (`.tulpa_re_point_eta()`).
-  eta_fixed_fields <- eta
   if (re_on && is.null(src)) {
     des <- if (is.null(newdata)) object$re_design
            else .tulpa_re_design_at(object, newdata)
@@ -2515,16 +2514,12 @@ predict.tulpa_fit <- function(object, newdata = NULL,
   if (re_on || !is.null(src)) {
     # The interval is read over pinned, RNG-neutral draws: on a continuous-field
     # fit the field at the rows with the coefficients, otherwise the fixed
-    # effects with each row's group effects -- a fitted group's from its
-    # conditional given the row's fixed effects, a new group's from the term's
-    # covariance -- so a new group's band carries the between-group spread.
+    # effects and any varying coefficient's field with each row's group
+    # effects -- a fitted group's from its conditional given the row's fixed
+    # effects, a new group's from the term's covariance -- so a new group's
+    # band carries the between-group spread.
     D <- pinned_draws()
     lz <- attr(D, "logit_zi")
-    if (is.null(src)) {
-      in_draws <- if (!is.null(newdata) && !is.null(vc_eta)) colMeans(vc_eta)
-                  else lp$eta
-      D <- sweep(D, 2L, eta_fixed_fields - in_draws, "+")
-    }
     a  <- (1 - level) / 2
     se <- apply(D, 2L, stats::sd)
     if (type == "response") {

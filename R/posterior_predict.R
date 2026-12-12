@@ -750,8 +750,8 @@
 # sampler's stored draw), with the fitted groups' effects from the same latent
 # draw and a group the fit did not see drawn from the term's covariance. Every
 # other fit reads the coefficients source: fixed effects from
-# `.fixed_coef_draws()` and the offset, at `newdata` a varying coefficient's
-# field at the newdata coordinates / times, and the formula random effects (a
+# `.fixed_coef_draws()` and the offset, a varying coefficient's field at the
+# rows (at newdata coordinates / times its conditional), and the formula random effects (a
 # fitted group's effect from the same row as the fixed effects, a new group's
 # from `.re_new_group_eta()`). `re_form` selects the random-effect terms
 # (`.re_form_select()`). `latent = FALSE` reads the coefficients source with
@@ -821,12 +821,11 @@
     eta <- sweep(eta, 2, rep_len(D$offset, ncol(eta)), "+")
   }
 
-  # A varying coefficient is a field at the newdata coordinates / times, drawn
-  # from the same stored rows as the fixed effects.
-  if (!is.null(newdata)) {
-    vc <- .varying_coef_eta_contrib(object, newdata, rows = keep)
-    if (!is.null(vc)) eta <- eta + vc
-  }
+  # A varying coefficient is a field at the rows (the fitted one at the training
+  # rows, its conditional at newdata coordinates / times), drawn from the same
+  # stored rows as the fixed effects.
+  vc <- .varying_coef_eta_contrib(object, newdata, rows = keep)
+  if (!is.null(vc)) eta <- eta + vc
 
   # The formula random effects `re_form` keeps: a fitted group's effect drawn
   # with the fixed effects of its row, a group the fit did not see drawn from

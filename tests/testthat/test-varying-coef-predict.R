@@ -399,3 +399,26 @@ test_that("predict() covers a held-out SVC / TVC truth and beats the average lin
                 se.fit = TRUE)
   expect_true(all(diff(fc$se.fit) > 0))
 })
+
+test_that("predict() at the training rows carries the coefficient field next to a random effect", {
+  skip_on_cran()
+  d <- .vcp_data()
+  d$g <- factor(rep(seq_len(6L), length.out = nrow(d)))
+  fit <- suppressWarnings(tulpa(
+    y ~ x + (1 | g), data = d, family = "poisson", mode = "exact",
+    control = list(n_iter = 40L, n_warmup = 30L, seed = 1L),
+    temporal = temporal_tvc("year", terms = "x", structure = "rw1")))
+  for (rf in list(NULL, NA)) {
+    p <- predict(fit, se.fit = TRUE, re_form = rf)
+    D <- posterior_linpred(fit, re_form = rf)
+    expect_equal(p$fit, unname(colMeans(D)), tolerance = 1e-8)
+    expect_equal(p$se.fit, unname(apply(D, 2L, stats::sd)), tolerance = 1e-8)
+  }
+  # The population-level draws keep the coefficient field: eta less the fixed
+  # part is the field read at each draw.
+  D0 <- posterior_linpred(fit, re_form = NA)
+  beta <- tulpa:::.fixed_coef_draws(fit)$beta
+  vc <- tulpa:::.varying_coef_eta_contrib(fit, NULL)
+  expect_equal(unname(D0), unname(beta %*% t(fit$model_inputs$X) + vc),
+               tolerance = 1e-8)
+})
