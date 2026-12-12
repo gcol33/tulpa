@@ -218,6 +218,31 @@ static double update_r_negbin(
   return r_current;
 }
 
+// The dispersion moves both kernels end a sweep with, at the coefficients,
+// random effects and field the sweep ended on (`other` is their non-X part of
+// the log-mean, per row): the joint Metropolis move on (log r, beta_0), then the
+// Metropolis move on log r at the log-mean eta it leaves. Refreshes X_beta and
+// writes eta = X_beta + other, the predictor of the state the sweep stores.
+static void negbin_update_dispersion(
+    const IntegerVector& y, const NumericMatrix& X, NumericVector& beta,
+    NumericVector& X_beta, const NumericVector& other, NumericVector& eta,
+    double& r, double prior_r_shape, double prior_r_rate, double prior_beta_sd,
+    int team) {
+  const int N = y.size(), p = X.ncol();
+  const JointRBeta0Result joint = update_r_beta0_joint(
+      y, X, beta, other, r, prior_r_shape, prior_r_rate, prior_beta_sd);
+  if (joint.accepted) {
+    r = joint.r;
+    beta[0] = joint.beta0;
+    tulpa_parallel_for(team, N, [&](int i) {
+      X_beta[i] = 0.0;
+      for (int j = 0; j < p; j++) X_beta[i] += X(i, j) * beta[j];
+    });
+  }
+  for (int i = 0; i < N; i++) eta[i] = X_beta[i] + other[i];
+  r = update_r_negbin(y, eta, r, prior_r_shape, prior_r_rate);
+}
+
 // The inputs both negative-binomial kernels share, checked once at entry: the
 // counts, the truncated Gamma prior on r and the starting r, which has to lie
 // on that prior's support because every update reads log(r).
@@ -407,37 +432,12 @@ List pg_negbin_gibbs(
       pg_update_scale_halfcauchy(re, prior_sigma_scale, sigma_re);
     }
 
-    // 7. Update (r, beta_0) jointly to break confounding
-    NumericVector re_contrib_for_joint(N);
+    // 7. The dispersion, jointly with the intercept and then alone.
     for (int i = 0; i < N; i++) {
-      re_contrib_for_joint[i] = (n_groups > 0) ? re[group[i] - 1] : 0.0;
+      re_contrib[i] = (n_groups > 0) ? re[group[i] - 1] : 0.0;
     }
-
-    // Joint update of (r, beta_0)
-    JointRBeta0Result joint_result = update_r_beta0_joint(
-        y, X, beta, re_contrib_for_joint, r,
-        prior_r_shape, prior_r_rate, prior_beta_sd
-    );
-    if (joint_result.accepted) {
-      r = joint_result.r;
-      beta[0] = joint_result.beta0;
-      // Recompute X_beta with new beta[0]
-      for (int i = 0; i < N; i++) {
-        X_beta[i] = 0.0;
-        for (int j = 0; j < p; j++) {
-          X_beta[i] += X(i, j) * beta[j];
-        }
-      }
-    }
-
-    // Also do a standard r update (interweaving for better mixing). This
-    // refreshes eta from the beta / re / beta_0 the sweep ended on, so the
-    // saved eta column belongs to the same draw as the saved beta column
-    // rather than to the state the sweep started from.
-    for (int i = 0; i < N; i++) {
-      eta[i] = X_beta[i] + re_contrib_for_joint[i];
-    }
-    r = update_r_negbin(y, eta, r, prior_r_shape, prior_r_rate);
+    negbin_update_dispersion(y, X, beta, X_beta, re_contrib, eta, r,
+                             prior_r_shape, prior_r_rate, prior_beta_sd, team);
 
     // Save the NB2 coefficients and log-mean predictor.
     if (const int save_idx = schedule.row(iter); save_idx >= 0) {
@@ -649,11 +649,11 @@ List pg_negbin_gibbs_spatial(
       spatial_contrib[i] = spatial[spatial_group[i] - 1];
     }
 
-    // 6. Update dispersion r
-    for (int i = 0; i < N; i++) {
-      eta[i] = X_beta[i] + re_contrib[i] + spatial_contrib[i];
-    }
-    r = update_r_negbin(y, eta, r, prior_r_shape, prior_r_rate);
+    // 6. The dispersion, jointly with the intercept and then alone.
+    NumericVector other(N);
+    for (int i = 0; i < N; i++) other[i] = re_contrib[i] + spatial_contrib[i];
+    negbin_update_dispersion(y, X, beta, X_beta, other, eta, r,
+                             prior_r_shape, prior_r_rate, prior_beta_sd, team);
 
     // Save the NB2 coefficients and log-mean predictor.
     if (const int save_idx = schedule.row(iter); save_idx >= 0) {
