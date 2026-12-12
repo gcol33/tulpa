@@ -73,10 +73,12 @@
 // `R_RegisterCCallable("tulpa", "tulpa_register_tgmrf", ...)` exported by
 // libtulpa (see src/tgmrf_registry.cpp). The user's DLL fetches the
 // function pointer at DLL load via `R_GetCCallable` and forwards a
-// `TgmrfSpec` POD. This keeps the user's DLL ABI-decoupled from libtulpa's
-// internal registry implementation -- adding a field to the registry's
-// data structure does not require recompiling user DLLs as long as
-// `TgmrfSpec` stays append-only.
+// `TgmrfSpec` POD. This keeps the user's DLL decoupled from libtulpa's
+// internal registry implementation. The spec carries the TULPA_ABI_VERSION it
+// was compiled against as its first field; the engine copies nothing else
+// from a spec of another version, and every use of it is refused with that
+// version named, so a DLL built against an older tulpa is recompiled
+// (tgmrf_cpp() keys its compile cache on the installed headers).
 
 #ifndef TULPA_TGMRF_H
 #define TULPA_TGMRF_H
@@ -100,9 +102,9 @@ using A    = tulpa::arena::Var;
 
 // ----------------------------------------------------------------------------
 // TgmrfSpec: POD registration structure carrying function pointers and
-// metadata. Append-only: new fields go at the end and default to safe
-// zero/null values so user DLLs compiled against an earlier layout keep
-// binding.
+// metadata. `abi_version` stays the first field so the engine reads it at the
+// same offset whatever layout the user DLL was compiled against; any other
+// layout change bumps TULPA_ABI_VERSION.
 // ----------------------------------------------------------------------------
 template <typename T>
 using TgmrfQFn = Eigen::SparseMatrix<T> (*)(
@@ -117,8 +119,8 @@ using TgmrfLogPriorFn = T (*)(
     const Eigen::Matrix<T, Eigen::Dynamic, 1>& theta);
 
 struct TgmrfSpec {
-    // ABI version this spec was compiled against. Set automatically by the
-    // registration macro.
+    // ABI version this spec was compiled against, set by this initializer in
+    // the user's DLL. Must stay the first field.
     int abi_version = TULPA_ABI_VERSION;
 
     // Evaluation callbacks and optional arena-AD callbacks.

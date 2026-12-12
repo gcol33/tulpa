@@ -37,10 +37,16 @@ inline RegistryImpl& registry() {
 
 } // namespace
 
-void register_spec(const std::string& id, const TgmrfSpec& spec) {
+void register_spec(const std::string& id, const TgmrfSpec* spec) {
+    // abi_version is the spec's first field, so it is read at the same offset
+    // whatever layout the user DLL was compiled against; nothing else is read
+    // from a spec of another version.
+    TgmrfSpec entry;
+    if (spec->abi_version == TULPA_ABI_VERSION) entry = *spec;
+    else entry.abi_version = spec->abi_version;
     auto& r = registry();
     std::lock_guard<std::mutex> lock(r.mtx);
-    r.specs[id] = spec;
+    r.specs[id] = entry;
 }
 
 const TgmrfSpec* lookup_spec(const std::string& id) {
@@ -51,6 +57,17 @@ const TgmrfSpec* lookup_spec(const std::string& id) {
     // std::unordered_map is node-based: an element's address is stable across
     // later inserts and rehashes, so the pointer outlives the lock.
     return &it->second;
+}
+
+const TgmrfSpec& require_spec(const std::string& id, const char* caller) {
+    const TgmrfSpec* spec = lookup_spec(id);
+    if (spec == nullptr)
+        tulpa::stop("%s: no tgmrf spec registered under id '%s'.", {caller, id.c_str()});
+    if (spec->abi_version != TULPA_ABI_VERSION)
+        tulpa::stop("%s: tgmrf spec '%s' was compiled against tulpa ABI version %d, "
+                    "but tulpa is version %d. Recompile it with tgmrf_cpp().",
+                    {caller, id.c_str(), spec->abi_version, TULPA_ABI_VERSION});
+    return *spec;
 }
 
 int registry_size() {
@@ -71,7 +88,7 @@ static void tulpa_register_tgmrf_impl(const char* id,
                                        const tulpa::tgmrf_backend::TgmrfSpec* spec) {
     TULPA_SHIM_GUARD_BEGIN
     if (id == nullptr || spec == nullptr) return;
-    tulpa::tgmrf_backend::register_spec(std::string(id), *spec);
+    tulpa::tgmrf_backend::register_spec(std::string(id), spec);
     TULPA_SHIM_GUARD_END("tulpa_register_tgmrf")
 }
 
@@ -104,10 +121,7 @@ int cpp_tgmrf_registry_size() {
 // [[Rcpp::export]]
 Rcpp::List cpp_tgmrf_eval(std::string id, Rcpp::NumericVector theta) {
     const tulpa::tgmrf_backend::TgmrfSpec* spec =
-        tulpa::tgmrf_backend::lookup_spec(id);
-    if (spec == nullptr) {
-        tulpa::stop("tgmrf_cpp: no spec registered under id '%s'.", {id.c_str()});
-    }
+        &tulpa::tgmrf_backend::require_spec(id, "tgmrf_cpp");
     if (spec->Q_double == nullptr) {
         tulpa::stop("tgmrf_cpp: spec '%s' has no double-precision Q kernel.",
                    {id.c_str()});
@@ -159,10 +173,7 @@ Rcpp::List cpp_tgmrf_eval(std::string id, Rcpp::NumericVector theta) {
 // [[Rcpp::export]]
 SEXP cpp_tgmrf_eval_mu(std::string id, Rcpp::NumericVector theta) {
     const tulpa::tgmrf_backend::TgmrfSpec* spec =
-        tulpa::tgmrf_backend::lookup_spec(id);
-    if (spec == nullptr) {
-        tulpa::stop("tgmrf_cpp: no spec registered under id '%s'.", {id.c_str()});
-    }
+        &tulpa::tgmrf_backend::require_spec(id, "tgmrf_cpp");
     if (spec->mu_double == nullptr) {
         return R_NilValue;
     }

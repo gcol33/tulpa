@@ -694,11 +694,7 @@ Rcpp::List cpp_tgmrf_nuts_joint(
 ) {
     // ---- Look up spec --------------------------------------------------------
     const tulpa::tgmrf_backend::TgmrfSpec* spec =
-        tulpa::tgmrf_backend::lookup_spec(cpp_id);
-    if (spec == nullptr) {
-        tulpa::stop("cpp_tgmrf_nuts_joint: no tgmrf spec registered under id '%s'.",
-                   {cpp_id.c_str()});
-    }
+        &tulpa::tgmrf_backend::require_spec(cpp_id, "cpp_tgmrf_nuts_joint");
     if (spec->Q_double == nullptr || spec->log_prior_double == nullptr) {
         tulpa::stop("cpp_tgmrf_nuts_joint: tgmrf spec '%s' missing required kernels.",
                    {cpp_id.c_str()});

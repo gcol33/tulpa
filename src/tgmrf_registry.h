@@ -23,14 +23,21 @@
 namespace tulpa {
 namespace tgmrf_backend {
 
-// Insert or overwrite a spec. Thread-safe.
-void register_spec(const std::string& id, const TgmrfSpec& spec);
+// Insert or overwrite the spec a user DLL registered. Thread-safe. Only the
+// leading `abi_version` is read until it matches TULPA_ABI_VERSION: a spec of
+// another version is entered with that version and no kernels, so its id is
+// known and every use names the mismatch.
+void register_spec(const std::string& id, const TgmrfSpec* spec);
 
 // Look up a spec by id. Returns nullptr if no such id is registered.
 // Thread-safe. The returned pointer stays valid past the lock: the container
 // is node-based, so neither an insert nor the rehash it may trigger moves an
 // element that is already in the table.
 const TgmrfSpec* lookup_spec(const std::string& id);
+
+// The spec registered under `id`, for use by `caller`: an R error when no
+// spec is registered or the spec was compiled against another ABI version.
+const TgmrfSpec& require_spec(const std::string& id, const char* caller);
 
 // Count of registered specs (for diagnostics / tests).
 int registry_size();
