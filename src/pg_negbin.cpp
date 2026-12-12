@@ -96,7 +96,6 @@ static void draw_nb_pg_weights(const IntegerVector& y, const NumericVector& eta,
   const double log_r = std::log(r);
   for (R_xlen_t i = 0; i < y.size(); ++i) {
     const double m = y[i] + rounded_r;
-    if (y[i] < 0) Rcpp::stop("Negative-binomial PG requires non-negative counts.");
     const double psi = eta[i] - log_r;
     double shift = 0.0;
     if (d > 0) {
@@ -266,6 +265,30 @@ double update_r_negbin(
   return r_current;
 }
 
+// The inputs both negative-binomial kernels share, checked once at entry: the
+// counts, the truncated Gamma prior on r and the starting r, which has to lie
+// on that prior's support because every update reads log(r).
+static void negbin_check_inputs(const IntegerVector& y, double prior_r_shape,
+                                double prior_r_rate, double r_init) {
+  for (R_xlen_t i = 0; i < y.size(); ++i) {
+    if (IntegerVector::is_na(y[i]) || y[i] < 0) {
+      tulpa::stop("`y[%d]` is %d; negative-binomial counts must be "
+                  "non-negative integers.", {static_cast<int>(i + 1), y[i]});
+    }
+  }
+  if (!std::isfinite(prior_r_shape) || !(prior_r_shape > 0.0) ||
+      !std::isfinite(prior_r_rate) || !(prior_r_rate > 0.0)) {
+    tulpa::stop("The Gamma prior on the dispersion needs a positive finite "
+                "shape and rate; got shape %g, rate %g.",
+                {prior_r_shape, prior_r_rate});
+  }
+  if (std::isnan(r_init) ||
+      (r_init > 0.0 && (r_init < PG_NB_R_LOWER || r_init > PG_NB_R_UPPER))) {
+    tulpa::stop("`r_init` is %g; it must lie in [%g, %g], or be <= 0 to start "
+                "from the moment estimate.", {r_init, PG_NB_R_LOWER, PG_NB_R_UPPER});
+  }
+}
+
 // Method-of-moments initialization for NB model
 // Returns (r_init, beta0_init) as a pair
 static std::pair<double, double> nb_mom_init(const IntegerVector& y) {
@@ -298,6 +321,18 @@ static std::pair<double, double> nb_mom_init(const IntegerVector& y) {
   }
 
   return std::make_pair(r_init, beta0_init);
+}
+
+// The starting state both kernels take: r at `r_init` when it is positive,
+// else at the moment estimate, and the NB2 intercept at log of the sample mean.
+struct NegbinStart {
+  double r;
+  double beta0;
+};
+
+static NegbinStart negbin_start(const IntegerVector& y, double r_init) {
+  const std::pair<double, double> mom = nb_mom_init(y);
+  return {r_init > 0.0 ? r_init : mom.first, mom.second};
 }
 
 // ---------------------------------------------------------------------
@@ -333,6 +368,7 @@ List pg_negbin_gibbs(
   // The random-effect level move, the moment initializer and the compensating
   // (r, beta_0) move all write beta[0] as the intercept.
   pg_require_intercept(X, "negative-binomial");
+  negbin_check_inputs(y, prior_r_shape, prior_r_rate, r_init);
   const auto schedule = tulpa::pg_draw_schedule(n_iter, n_warmup, thin);
   const int n_save = schedule.count(n_iter);
   const int team = tulpa_omp_team_size_req(n_threads, N);
@@ -348,29 +384,12 @@ List pg_negbin_gibbs(
     eta_draws = NumericMatrix(n_save, N);
   }
 
-  // Smart initialization using method of moments
-  std::pair<double, double> mom_init = nb_mom_init(y);
-  double r_mom = mom_init.first;
-  double beta0_mom = mom_init.second;
-
-  // Use MOM estimates if r_init is default (0 or negative)
+  const NegbinStart start = negbin_start(y, r_init);
   NumericVector beta(p, 0.0);
   NumericVector re(n_groups, 0.0);
   double sigma_re = 1.0;
-  double r;
-
-  if (r_init <= 0) {
-    // Use method of moments
-    r = r_mom;
-    beta[0] = beta0_mom;
-    if (verbose) {
-      Rcpp::Rcout << "Using MOM init: r = " << r << ", beta0 = " << beta[0] << std::endl;
-    }
-  } else {
-    r = r_init;
-    // Still use MOM for beta0 to start in a good region
-    beta[0] = beta0_mom;
-  }
+  double r = start.r;
+  beta[0] = start.beta0;
   NumericVector omega(N, 1.0);
   NumericVector kappa(N);
   NumericVector eta(N);
@@ -596,6 +615,7 @@ List pg_negbin_gibbs_spatial(
       tulpa::pg_build_adjacency(adj_list, n_neighbors, n_spatial_units);
   const tulpa::PgIcarPrior icar(adj);
   pg_require_intercept(X, "negative-binomial ICAR spatial");
+  negbin_check_inputs(y, prior_r_shape, prior_r_rate, r_init);
   tulpa::pg_check_pc_prior(prior_sigma_spatial_U, prior_sigma_spatial_alpha, "spatial");
   const auto schedule = tulpa::pg_draw_schedule(n_iter, n_warmup, thin);
   const int n_save = schedule.count(n_iter);
@@ -617,14 +637,15 @@ List pg_negbin_gibbs_spatial(
     eta_draws = NumericMatrix(n_save, N);
   }
 
-  // Initialize
+  const NegbinStart start = negbin_start(y, r_init);
   NumericVector beta(p, 0.0);
   NumericVector re(n_re_groups, 0.0);
   NumericVector spatial(n_spatial_units, 0.0);
   double sigma_re = 1.0;
   double sigma_aux = 2.0 * prior_sigma_re_scale * prior_sigma_re_scale;
   double tau = 1.0;  // Spatial precision
-  double r = r_init;
+  double r = start.r;
+  beta[0] = start.beta0;
 
   NumericVector omega(N, 1.0);
   NumericVector kappa(N);

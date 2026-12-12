@@ -242,3 +242,39 @@ test_that("the NB2 intercept and iid level match their declared joint prior", {
   expect_lt(abs(stats::sd(fit$re[, 1]) / fine$field_sd - 1), .08)
   expect_equal(fit$eta[, 1], fit$beta[, 1] + fit$re[, 1], tolerance = 1e-12)
 })
+
+test_that("both negbin kernels refuse a dispersion input every update would log", {
+  d <- nb_prior_data()
+  W <- matrix(0, 2, 2); W[1, 2] <- W[2, 1] <- 1
+  al <- adjacency_to_list_tulpa(W)
+  plain <- function(...) {
+    a <- utils::modifyList(list(
+      y = d$y, X = d$X, group = rep(1L, 8), n_groups = 0L, n_iter = 20L,
+      n_warmup = 10L, thin = 1L, prior_beta_sd = 2.5, prior_sigma_scale = 2.5,
+      prior_r_shape = 1, prior_r_rate = 0.1, r_init = 5, store_eta = FALSE,
+      verbose = FALSE, n_threads = 1L), list(...))
+    do.call(cpp_pg_negbin_gibbs, a)
+  }
+  spatial <- function(...) {
+    a <- utils::modifyList(list(
+      y = d$y, X = d$X, re_group = rep(1L, 8), n_re_groups = 0L,
+      spatial_group = d$unit, n_spatial_units = 2L, adj_list = al$adj_list,
+      n_neighbors = al$n_neighbors, n_iter = 20L, n_warmup = 10L, thin = 1L,
+      prior_beta_sd = 2.5, prior_sigma_re_scale = 2.5,
+      prior_sigma_spatial_U = 1, prior_sigma_spatial_alpha = 0.01,
+      prior_r_shape = 1, prior_r_rate = 0.1, r_init = 5, store_eta = FALSE,
+      verbose = FALSE, n_threads = 1L), list(...))
+    do.call(cpp_pg_negbin_gibbs_spatial, a)
+  }
+  for (run in list(plain, spatial)) {
+    expect_error(run(prior_r_rate = -1), "Gamma prior on the dispersion")
+    expect_error(run(prior_r_shape = 0), "Gamma prior on the dispersion")
+    expect_error(run(r_init = NaN), "r_init")
+    expect_error(run(r_init = 1000), "r_init")
+    expect_error(run(y = replace(d$y, 3L, -1L)), "non-negative")
+    set.seed(1)
+    fit <- run(r_init = 0)
+    expect_true(all(is.finite(fit$log_prob)))
+    expect_true(all(is.finite(fit$beta)))
+  }
+})
