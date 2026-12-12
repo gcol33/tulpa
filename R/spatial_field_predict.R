@@ -1481,7 +1481,10 @@
     X_zi <- D$X_zi[, src$layout$zi_names, drop = FALSE]
     attr(eta, "logit_zi") <- L[, zi, drop = FALSE] %*% t(X_zi)
   }
-  if (!isTRUE(src$point)) attr(eta, "cells") <- cells
-  if (.is_spde_chain(object)) attr(eta, "draw_rows") <- cells
+  # A point source's cells are the stored draw rows (an SPDE chain, a ModelData
+  # sampler, a Gibbs chain), so a dispersion sampled with them is read at the
+  # same rows (`.tulpa_phi_draws()`); a grid's cells index its outer cells.
+  if (isTRUE(src$point)) attr(eta, "draw_rows") <- cells
+  else attr(eta, "cells") <- cells
   eta
 }
