@@ -56,6 +56,9 @@ Rcpp::List cpp_pg_binomial_gibbs_bym2(
   tulpa::pg_check_pc_prior(prior_sigma_spatial_U, prior_sigma_spatial_alpha, "spatial");
   if (!(prior_rho_alpha > 0.0 && prior_rho_beta > 0.0))
     tulpa::stop("BYM2 Beta prior parameters must be positive.");
+  if (!std::isfinite(scale_factor) || !(scale_factor > 0.0))
+    tulpa::stop("`scale_factor` must be a positive finite number; got %g.",
+                {scale_factor});
   const auto schedule = tulpa::pg_draw_schedule(n_iter, n_warmup, thin);
   const int n_save = schedule.count(n_iter);
   tulpa::PgGibbsCommon C(y, n, X, re_group, n_re_groups, n_save,

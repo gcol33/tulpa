@@ -210,3 +210,30 @@ test_that("a design without an intercept column is rejected by the centring kern
   expect_error(call_nb(X_no_int), "intercept")
   expect_error(call_nb(X_empty), "intercept")
 })
+
+test_that("a success count outside [0, n] is rejected at entry", {
+  f <- .pg_fixture()
+  expect_error(.pg_spatial_call(f, y = replace(f$y, 2L, 2L)), "success count")
+  expect_error(.pg_spatial_call(f, y = replace(f$y, 2L, -1L)), "success count")
+  expect_error(.pg_spatial_call(f, y = replace(f$y, 2L, NA_integer_)),
+               "success count")
+  expect_error(
+    cpp_pg_binomial_gibbs(y = c(5L, 0L, 1L), n = c(2L, 1L, 1L),
+                          X = cbind(1, 0:2), group = rep(1L, 3), n_groups = 0L,
+                          n_iter = 20L, n_warmup = 10L, verbose = FALSE),
+    "success count")
+})
+
+test_that("the BYM2 kernel refuses a non-positive scale factor", {
+  f <- .pg_fixture()
+  for (sf in c(-1, 0, NaN, Inf)) {
+    expect_error(
+      cpp_pg_binomial_gibbs_bym2(
+        y = f$y, n = f$n, X = f$X, re_group = f$re_group,
+        n_re_groups = f$n_re_groups, spatial_group = f$spatial_group,
+        n_spatial_units = f$n_spatial_units, adj_list = f$adj_list,
+        n_neighbors = f$n_neighbors, scale_factor = sf, n_iter = 20L,
+        n_warmup = 10L, verbose = FALSE),
+      "scale_factor")
+  }
+})

@@ -1112,6 +1112,11 @@ struct PgGibbsCommon {
         tulpa::stop("`n[%d]` is %d; must be a non-negative trial count.",
                    {i + 1, ni});
       }
+      const int yi = y[i];
+      if (Rcpp::IntegerVector::is_na(yi) || yi < 0 || yi > ni) {
+        tulpa::stop("`y[%d]` is %d; must be a success count in [0, n[%d] = %d].",
+                   {i + 1, yi, i + 1, ni});
+      }
       kappa[i] = static_cast<double>(y[i]) - 0.5 * static_cast<double>(ni);
     }
   }
