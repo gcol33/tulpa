@@ -24,8 +24,12 @@ coordinate columns, unit column or time and group columns; for a
 varying-coefficient fit, its coordinate / time and group columns). If
 \code{NULL}, predicts at the training design (requires \verb{$model_matrix}).}
 
-\item{type}{\code{"link"} (linear predictor) or \code{"response"} (mean scale,
-\code{E[y]}). For a binomial fit the \code{"response"} scale here is the per-trial
+\item{type}{\code{"link"} (linear predictor) or \code{"response"} (mean scale: the
+family mean \code{E[y | eta]} at the point linear predictor \code{fit} reports, so
+a new group's row reads it at the group's prior mean of zero rather than
+averaging the mean over the group's spread, as lme4 does; the
+replicates of \code{\link[=posterior_predict]{posterior_predict()}} carry that spread). For a binomial
+fit the \code{"response"} scale here is the per-trial
 success probability \code{g^{-1}(eta)} (there is no \code{n_trials} at \code{newdata});
 this differs from \code{\link[=fitted]{fitted()}}, which returns the trial-scaled expected
 count at the training design. On a zero-inflated fit (\code{ziformula}) the

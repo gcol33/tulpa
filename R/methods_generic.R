@@ -2409,8 +2409,12 @@ nobs.tulpa_fit <- function(object, ...) {
 #'   coordinate columns, unit column or time and group columns; for a
 #'   varying-coefficient fit, its coordinate / time and group columns). If
 #'   `NULL`, predicts at the training design (requires `$model_matrix`).
-#' @param type `"link"` (linear predictor) or `"response"` (mean scale,
-#'   `E[y]`). For a binomial fit the `"response"` scale here is the per-trial
+#' @param type `"link"` (linear predictor) or `"response"` (mean scale: the
+#'   family mean `E[y | eta]` at the point linear predictor `fit` reports, so
+#'   a new group's row reads it at the group's prior mean of zero rather than
+#'   averaging the mean over the group's spread, as lme4 does; the
+#'   replicates of [posterior_predict()] carry that spread). For a binomial
+#'   fit the `"response"` scale here is the per-trial
 #'   success probability `g^{-1}(eta)` (there is no `n_trials` at `newdata`);
 #'   this differs from [fitted()], which returns the trial-scaled expected
 #'   count at the training design. On a zero-inflated fit (`ziformula`) the
