@@ -15,7 +15,7 @@
 #include <cmath>
 #include <algorithm>
 #include <vector>
-#include <utility>  // for std::pair
+#include <utility>
 
 #ifdef _OPENMP
 #include <omp.h>
@@ -25,12 +25,9 @@ using namespace Rcpp;
 
 namespace tulpa {
 
-// ---------------------------------------------------------------------
-// The PG normal-normal beta and random-effect updates are model-agnostic
-// (the post-PG conjugate step is identical to the binomial sampler), so
-// this file reuses the shared update_beta / update_re kernels declared in
-// pg_shared.h. Only the NB-specific dispersion (r) update lives below.
-// ---------------------------------------------------------------------
+// The Polya-Gamma coefficient and random-effect updates are the binomial
+// kernels' update_beta / update_re (pg_binomial.h); only the beta-prime shift
+// and the dispersion updates are specific to the negative binomial.
 
 // Coefficients and latent effects use the NB2 log-mean scale. PG augmentation
 // reads log-odds eta_nb2 - log(r), so the Gaussian coefficient conditional has
@@ -100,14 +97,6 @@ static double negbin_log_lik(const IntegerVector& y, const NumericVector& eta,
   return ll;
 }
 
-double negbin_loglik_eta(
-    const IntegerVector& y,
-    const NumericVector& eta,
-    double r
-) {
-  return negbin_log_lik(y, eta, r, std::log(r));
-}
-
 // Joint MH update in (log r, beta_0_nb2). A symmetric perturbation of the NB2
 // intercept accompanies log r; on the log-odds scale this is the compensating
 // move beta_0_logit += -delta_log_r + perturbation.
@@ -117,7 +106,7 @@ struct JointRBeta0Result {
   bool accepted;
 };
 
-JointRBeta0Result update_r_beta0_joint(
+static JointRBeta0Result update_r_beta0_joint(
     const IntegerVector& y,
     const NumericMatrix& X,
     const NumericVector& beta_current,
@@ -194,8 +183,10 @@ JointRBeta0Result update_r_beta0_joint(
   return result;
 }
 
-// Standard MH update for r (used as backup/additional update)
-double update_r_negbin(
+// Metropolis-Hastings update of r on log(r) against the marginal NB2
+// likelihood at the log-mean eta, which is held fixed while r moves. Prior:
+// r ~ Gamma(shape, rate) truncated to [PG_NB_R_LOWER, PG_NB_R_UPPER].
+static double update_r_negbin(
     const IntegerVector& y,
     const NumericVector& eta,
     double r_current,

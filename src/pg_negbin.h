@@ -7,7 +7,6 @@
 #define TULPA_PG_NEGBIN_H
 
 #include <Rcpp.h>
-#include <vector>
 
 namespace tulpa {
 
@@ -21,46 +20,20 @@ namespace tulpa {
 //   Var[Y_i] = mu_i + mu_i^2 / r
 //
 //   log(mu_i) = eta_i = X_i * beta + Z_i * b
-//   logit(p_i) = eta_i - log(r)
+//   logit(p_i) = psi_i = eta_i - log(r)
 //   beta_j ~ N(0, prior_beta_sd^2)
 //   b_g ~ N(0, sigma_re^2)
 //
-// Augmentation scheme:
-//   omega_i ~ PG(y_i + r, eta_i - log(r))
-//
-// After augmentation, the model becomes:
-//   kappa_i = (y_i - r) / 2
-//   kappa_i / omega_i | omega_i ~ N(eta_i - log(r), 1/omega_i)
-//
-// This enables conjugate Gibbs updates for beta and b; r uses the marginal
-// NB2 likelihood in Metropolis-Hastings updates on log(r).
-//
-// ---------------------------------------------------------------------
-
-// Log-likelihood of the NB at linear predictor eta (Zhou's logit
-// parameterization, mu = r exp(eta)). Defined in pg_negbin.cpp.
-double negbin_loglik_eta(const Rcpp::IntegerVector& y,
-                         const Rcpp::NumericVector& eta, double r);
-
-// Pure C++ result structure (safe for OpenMP parallel regions)
-struct PGNegBinResultCpp {
-  std::vector<std::vector<double>> beta;       // [n_iter][n_beta]
-  std::vector<std::vector<double>> re;         // [n_iter][n_re]
-  std::vector<double> sigma_re;                // [n_iter]
-  std::vector<double> r;                       // [n_iter] - dispersion
-  std::vector<std::vector<double>> eta;        // [n_iter][n_obs] (optional)
-  int chain_id;
-};
-
-// R-compatible result structure
-struct PGNegBinGibbsResult {
-  Rcpp::NumericMatrix beta;       // Fixed effects [n_iter, n_beta]
-  Rcpp::NumericMatrix re;         // Random effects [n_iter, n_re]
-  Rcpp::NumericVector sigma_re;   // RE standard deviation [n_iter]
-  Rcpp::NumericVector r;          // Dispersion parameter [n_iter]
-  Rcpp::NumericMatrix eta;        // Linear predictor [n_iter, n_obs]
-  int chain_id;
-};
+// Augmentation scheme. The likelihood in psi is e^{y psi} (1 + e^psi)^{-(y + r)},
+// whose shape y + r is not an integer in general. With m = y + ceil(r) and
+// d = ceil(r) - r, a beta-prime variable u (u / (1 + e^psi) ~ BetaPrime(d, y + r),
+// absent when r is an integer) rewrites it as a logistic term of integer shape m
+// at the shifted log-odds psi - log(1 + u), so
+//   omega_i ~ PG(m_i, psi_i - log(1 + u_i)),
+//   kappa_i = y_i - m_i / 2 + omega_i log(1 + u_i),
+// and the coefficient and random-effect conditionals are Gaussian with
+// precision omega and linear term kappa at offset -log(r). r itself is updated
+// by Metropolis-Hastings on log(r) against the marginal NB2 likelihood.
 
 // ---------------------------------------------------------------------
 // Main Gibbs sampler for single negative binomial process
@@ -78,7 +51,8 @@ struct PGNegBinGibbsResult {
 // @param prior_sigma_scale Half-Cauchy scale for RE SD
 // @param prior_r_shape Gamma shape for dispersion prior
 // @param prior_r_rate Gamma rate for dispersion prior
-// @param r_init Initial value for dispersion
+// @param r_init Initial value for dispersion in [0.1, 500]; <= 0 starts it
+//   at the moment estimate
 // @param store_eta Store linear predictor draws
 // @param verbose Print progress
 // @param n_threads Number of threads (for linear algebra)
@@ -126,24 +100,6 @@ Rcpp::List pg_negbin_gibbs_spatial(
     bool store_eta,
     bool verbose,
     int n_threads
-);
-
-// ---------------------------------------------------------------------
-// Helper functions for Gibbs updates
-// ---------------------------------------------------------------------
-
-// The beta and random-effect updates reuse the shared PG normal-normal
-// kernels update_beta / update_re (declared in pg_shared.h).
-
-// Update dispersion r with a Metropolis-Hastings step on log(r).
-// Prior: r ~ Gamma(shape, rate). The predictor eta is the NB2 log-mean,
-// held fixed while r changes.
-double update_r_negbin(
-    const Rcpp::IntegerVector& y,
-    const Rcpp::NumericVector& eta,  // NB2 log-mean (mu = exp(eta))
-    double r_current,
-    double prior_shape,
-    double prior_rate
 );
 
 } // namespace tulpa
