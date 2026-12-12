@@ -95,3 +95,17 @@ test_that("tulpa_gibbs(temporal = rw1 trend) recovers the slope on simulated dat
   expect_lt(abs(beta_hat[2] - beta_true[2]), 0.25)
   expect_lt(abs(beta_hat[1] - beta_true[1]), 0.2)
 })
+
+test_that("the temporal kernel refuses components with no increments", {
+  skip_on_cran_budget()
+  run <- function(time_idx, n_times, period, trend) {
+    cpp_pg_binomial_gibbs_temporal(
+      y = c(1L, 0L, 1L, 0L, 1L, 1L), n = rep(1L, 6), X = matrix(1, 6, 1),
+      re_group = rep(1L, 6), n_re_groups = 0L, time_idx = time_idx,
+      n_times = n_times, seasonal_period = period, trend_type = trend,
+      short_type = 0L, n_iter = 20L, n_warmup = 10L, verbose = FALSE)
+  }
+  expect_error(run(rep(1:3, 2), 3L, 1L, 0L), "seasonal_period")
+  expect_error(run(rep(1L, 6), 1L, 0L, 1L), "at least 2 time points")
+  expect_no_error(run(rep(1:3, 2), 3L, 2L, 1L))
+})

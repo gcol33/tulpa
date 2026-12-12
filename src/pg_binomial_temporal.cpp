@@ -67,8 +67,15 @@ Rcpp::List cpp_pg_binomial_gibbs_temporal(
     tulpa::stop("`short_type` must be 0 (none), 1 (AR1) or 2 (IID); got %d.",
                {short_type});
   }
-  if (seasonal_period < 0) {
-    tulpa::stop("`seasonal_period` must be >= 0; got %d.", {seasonal_period});
+  // A cycle of period 1 has no increments and a single-instant RW1 trend has
+  // none either: either one is a constant the intercept already carries, and
+  // its site conditional would read the site itself as its neighbour.
+  if (seasonal_period < 0 || seasonal_period == 1) {
+    tulpa::stop("`seasonal_period` must be 0 (none) or >= 2; got %d.",
+                {seasonal_period});
+  }
+  if (trend_type == 1 && n_times < 2) {
+    tulpa::stop("An RW1 trend needs at least 2 time points; got %d.", {n_times});
   }
 
   const auto schedule = tulpa::pg_draw_schedule(n_iter, n_warmup, thin);
