@@ -112,6 +112,7 @@ unity_core.o: \
   device_dense.h \
   ../inst/include/tulpa/portable_math.h \
   ../inst/include/tulpa/dense_covariance.h \
+  device_check.h \
   dense_basis_apply.h \
   temporal_gp_kernel.h \
   hsgp_field.h \
@@ -905,6 +906,7 @@ unity_laplace.o: \
   ../inst/include/tulpa/device_backend.h \
   checkpoint_io.h \
   joint_pd_step.h \
+  ../inst/include/tulpa/nuts_api.h \
   ../inst/include/tulpa/precision_coefficients.h \
   hmc_gp_cg.h \
   pc_prior.h \
@@ -934,6 +936,7 @@ unity_laplace.o: \
   tulpa_priors_zioi.h \
   log_post_device_impl.h \
   sobol_direction_numbers.h \
+  ../inst/include/tulpa/sampling_target.h \
   coordinate_linalg.h \
   ../inst/include/tulpa/dense_covariance.h \
   st_null_space.h \
@@ -1095,12 +1098,15 @@ unity_nl.o: \
   ../inst/include/tulpa/soft_sum_to_zero.h \
   joint_pd_step.h \
   laplace_spec_curvature3.h \
+  ../inst/include/tulpa/nuts_api.h \
   ../inst/include/tulpa/device_math.h \
   ../inst/include/tulpa/scalar_priors.h \
   ../inst/include/tulpa/autodiff_fwd.h \
   ../inst/include/tulpa/ad_scalar_math.h \
   ../inst/include/tulpa/precision_math.h \
   sobol_direction_numbers.h \
+  ../inst/include/tulpa/walnuts_config.h \
+  ../inst/include/tulpa/sampling_target.h \
   ../inst/include/tulpa/precision_coefficients.h
 unity_nl_joint.o: \
   unity_nl_joint.cpp \
@@ -1186,6 +1192,7 @@ unity_nl_joint.o: \
   laplace_likelihoods.h \
   cholmod_view.h \
   hessian_pattern_guard.h \
+  ../inst/include/tulpa/nuts_api.h \
   spde_qbuilder.h \
   ../inst/include/tulpa/model_data.h \
   ../inst/include/tulpa/graph_components.h \
@@ -1216,6 +1223,8 @@ unity_nl_joint.o: \
   sobol.h \
   fastmath.h \
   ../inst/include/tulpa/count_math.h \
+  ../inst/include/tulpa/walnuts_config.h \
+  ../inst/include/tulpa/sampling_target.h \
   spde_zero_mass.h \
   ../inst/include/tulpa/spde_model_data.h \
   ../inst/include/tulpa/range_prior.h \
@@ -1616,6 +1625,7 @@ unity_spatial.o: \
   small_dense_sym.h \
   inv_block_extract.h \
   ../inst/include/tulpa/family_density.h \
+  ../inst/include/tulpa/nuts_api.h \
   laplace_family_curvature.h \
   ../inst/include/tulpa/soft_sum_to_zero.h \
   temporal_gp_kernel.h \
@@ -1629,6 +1639,7 @@ unity_spatial.o: \
   inner_laplace_probe.h \
   rwmh.h \
   curvature3_contract.h \
+  ../inst/include/tulpa/sampling_target.h \
   coordinate_linalg.h \
   ../inst/include/tulpa/dense_covariance.h \
   st_null_space.h
