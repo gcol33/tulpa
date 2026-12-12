@@ -120,7 +120,7 @@
 #'
 #' @return A list with:
 #'   * `pooled` -- named list of pooled per-submodel summaries
-#'     (`mean`, `se`, `V_within`, `V_between`, `V_total`); see
+#'     (`mean`, `se`, `V_within`, `V_between`, `V_total`, `df`, `K`); see
 #'     [rubins_pool()].
 #'   * `fits` -- the point estimate in the shape `e_step_sample` receives:
 #'     per submodel, `mode`, `beta`, `se`.

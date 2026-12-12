@@ -103,7 +103,7 @@ blocks differ in width; per-coefficient vectors belong on the block.}
 A list with:
 \itemize{
 \item \code{pooled} -- named list of pooled per-submodel summaries
-(\code{mean}, \code{se}, \code{V_within}, \code{V_between}, \code{V_total}); see
+(\code{mean}, \code{se}, \code{V_within}, \code{V_between}, \code{V_total}, \code{df}, \code{K}); see
 \code{\link[=rubins_pool]{rubins_pool()}}.
 \item \code{fits} -- the point estimate in the shape \code{e_step_sample} receives:
 per submodel, \code{mode}, \code{beta}, \code{se}.
