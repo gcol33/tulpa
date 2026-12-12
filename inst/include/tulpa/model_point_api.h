@@ -22,12 +22,8 @@ struct ModelPointRequest {
 using ModelPointFn = void (*)(const ModelData*, const ParamLayout*, const ModelPointRequest*);
 
 inline ModelPointFn get_model_point_fn() {
-    static ModelPointFn fn = nullptr;
-    if (!fn) {
-        check_abi_version();
-        fn = reinterpret_cast<ModelPointFn>(R_GetCCallable("tulpa", "tulpa_model_point"));
-    }
-    return fn;
+    static std::atomic<ModelPointFn> slot{nullptr};
+    return ccallable::callable(slot, "tulpa", "tulpa_model_point");
 }
 
 }

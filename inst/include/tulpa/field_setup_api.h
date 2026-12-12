@@ -9,10 +9,8 @@ enum class FieldSetup { MULTISCALE_TEMPORAL, SVC_HSGP, ST_HSGP, TEMPORAL_RESTRIC
 using FieldSetupFn = void (*)(ModelData*, FieldSetup);
 
 inline void prepare_field(ModelData& data, FieldSetup setup) {
-    check_abi_version();
-    const auto fn = reinterpret_cast<FieldSetupFn>(
-        R_GetCCallable("tulpa", "tulpa_prepare_field"));
-    fn(&data, setup);
+    static std::atomic<FieldSetupFn> slot{nullptr};
+    ccallable::callable(slot, "tulpa", "tulpa_prepare_field")(&data, setup);
 }
 
 }

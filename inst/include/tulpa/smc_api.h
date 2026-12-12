@@ -125,12 +125,8 @@ typedef void (*SmcFitFn)(
 );
 
 inline SmcFitFn get_smc_fit_fn() {
-    static SmcFitFn fn = nullptr;
-    if (!fn) {
-        check_abi_version();
-        fn = (SmcFitFn)R_GetCCallable("tulpa", "tulpa_smc_fit");
-    }
-    return fn;
+    static std::atomic<SmcFitFn> slot{nullptr};
+    return ccallable::callable(slot, "tulpa", "tulpa_smc_fit");
 }
 
 } // namespace tulpa

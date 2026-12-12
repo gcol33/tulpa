@@ -79,12 +79,8 @@ typedef void (*SghmcFitFn)(
 );
 
 inline SghmcFitFn get_sghmc_fit_fn() {
-    static SghmcFitFn fn = nullptr;
-    if (!fn) {
-        check_abi_version();
-        fn = (SghmcFitFn)R_GetCCallable("tulpa", "tulpa_sghmc_fit");
-    }
-    return fn;
+    static std::atomic<SghmcFitFn> slot{nullptr};
+    return ccallable::callable(slot, "tulpa", "tulpa_sghmc_fit");
 }
 
 // ----------------------------------------------------------------------------
@@ -115,12 +111,8 @@ typedef void (*SgldFitFn)(
 );
 
 inline SgldFitFn get_sgld_fit_fn() {
-    static SgldFitFn fn = nullptr;
-    if (!fn) {
-        check_abi_version();
-        fn = (SgldFitFn)R_GetCCallable("tulpa", "tulpa_sgld_fit");
-    }
-    return fn;
+    static std::atomic<SgldFitFn> slot{nullptr};
+    return ccallable::callable(slot, "tulpa", "tulpa_sgld_fit");
 }
 
 } // namespace tulpa

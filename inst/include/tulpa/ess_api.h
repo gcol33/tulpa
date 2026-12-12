@@ -71,12 +71,8 @@ typedef void (*ESSFn)(
 );
 
 inline ESSFn get_ess_fn() {
-    static ESSFn fn = nullptr;
-    if (!fn) {
-        check_abi_version();
-        fn = (ESSFn)R_GetCCallable("tulpa", "tulpa_run_ess_sampler");
-    }
-    return fn;
+    static std::atomic<ESSFn> slot{nullptr};
+    return ccallable::callable(slot, "tulpa", "tulpa_run_ess_sampler");
 }
 
 } // namespace tulpa

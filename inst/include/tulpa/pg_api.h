@@ -75,12 +75,8 @@ typedef void (*PGBinomialFn)(
 );
 
 inline PGBinomialFn get_pg_binomial_fn() {
-    static PGBinomialFn fn = nullptr;
-    if (!fn) {
-        check_abi_version();
-        fn = (PGBinomialFn)R_GetCCallable("tulpa", "tulpa_pg_binomial_gibbs");
-    }
-    return fn;
+    static std::atomic<PGBinomialFn> slot{nullptr};
+    return ccallable::callable(slot, "tulpa", "tulpa_pg_binomial_gibbs");
 }
 
 // ----------------------------------------------------------------------------
@@ -110,12 +106,8 @@ typedef void (*PGNegbinFn)(
 );
 
 inline PGNegbinFn get_pg_negbin_fn() {
-    static PGNegbinFn fn = nullptr;
-    if (!fn) {
-        check_abi_version();
-        fn = (PGNegbinFn)R_GetCCallable("tulpa", "tulpa_pg_negbin_gibbs");
-    }
-    return fn;
+    static std::atomic<PGNegbinFn> slot{nullptr};
+    return ccallable::callable(slot, "tulpa", "tulpa_pg_negbin_gibbs");
 }
 
 // ----------------------------------------------------------------------------
@@ -155,12 +147,8 @@ typedef void (*PGNegbinSpatialFn)(
 );
 
 inline PGNegbinSpatialFn get_pg_negbin_spatial_fn() {
-    static PGNegbinSpatialFn fn = nullptr;
-    if (!fn) {
-        check_abi_version();
-        fn = (PGNegbinSpatialFn)R_GetCCallable("tulpa", "tulpa_pg_negbin_spatial_gibbs");
-    }
-    return fn;
+    static std::atomic<PGNegbinSpatialFn> slot{nullptr};
+    return ccallable::callable(slot, "tulpa", "tulpa_pg_negbin_spatial_gibbs");
 }
 
 } // namespace tulpa

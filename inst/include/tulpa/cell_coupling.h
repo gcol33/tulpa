@@ -89,13 +89,8 @@ using RegisterCellCouplingFn = void (*)(const char* name,
 // CellEtas / CellResponse / CellDerivs views below, so a spec compiled against
 // another layout must be refused before it is registered.
 inline RegisterCellCouplingFn get_register_cell_coupling_fn() {
-    static RegisterCellCouplingFn fn = nullptr;
-    if (!fn) {
-        check_abi_version();
-        fn = (RegisterCellCouplingFn)R_GetCCallable(
-            "tulpa", "tulpa_register_cell_coupling");
-    }
-    return fn;
+    static std::atomic<RegisterCellCouplingFn> slot{nullptr};
+    return ccallable::callable(slot, "tulpa", "tulpa_register_cell_coupling");
 }
 
 // Curvature the kernel asks a CellCouplingSpec to write into CellDerivs.

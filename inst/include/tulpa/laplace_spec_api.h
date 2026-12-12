@@ -82,13 +82,8 @@ typedef void (*LaplaceSpecDenseFn)(
 );
 
 inline LaplaceSpecDenseFn get_laplace_spec_dense_fn() {
-    static LaplaceSpecDenseFn fn = nullptr;
-    if (!fn) {
-        check_abi_version();
-        fn = (LaplaceSpecDenseFn)R_GetCCallable(
-            "tulpa", "tulpa_laplace_spec_dense");
-    }
-    return fn;
+    static std::atomic<LaplaceSpecDenseFn> slot{nullptr};
+    return ccallable::callable(slot, "tulpa", "tulpa_laplace_spec_dense");
 }
 
 } // namespace tulpa

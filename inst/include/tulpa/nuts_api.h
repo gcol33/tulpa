@@ -1,7 +1,8 @@
 // nuts_api.h
 // Cross-package NUTS API for model packages (tulpaObs, etc.)
 //
-// Uses R_RegisterCCallable / R_GetCCallable for inter-package C++ calls.
+// Uses R_RegisterCCallable / R_GetCCallable for inter-package C++ calls,
+// resolved through ccallable.h (first call on R's main thread).
 // Both tulpa and the model package see the same types via LinkingTo headers.
 //
 // Usage from a model package:
@@ -12,8 +13,7 @@
 #ifndef TULPA_NUTS_API_H
 #define TULPA_NUTS_API_H
 
-#include <R_ext/Error.h>
-#include <R_ext/Rdynload.h>
+#include "ccallable.h"
 #include "model_data.h"
 #include "param_layout.h"
 #include "walnuts_config.h"
@@ -27,30 +27,6 @@ struct SamplerControl {
     bool walnuts = false;
     WalnutsConfig walnuts_config;
 };
-
-// ============================================================================
-// ABI version check — call from model packages at init/first use.
-// Compares the version compiled into the model package (from headers)
-// against the version in the loaded tulpa DLL (from registration).
-// Prevents silent segfaults when structs change between tulpa versions.
-// ============================================================================
-typedef int (*GetABIVersionFn)();
-
-inline void check_abi_version() {
-    static bool checked = false;
-    if (checked) return;
-
-    auto fn = (GetABIVersionFn)R_GetCCallable("tulpa", "tulpa_get_abi_version");
-    int runtime_version = fn();
-    if (runtime_version != TULPA_ABI_VERSION) {
-        Rf_error(
-            "tulpa ABI mismatch: model package compiled against version %d "
-            "but tulpa DLL is version %d. Reinstall both packages.",
-            TULPA_ABI_VERSION, runtime_version
-        );
-    }
-    checked = true;
-}
 
 // Result struct — flat C-compatible layout, no std::vector
 struct NUTSResult {
@@ -140,12 +116,8 @@ typedef void (*NUTSFn)(
 // Retrieve the NUTS function pointer from tulpa (call from model packages)
 // Automatically checks ABI version on first call.
 inline NUTSFn get_nuts_fn() {
-    static NUTSFn fn = nullptr;
-    if (!fn) {
-        check_abi_version();
-        fn = (NUTSFn)R_GetCCallable("tulpa", "tulpa_run_nuts_generic");
-    }
-    return fn;
+    static std::atomic<NUTSFn> slot{nullptr};
+    return ccallable::callable(slot, "tulpa", "tulpa_run_nuts_generic");
 }
 
 // ============================================================================
@@ -198,12 +170,8 @@ typedef void (*NUTSChainsFn)(
 // Retrieve the multi-chain NUTS function pointer from tulpa.
 // Automatically checks ABI version on first call.
 inline NUTSChainsFn get_nuts_chains_fn() {
-    static NUTSChainsFn fn = nullptr;
-    if (!fn) {
-        check_abi_version();
-        fn = (NUTSChainsFn)R_GetCCallable("tulpa", "tulpa_run_nuts_chains");
-    }
-    return fn;
+    static std::atomic<NUTSChainsFn> slot{nullptr};
+    return ccallable::callable(slot, "tulpa", "tulpa_run_nuts_chains");
 }
 
 // ============================================================================
@@ -227,13 +195,8 @@ inline NUTSChainsFn get_nuts_chains_fn() {
 typedef int (*SetGradientModeFn)(const char* mode_str);
 
 inline SetGradientModeFn get_set_gradient_mode_fn() {
-    static SetGradientModeFn fn = nullptr;
-    if (!fn) {
-        check_abi_version();
-        fn = (SetGradientModeFn)R_GetCCallable(
-            "tulpa", "tulpa_set_gradient_mode_str");
-    }
-    return fn;
+    static std::atomic<SetGradientModeFn> slot{nullptr};
+    return ccallable::callable(slot, "tulpa", "tulpa_set_gradient_mode_str");
 }
 
 inline int set_gradient_mode_str(const char* mode_str) {
@@ -250,12 +213,8 @@ inline int set_gradient_mode_str(const char* mode_str) {
 typedef int (*OmpMaxThreadsFn)(int n);
 
 inline int omp_max_threads(int n) {
-    static OmpMaxThreadsFn fn = nullptr;
-    if (!fn) {
-        check_abi_version();
-        fn = (OmpMaxThreadsFn)R_GetCCallable("tulpa", "tulpa_omp_max_threads");
-    }
-    return fn(n);
+    static std::atomic<OmpMaxThreadsFn> slot{nullptr};
+    return ccallable::callable(slot, "tulpa", "tulpa_omp_max_threads")(n);
 }
 
 struct OmpCapScope {
@@ -273,12 +232,8 @@ typedef void (*ComputeLayoutFn)(const ModelData* data, ParamLayout* layout_out);
 // consumer's first tulpa call and writes through a ParamLayout*, so it must
 // verify the ABI before any struct is exchanged, like the sibling getters.
 inline ComputeLayoutFn get_compute_layout_fn() {
-    static ComputeLayoutFn fn = nullptr;
-    if (!fn) {
-        check_abi_version();
-        fn = (ComputeLayoutFn)R_GetCCallable("tulpa", "tulpa_compute_param_layout");
-    }
-    return fn;
+    static std::atomic<ComputeLayoutFn> slot{nullptr};
+    return ccallable::callable(slot, "tulpa", "tulpa_compute_param_layout");
 }
 
 // Convenience: compute param layout for a ModelData

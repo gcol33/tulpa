@@ -53,12 +53,8 @@ typedef void (*MclmcFitFn)(
 );
 
 inline MclmcFitFn get_mclmc_fit_fn() {
-    static MclmcFitFn fn = nullptr;
-    if (!fn) {
-        check_abi_version();
-        fn = (MclmcFitFn)R_GetCCallable("tulpa", "tulpa_mclmc_fit");
-    }
-    return fn;
+    static std::atomic<MclmcFitFn> slot{nullptr};
+    return ccallable::callable(slot, "tulpa", "tulpa_mclmc_fit");
 }
 
 } // namespace tulpa

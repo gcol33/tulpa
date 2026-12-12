@@ -81,12 +81,8 @@ typedef void (*VIFitFn)(
 );
 
 inline VIFitFn get_vi_fit_fn() {
-    static VIFitFn fn = nullptr;
-    if (!fn) {
-        check_abi_version();
-        fn = (VIFitFn)R_GetCCallable("tulpa", "tulpa_fit_vi");
-    }
-    return fn;
+    static std::atomic<VIFitFn> slot{nullptr};
+    return ccallable::callable(slot, "tulpa", "tulpa_fit_vi");
 }
 
 // Fill a VIShimConfig with the same defaults the internal struct uses.

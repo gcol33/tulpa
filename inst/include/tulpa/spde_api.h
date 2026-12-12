@@ -80,12 +80,8 @@ typedef void (*NestedLaplaceSpdeFn)(
 );
 
 inline NestedLaplaceSpdeFn get_nested_laplace_spde_fn() {
-    static NestedLaplaceSpdeFn fn = nullptr;
-    if (!fn) {
-        check_abi_version();
-        fn = (NestedLaplaceSpdeFn)R_GetCCallable("tulpa", "tulpa_nested_laplace_spde");
-    }
-    return fn;
+    static std::atomic<NestedLaplaceSpdeFn> slot{nullptr};
+    return ccallable::callable(slot, "tulpa", "tulpa_nested_laplace_spde");
 }
 
 } // namespace tulpa

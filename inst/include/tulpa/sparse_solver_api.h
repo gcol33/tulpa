@@ -41,21 +41,13 @@ typedef sparse_chol_handle (*SparseCholCreateFn)();
 typedef void (*SparseCholDestroyFn)(sparse_chol_handle);
 
 inline SparseCholCreateFn get_sparse_chol_create_fn() {
-    static SparseCholCreateFn fn = nullptr;
-    if (!fn) {
-        check_abi_version();
-        fn = (SparseCholCreateFn)R_GetCCallable("tulpa", "tulpa_sparse_chol_create");
-    }
-    return fn;
+    static std::atomic<SparseCholCreateFn> slot{nullptr};
+    return ccallable::callable(slot, "tulpa", "tulpa_sparse_chol_create");
 }
 
 inline SparseCholDestroyFn get_sparse_chol_destroy_fn() {
-    static SparseCholDestroyFn fn = nullptr;
-    if (!fn) {
-        check_abi_version();
-        fn = (SparseCholDestroyFn)R_GetCCallable("tulpa", "tulpa_sparse_chol_destroy");
-    }
-    return fn;
+    static std::atomic<SparseCholDestroyFn> slot{nullptr};
+    return ccallable::callable(slot, "tulpa", "tulpa_sparse_chol_destroy");
 }
 
 // ----------------------------------------------------------------------------
@@ -73,12 +65,8 @@ typedef int (*SparseCholAnalyzeFn)(
 );
 
 inline SparseCholAnalyzeFn get_sparse_chol_analyze_fn() {
-    static SparseCholAnalyzeFn fn = nullptr;
-    if (!fn) {
-        check_abi_version();
-        fn = (SparseCholAnalyzeFn)R_GetCCallable("tulpa", "tulpa_sparse_chol_analyze");
-    }
-    return fn;
+    static std::atomic<SparseCholAnalyzeFn> slot{nullptr};
+    return ccallable::callable(slot, "tulpa", "tulpa_sparse_chol_analyze");
 }
 
 // ----------------------------------------------------------------------------
@@ -95,12 +83,8 @@ typedef int (*SparseCholFactorizeFn)(
 );
 
 inline SparseCholFactorizeFn get_sparse_chol_factorize_fn() {
-    static SparseCholFactorizeFn fn = nullptr;
-    if (!fn) {
-        check_abi_version();
-        fn = (SparseCholFactorizeFn)R_GetCCallable("tulpa", "tulpa_sparse_chol_factorize");
-    }
-    return fn;
+    static std::atomic<SparseCholFactorizeFn> slot{nullptr};
+    return ccallable::callable(slot, "tulpa", "tulpa_sparse_chol_factorize");
 }
 
 // ----------------------------------------------------------------------------
@@ -117,12 +101,8 @@ typedef void (*SparseCholSolveFn)(
 );
 
 inline SparseCholSolveFn get_sparse_chol_solve_fn() {
-    static SparseCholSolveFn fn = nullptr;
-    if (!fn) {
-        check_abi_version();
-        fn = (SparseCholSolveFn)R_GetCCallable("tulpa", "tulpa_sparse_chol_solve");
-    }
-    return fn;
+    static std::atomic<SparseCholSolveFn> slot{nullptr};
+    return ccallable::callable(slot, "tulpa", "tulpa_sparse_chol_solve");
 }
 
 // ----------------------------------------------------------------------------
@@ -131,12 +111,8 @@ inline SparseCholSolveFn get_sparse_chol_solve_fn() {
 typedef double (*SparseCholLogDetFn)(sparse_chol_handle handle);
 
 inline SparseCholLogDetFn get_sparse_chol_log_det_fn() {
-    static SparseCholLogDetFn fn = nullptr;
-    if (!fn) {
-        check_abi_version();
-        fn = (SparseCholLogDetFn)R_GetCCallable("tulpa", "tulpa_sparse_chol_log_det");
-    }
-    return fn;
+    static std::atomic<SparseCholLogDetFn> slot{nullptr};
+    return ccallable::callable(slot, "tulpa", "tulpa_sparse_chol_log_det");
 }
 
 // ----------------------------------------------------------------------------
@@ -151,13 +127,8 @@ typedef int (*SparseCholSelInvDiagFn)(
 );
 
 inline SparseCholSelInvDiagFn get_sparse_chol_sel_inv_diag_fn() {
-    static SparseCholSelInvDiagFn fn = nullptr;
-    if (!fn) {
-        check_abi_version();
-        fn = (SparseCholSelInvDiagFn)R_GetCCallable(
-            "tulpa", "tulpa_sparse_chol_sel_inv_diag");
-    }
-    return fn;
+    static std::atomic<SparseCholSelInvDiagFn> slot{nullptr};
+    return ccallable::callable(slot, "tulpa", "tulpa_sparse_chol_sel_inv_diag");
 }
 
 // ----------------------------------------------------------------------------
@@ -179,18 +150,8 @@ typedef int (*TakahashiPartialInverseDenseFn)(
 );
 
 inline TakahashiPartialInverseDenseFn get_takahashi_partial_inverse_dense_fn() {
-    static TakahashiPartialInverseDenseFn fn = nullptr;
-    if (!fn) {
-        check_abi_version();
-        fn = (TakahashiPartialInverseDenseFn)R_GetCCallable(
-            "tulpa", "tulpa_takahashi_partial_inverse_dense");
-        if (!fn) {
-            Rf_error(
-                "tulpa lacks tulpa_takahashi_partial_inverse_dense — "
-                "rebuild tulpa from current source.");
-        }
-    }
-    return fn;
+    static std::atomic<TakahashiPartialInverseDenseFn> slot{nullptr};
+    return ccallable::callable(slot, "tulpa", "tulpa_takahashi_partial_inverse_dense");
 }
 
 // ----------------------------------------------------------------------------
@@ -210,13 +171,8 @@ typedef double (*StochasticLogDetFn)(
 );
 
 inline StochasticLogDetFn get_stochastic_log_det_fn() {
-    static StochasticLogDetFn fn = nullptr;
-    if (!fn) {
-        check_abi_version();
-        fn = (StochasticLogDetFn)R_GetCCallable(
-            "tulpa", "tulpa_stochastic_log_det");
-    }
-    return fn;
+    static std::atomic<StochasticLogDetFn> slot{nullptr};
+    return ccallable::callable(slot, "tulpa", "tulpa_stochastic_log_det");
 }
 
 } // namespace tulpa
