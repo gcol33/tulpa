@@ -28,10 +28,10 @@
 //      biases the variance component low.
 //
 //   2. CENTRING IS NOT OPTIONAL. The augmented constant direction carries
-//      precision tau (order 1), where the soft penalty this replaced carried
+//      precision tau (order 1), where a soft penalty on the sum carries
 //      1/(kappa*J)^2 (400 at J = 50). Augmenting a path that does NOT centre
-//      leaves the level ~400x freer than before, which is the same aliasing
-//      made worse. A path either does both or neither.
+//      leaves the level ~400x freer than under that penalty, which is the same
+//      aliasing made worse. A path either does both or neither.
 //
 // Equivalence: integrating the n_components freed constants contributes
 // -0.5 * n_components * log tau, cancelling the +0.5 * n_components * log tau

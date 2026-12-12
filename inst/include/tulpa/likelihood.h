@@ -226,14 +226,12 @@ struct LikelihoodSpec {
     // and read by the engine, so any change to its layout (a new field, a
     // reordering) MUST bump TULPA_ABI_VERSION -- otherwise a consumer compiled
     // against the smaller struct is read past its end and check_abi_version()
-    // cannot catch it (the versions still match). This field is covered by the
-    // 33 -> 34 bump; do NOT append another field without bumping.
+    // cannot catch it (the versions still match).
     arena::Var (*extra_prior_arena)(const std::vector<arena::Var>& params,
                                     const ParamLayout& layout,
                                     const void* model_data) = nullptr;
 
     // Fused log-likelihood + IRLS weights (optional; see LlEtaWeightsFn).
-    // Covered by the 46 -> 47 bump.
     LlEtaWeightsFn ll_eta_weights_fn = nullptr;
     // Arena derivatives of the eta-space score and curvature for marginal fields.
     EtaWeightsArenaFn eta_weights_arena_fn = nullptr;

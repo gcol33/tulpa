@@ -48,7 +48,7 @@ struct MultiscaleGPData {
     std::vector<int> nn_order_regional;
     std::vector<int> nn_order_inv_regional;
 
-    // Range bounds. Under exact NUTS these are no longer a hard box: each
+    // Range bounds. Under exact NUTS these are not a hard box: each
     // scale's lower bound is the anchor of a PC prior on that scale's range
     // (P(range < lower) = the alpha below), and the pair is also what places
     // the sampler's starting range -- see init_bounded_support_params().

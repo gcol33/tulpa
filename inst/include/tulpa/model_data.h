@@ -486,8 +486,7 @@ struct ModelData {
     int hsgp_m_per_dim = 15;
     double hsgp_boundary_factor = 1.5;
     // PC prior on the field's marginal SD: P(sigma > hsgp_sigma2_prior_U) =
-    // hsgp_sigma2_prior_alpha. The default is the (1, 0.01) anchor the density
-    // used to hardcode, so an unset spec is unchanged.
+    // hsgp_sigma2_prior_alpha, with the default anchor (1, 0.01).
     double hsgp_sigma2_prior_U = 1.0;
     double hsgp_sigma2_prior_alpha = 0.01;
     // PC prior on the lengthscale as a range in two dimensions:
@@ -609,7 +608,7 @@ struct ModelData {
     double tvc_tau_rate = 0.01;
     // PC prior on each TVC field's marginal SD, carried to the sampled
     // log-precision coordinate: P(sigma > tvc_sigma_prior_U) =
-    // tvc_sigma_prior_alpha. Default is the previously hardcoded (1, 0.01).
+    // tvc_sigma_prior_alpha, with the default anchor (1, 0.01).
     double tvc_sigma_prior_U = 1.0;
     double tvc_sigma_prior_alpha = 0.01;
     // A GP-evolving coefficient's lengthscale support. The amplitude reads the
