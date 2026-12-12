@@ -74,15 +74,7 @@ Rcpp::List cpp_pg_binomial_gibbs_multiscale_gp(
   const int p = C.p;
   C.require_intercept("multiscale NNGP spatial");
 
-  if (N != n_spatial) {
-    tulpa::stop("The multiscale NNGP Gibbs kernel maps observation i to "
-               "location i, so it needs one observation per location: got %d "
-               "observation(s) for %d location(s).", {N, n_spatial});
-  }
-  if (coords.nrow() != n_spatial) {
-    tulpa::stop("`coords` has %d row(s) but `n_spatial` is %d.",
-               {static_cast<int>(coords.nrow()), n_spatial});
-  }
+  tulpa::pg_check_nngp_locations(N, n_spatial, coords);
   tulpa::pg_check_pc_prior(prior_sigma_local_U, prior_sigma_local_alpha, "local");
   tulpa::pg_check_pc_prior(prior_sigma_regional_U, prior_sigma_regional_alpha,
                            "regional");

@@ -268,6 +268,18 @@ inline void pg_check_rsr_projector(const Rcpp::NumericVector& P, int J,
   }
 }
 
+// out = P x for the row-major J x J projector P: the restricted field eta
+// reads, given the raw field.
+inline void pg_apply_projector(const double* P, int J, const double* x,
+                               double* out) {
+  for (int s = 0; s < J; s++) {
+    const size_t rs = static_cast<size_t>(s) * J;
+    double v = 0.0;
+    for (int k = 0; k < J; k++) v += P[rs + k] * x[k];
+    out[s] = v;
+  }
+}
+
 // ============================================================================
 // Sequential NNGP topology and regression weights
 // ============================================================================

@@ -125,12 +125,7 @@ Rcpp::List cpp_pg_binomial_gibbs_rsr(
 
     // 8. Projected field for this draw, so the reported pair and the eta of
     //    the next sweep come from the same field.
-    for (int s = 0; s < J; s++) {
-      const size_t rs = static_cast<size_t>(s) * J;
-      double v = 0.0;
-      for (int k = 0; k < J; k++) v += P[rs + k] * phi[k];
-      phi_proj[s] = v;
-    }
+    tulpa::pg_apply_projector(P, J, phi.begin(), phi_proj.begin());
 
     // 9. Update tau (the ICAR precision of the raw field)
     tau = tulpa::update_tau_icar(phi, icar, tau, prior_sigma_spatial_U, prior_sigma_spatial_alpha);

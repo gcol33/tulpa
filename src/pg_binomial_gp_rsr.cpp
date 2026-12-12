@@ -146,12 +146,7 @@ Rcpp::List cpp_pg_binomial_gibbs_gp_rsr(
 
     // 7. The projected field for this draw, so the reported pair and the eta of
     //    the next sweep come from the same field.
-    for (int s = 0; s < J; s++) {
-      const size_t rs = static_cast<size_t>(s) * J;
-      double v = 0.0;
-      for (int k = 0; k < J; k++) v += P[rs + k] * gp.w[k];
-      w_proj[s] = v;
-    }
+    tulpa::pg_apply_projector(P, J, gp.w.data(), w_proj.data());
 
     // 8. The marginal variance and the range, given the RAW field -- its own
     //    prior is what they parameterize, exactly as the areal kernel updates
