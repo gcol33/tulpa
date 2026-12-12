@@ -154,8 +154,9 @@ Status DenseScatter::apply(const double* scores, const double* weights,
     if (!s.route_bound) { s.route->bind(s.design, s.rows, s.columns); s.route_bound = true; }
     BatchView* group = batch && width > 1 && policy->batch_selected("laplace_scatter", size, width) ? batch : nullptr;
     status = s.route->apply(scores, weights, gradient, lower, group);
-    // A failed route is discarded; the next device call starts from fresh state.
-    if (!status) { s.route.reset(); s.route_bound = false; }
+    // A failed route is discarded; the next device call starts from fresh state,
+    // and the stage is recorded by whichever route then computes it.
+    if (!status) { s.route.reset(); s.route_bound = false; return status; }
     policy->record("laplace_scatter", true);
     return status;
 }

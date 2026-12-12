@@ -17,8 +17,17 @@ using namespace tulpa::device;
 
 // "exact": column-major lower factors. "flip": the first matrix's (1, 0)
 // entry changes sign, which leaves every diagonal of L L' unchanged.
-// "row_major": factors written in the transposed layout.
+// "row_major": factors written in the transposed layout. "scatter_fail": a
+// dense scatter route whose every launch fails.
 std::string fault = "exact";
+
+class FailingScatterRoute final : public DenseScatterRoute {
+public:
+    void bind(const double*, int, int) override {}
+    Status apply(const double*, const double*, double*, double*, BatchView*) override {
+        return Status::read("fake", 1, "dense scatter");
+    }
+};
 
 class FakeBackend final : public Backend {
 public:
@@ -29,7 +38,10 @@ public:
     Status memory(std::size_t& free, std::size_t& total) override { free = total = 0; return {}; }
     std::unique_ptr<DenseBasisRoute> dense_basis() override { return nullptr; }
     std::unique_ptr<DenseFactorRoute> dense_factor() override { return nullptr; }
-    std::unique_ptr<DenseScatterRoute> dense_scatter() override { return nullptr; }
+    std::unique_ptr<DenseScatterRoute> dense_scatter() override {
+        if (fault == "scatter_fail") return std::unique_ptr<DenseScatterRoute>(new FailingScatterRoute);
+        return nullptr;
+    }
     std::unique_ptr<SparseFactorRoute> sparse_factor() override { return nullptr; }
     std::unique_ptr<LikelihoodRoute> likelihood(const ObservationPlan&) override { return nullptr; }
     Status cross_product(const double*, int, int, const double*, int, double*) override {
