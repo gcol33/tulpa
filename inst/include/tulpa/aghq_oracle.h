@@ -28,6 +28,8 @@
 #ifndef TULPA_AGHQ_ORACLE_H
 #define TULPA_AGHQ_ORACLE_H
 
+#include "model_data.h"  // TULPA_ABI_VERSION
+
 namespace tulpa {
 
 // LAYOUT RULE: a consumer package subclasses this in its own src/ and the
@@ -36,7 +38,14 @@ namespace tulpa {
 // every later slot for a consumer that was not rebuilt, and check_abi_version()
 // cannot see it because the two version numbers still agree. New virtuals go at
 // the END, and any change here bumps TULPA_ABI_VERSION.
+//
+// `abi_version` is the version the oracle's DLL was compiled against, written
+// by this initializer in that DLL. It is the first data member, so the engine
+// reads it at the same offset whatever layout the oracle was built with, and
+// refuses the oracle before any other member or virtual is used when it
+// differs from its own.
 struct REGroupOracle {
+    int abi_version = TULPA_ABI_VERSION;
     int n_groups = 0;   // number of groups G
     int d        = 0;   // RE dimension per group (sum of block n_coefs)
     int n_theta  = 0;   // fixed-parameter dimension

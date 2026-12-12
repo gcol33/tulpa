@@ -67,7 +67,9 @@ to a \code{REGroupOracle} (constructed in a consumer package's src/ via
 engine drives it directly, with no per-group / per-node round trip into R,
 and neither \code{make_site} nor \code{make_group} is needed; \code{re_terms}, \code{theta0}
 and \code{Sigma0} must still describe the same layout the oracle exposes. The
-integration core is identical to the R-closure path.}
+integration core is identical to the R-closure path. The oracle carries
+the tulpa ABI version its package was compiled against, and one built
+against another version is refused with an error naming both versions.}
 
 \item{n_obs}{Number of observations (length of each term's \code{idx}). Required
 for the \code{make_site} path; ignored for \code{make_group}.}

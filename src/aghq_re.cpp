@@ -68,7 +68,7 @@ double cpp_aghq_fail_penalty() { return kAghqFailPenalty; }
 // [[Rcpp::export]]
 double cpp_aghq_objective(NumericVector par, SEXP oracle, IntegerVector nc,
                           LogicalVector full, IntegerVector n_quad, double lkj_eta) {
-    XPtr<REGroupOracle> orc(oracle);
+    XPtr<REGroupOracle> orc = engine_oracle(oracle);
     int d; std::vector<ReCovBlock> blocks = parse_blocks(nc, full, d);
     std::vector<int> nqb(n_quad.begin(), n_quad.end());
     AghqGrid grid = aghq_build_grid(aghq_nq_per_axis(blocks, nqb));
@@ -89,7 +89,7 @@ double cpp_aghq_objective(NumericVector par, SEXP oracle, IntegerVector nc,
 // [[Rcpp::export]]
 List cpp_aghq_objective_grad(NumericVector par, SEXP oracle, IntegerVector nc,
                              LogicalVector full, IntegerVector n_quad, double lkj_eta) {
-    XPtr<REGroupOracle> orc(oracle);
+    XPtr<REGroupOracle> orc = engine_oracle(oracle);
     int d; std::vector<ReCovBlock> blocks = parse_blocks(nc, full, d);
     std::vector<int> nqb(n_quad.begin(), n_quad.end());
     AghqGrid grid = aghq_build_grid(aghq_nq_per_axis(blocks, nqb));
@@ -130,7 +130,7 @@ List cpp_aghq_objective_grad(NumericVector par, SEXP oracle, IntegerVector nc,
 // cannot disagree about what counts as a failed solve.
 // [[Rcpp::export]]
 List cpp_aghq_blups(NumericVector par, SEXP oracle, IntegerVector nc, LogicalVector full) {
-    XPtr<REGroupOracle> orc(oracle);
+    XPtr<REGroupOracle> orc = engine_oracle(oracle);
     int d; std::vector<ReCovBlock> blocks = parse_blocks(nc, full, d);
     const int nth = orc->n_theta, ng = orc->n_groups;
     const Eigen::VectorXd pe = aghq_par(par, *orc, blocks);
@@ -221,7 +221,7 @@ List cpp_aghq_profile_batch(NumericMatrix eta_pts, SEXP oracle,
                             Nullable<NumericVector> prior_sd = R_NilValue,
                             int n_threads = 1, int max_iter = 100,
                             double hess_step = 1e-3) {
-    XPtr<REGroupOracle> orc(oracle);
+    XPtr<REGroupOracle> orc = engine_oracle(oracle);
     int d; std::vector<ReCovBlock> blocks = parse_blocks(nc, full, d);
     std::vector<int> nqb(n_quad.begin(), n_quad.end());
     const AghqGrid grid = aghq_build_grid(aghq_nq_per_axis(blocks, nqb));

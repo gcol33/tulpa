@@ -519,7 +519,7 @@ List cpp_re_em(SEXP oracle, NumericVector theta0, List Sigma0,
                int max_iter, int theta_iter, int n_threads,
                int theta_mode, SEXP b0, int newton_max, List progress,
                int aghq_debias) {
-    XPtr<REGroupOracle> orc(oracle);
+    XPtr<REGroupOracle> orc = engine_oracle(oracle);
     const int ng = orc->n_groups, nth = orc->n_theta;
     EmBlocks bl;
     for (int m = 0; m < nc.size(); ++m) {

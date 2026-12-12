@@ -13,9 +13,24 @@
 #include "tulpa/aghq_oracle.h"
 #include <Rcpp.h>
 #include <cstddef>
+#include <string>
 #include <vector>
 
 namespace tulpa {
+
+// The oracle an R external pointer carries, refused when it is null or was
+// compiled against another tulpa ABI version. Every entry that receives an
+// oracle from R reads it through here.
+inline Rcpp::XPtr<REGroupOracle> engine_oracle(SEXP oracle) {
+    Rcpp::XPtr<REGroupOracle> orc(oracle);
+    if (orc.get() == nullptr) Rcpp::stop("The random-effect oracle is a null pointer.");
+    if (orc->abi_version != TULPA_ABI_VERSION)
+        Rcpp::stop("The random-effect oracle was compiled against tulpa ABI version " +
+                   std::to_string(orc->abi_version) + ", but tulpa is version " +
+                   std::to_string(TULPA_ABI_VERSION) +
+                   ". Reinstall the package that built it against this tulpa.");
+    return orc;
+}
 
 // builder(theta) -> list(grad_hess = function(g, b) -> list(logL, grad, negH),
 //                        node_ll   = function(g, B) -> numeric over node rows,

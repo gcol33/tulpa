@@ -86,7 +86,9 @@
 #'   engine drives it directly, with no per-group / per-node round trip into R,
 #'   and neither `make_site` nor `make_group` is needed; `re_terms`, `theta0`
 #'   and `Sigma0` must still describe the same layout the oracle exposes. The
-#'   integration core is identical to the R-closure path.
+#'   integration core is identical to the R-closure path. The oracle carries
+#'   the tulpa ABI version its package was compiled against, and one built
+#'   against another version is refused with an error naming both versions.
 #' @param n_obs Number of observations (length of each term's `idx`). Required
 #'   for the `make_site` path; ignored for `make_group`.
 #' @param keep Optional logical/integer mask of observations to include
