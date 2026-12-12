@@ -1,6 +1,7 @@
 #ifndef TULPA_MODEL_DATA_H
 #define TULPA_MODEL_DATA_H
 
+#include <atomic>
 #include <vector>
 #include "tulpa/range_prior.h"
 #include "tulpa/orthogonal_projection.h"
@@ -204,8 +205,15 @@ namespace tulpa {
 // nested_laplace_api.h: every nested-Laplace grid fit runs on the joint
 // driver. `tulpa_nested_laplace_spde` and NestedLaplaceShimResult are
 // unchanged; no struct layout moves.
+//
+// 65 -> 66: ModelData gained the trailing `id_domain`. Each DLL compiling this
+// header draws `unique_id` from its own counter, so a ModelData built in a
+// model package and one built in the engine could carry the same id; a cache
+// keyed on (address, unique_id) then read one model's state for the other.
+// The pair (unique_id, id_domain) names one construction across DLLs, and the
+// counter is atomic.
 // ============================================================================
-constexpr int TULPA_ABI_VERSION = 65;
+constexpr int TULPA_ABI_VERSION = 66;
 
 // ============================================================================
 // Per-process design matrix and fixed effects (generic multi-process interface)
@@ -277,12 +285,15 @@ constexpr double DEFAULT_SIGMA_BETA = 2.5;
 //   Bump TULPA_ABI_VERSION when any field is added, removed, or reordered.
 // ============================================================================
 struct ModelData {
-    // Unique ID for cache invalidation (incremented per construction)
+    // Unique ID for cache invalidation (incremented per construction). It is
+    // unique within the DLL that constructed the object; id_domain names that
+    // DLL.
     uint64_t unique_id;
-    static inline uint64_t next_id() {
-        static uint64_t counter = 0;
-        return ++counter;
+    static inline std::atomic<uint64_t>& id_counter() {
+        static std::atomic<uint64_t> counter{0};
+        return counter;
     }
+    static inline uint64_t next_id() { return id_counter().fetch_add(1) + 1; }
     ModelData() : unique_id(next_id()) {}
 
     // ================================================================
@@ -725,6 +736,10 @@ struct ModelData {
     RestrictedSlopes temporal_restricted_slopes;
     RestrictedSlopes ms_trend_restricted_slopes;
     int tvc_gp_parameterization = 0;  // 0=centered, 1=non-centered, 2=automatic
+
+    // The counter unique_id was drawn from. Every DLL compiling this header
+    // owns its own counter, so a cache key needs both.
+    const void* id_domain = &id_counter();
 
     void set_temporal_restriction(std::vector<double> basis, int rank) {
         if (rank < 0 || rank > N || basis.size() != static_cast<size_t>(N) * rank)

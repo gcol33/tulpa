@@ -589,6 +589,7 @@ template<class Basis, class Working> struct GaussianConditional {
 struct SpatialMarginal {
     const ModelData* owner;
     uint64_t model_id;
+    const void* model_id_domain;
     ModelData data;
     ParamLayout layout;
     int n, d, begin, outer_size;
@@ -597,7 +598,7 @@ struct SpatialMarginal {
     double last_value = -INFINITY;
 
     SpatialMarginal(const ModelData& model, const ParamLayout& outer)
-        : owner(&model), model_id(model.unique_id), data(model),
+        : owner(&model), model_id(model.unique_id), model_id_domain(model.id_domain), data(model),
           n(outer.is_gp ? model.gp_data.n_obs : model.n_spatial_units),
           d(outer.is_bym2 ? 2 * n : n), outer_size(outer.total_params) {
         require_gaussian_spatial_marginal(model, outer);
@@ -813,7 +814,8 @@ template<class Map> static tulpa::FieldCoordinateOperator coordinate_operator(st
 
 static SpatialMarginal& marginal(const ModelData& data, const ParamLayout& layout) {
     static thread_local SpatialMarginal* cache = nullptr;
-    if (!cache || cache->owner != &data || cache->model_id != data.unique_id) {
+    if (!cache || cache->owner != &data || cache->model_id != data.unique_id ||
+        cache->model_id_domain != data.id_domain) {
         auto* replacement = new SpatialMarginal(data, layout);
         delete cache;
         cache = replacement;
