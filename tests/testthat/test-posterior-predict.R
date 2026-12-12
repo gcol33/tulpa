@@ -172,6 +172,30 @@ test_that("pp_check falls back to posterior_predict when no y_rep is stored", {
   expect_s3_class(p, "ggplot")
 })
 
+test_that("a joint-door group-effect fit draws its group effects at new rows", {
+  skip_on_cran()
+  # The default gaussian route for (1 | g) is the one-arm joint grid. Its
+  # in-sample predictor is the per-cell eta mixture; at new rows the fixed and
+  # group effects come from the same cells' joint Gaussians, so the training
+  # rows read as newdata carry the same posterior spread.
+  set.seed(3)
+  d <- data.frame(x = rnorm(150), g = factor(rep(1:15, each = 10)))
+  d$y <- 1 + 0.5 * d$x + rnorm(15, 0, 0.5)[d$g] + rnorm(150, 0, 0.7)
+  fit <- suppressMessages(tulpa(y ~ x + (1 | g), data = d, family = "gaussian"))
+  expect_identical(fit$backend, "nested_laplace_joint")
+  a <- posterior_linpred(fit, ndraws = 4000L, seed = 1)
+  b <- posterior_linpred(fit, newdata = d, ndraws = 4000L, seed = 1)
+  ratio <- apply(b, 2L, stats::sd) / apply(a, 2L, stats::sd)
+  expect_lt(max(abs(ratio - 1)), 0.1)
+  expect_lt(max(abs(colMeans(a) - colMeans(b))), 0.05)
+  p <- predict(fit, newdata = d[1:20, ], se.fit = TRUE)
+  expect_lt(max(abs(p$se.fit / apply(a[, 1:20], 2L, stats::sd) - 1)), 0.1)
+  # A group the fit did not see takes the between-group spread.
+  nd <- data.frame(x = 0, g = factor("new"))
+  pn <- predict(fit, newdata = nd, se.fit = TRUE)
+  expect_gt(pn$se.fit, max(p$se.fit))
+})
+
 test_that("pp_check reads a one-arm joint fit's response off its arm", {
   skip_on_cran()
   skip_if_not_installed("bayesplot")

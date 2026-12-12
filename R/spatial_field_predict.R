@@ -459,8 +459,12 @@
   # A zero-inflated joint fit is two arms over the same rows and carries no
   # per-cell `fitted_eta`, so its latent mixture is where the count predictor,
   # the structural-zero logit and the random effects are drawn TOGETHER, each
-  # row from one cell's Gaussian, field or no field.
-  if (!length(fields) && !length(fx$zi)) return(NULL)
+  # row from one cell's Gaussian, field or no field. The same holds for the
+  # formula random effects of a grid fit without a field: the cell's Gaussian
+  # is the joint posterior of the fixed and the group effects, so a group's
+  # effect is drawn with the fixed effects of its row, at the training rows a
+  # `re_form` subset keeps and at new rows alike.
+  if (!length(fields) && !length(fx$zi) && is.null(re)) return(NULL)
   c(fx, list(fields = fields, re = re, unmapped = unmapped))
 }
 
