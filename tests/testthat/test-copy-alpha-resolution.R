@@ -134,3 +134,18 @@ test_that("alpha_n reaches the fitted grid and raises its resolution", {
     # and it is a resolution, so it only adds cells
     expect_gt(nrow(fit_of(11L)$theta_grid), nrow(fit_of(NULL)$theta_grid))
 })
+
+test_that("a placed copy axis keeps the resolution its spec states", {
+    n_pts <- tulpa:::.nl_recenter("n_pts")
+    n_def <- tulpa:::.NL_GRID$copy_alpha$n
+    at <- function(n) tulpa:::.joint_alpha_n_pts(
+        list(copy = list(list(arm = "pos", block = 2L, alpha_n = n))),
+        list(block = 2L))
+    expect_equal(at(NULL), n_pts)
+    expect_equal(at(n_def), n_pts)
+    expect_equal(at(1L), n_pts)
+    expect_gt(at(n_def + 2L), n_pts)
+    expect_equal(at(2L * n_def), 2L * n_pts)
+    expect_equal(tulpa:::.joint_alpha_n_pts(list(copy = NULL), list(block = 1L)),
+                 n_pts)
+})

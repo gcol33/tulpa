@@ -1,5 +1,7 @@
 # tulpa 0.8.0
 
+* A copy spec's `alpha_n` also sets the resolution of a copy axis that the
+  placement pass moves. The moved axis had taken the default node count.
 * Crossed and nested groups are labelled `a:b` (they were `a.b`), so groups
   whose levels contain a period stay distinct. Formulas evaluate the response once and honour an explicit
   intercept after `0` in a random slope. A zero-inflation predictor with

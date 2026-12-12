@@ -380,6 +380,18 @@
     .joint_copy_specs(st$copy)[[i]]$alpha_grid
 }
 
+# How many nodes a placement lays the copy scale's continuum on. A spec's
+# `alpha_n` states the resolution of the axis relative to the declared one, and
+# a placed axis is laid that much finer; a spec stating none, or one at or below
+# the declared resolution, takes the placement's own count.
+.joint_alpha_n_pts <- function(st, s) {
+    base <- .nl_recenter("n_pts")
+    i <- .joint_copy_spec_for_block(st$copy, s$block)
+    n <- if (is.na(i)) NULL else .joint_copy_specs(st$copy)[[i]]$alpha_n
+    if (is.null(n)) return(base)
+    max(base, as.integer(ceiling(base * n / .NL_GRID$copy_alpha$n)))
+}
+
 .joint_alpha_write <- function(st, s, nodes) {
     grid  <- auto_grid(c(if (isTRUE(s$atom)) 0, nodes))
     one   <- is.list(st$copy) && !is.null(st$copy$arm)
@@ -536,10 +548,12 @@
 
     held    <- lapply(slots, function(s) families[[s$family]]$hold(s, st))
     movable <- vapply(held, is.null, logical(1))
-    # Whether each copy-scale axis carried its "no coupling" level is read off
-    # the grid the pass started from; it rides the slot to the write.
+    # Whether each copy-scale axis carried its "no coupling" level, and the
+    # resolution its spec states, are read off the state the pass started from;
+    # they ride the slot through every attempt.
     for (i in which(fam_of == "alpha")) {
-        slots[[i]]$atom <- any(slots[[i]]$ref(res) <= 0)
+        slots[[i]]$atom  <- any(slots[[i]]$ref(res) <= 0)
+        slots[[i]]$n_pts <- .joint_alpha_n_pts(st, slots[[i]])
     }
     esc_blocks   <- integer(0)
     prior_added  <- FALSE
@@ -583,7 +597,8 @@
                 out$res$outer_mode_u, out$res$outer_mode_cov_u,
                 out$res$outer_mode_axis_tags, out$res$outer_mode_axis_names,
                 s$axis, block_index = s$block, n_blocks = n_b,
-                ref_nodes = s$ref(out$res))
+                ref_nodes = s$ref(out$res),
+                n_pts = s$n_pts %||% .nl_recenter("n_pts"))
             # The RAW SD is recorded even for an axis this attempt could not
             # place: that reading is what says whether declining was right.
             if (!is.null(rc$sd_raw)) raw[s$label] <- rc$sd_raw
