@@ -1702,7 +1702,7 @@ Rcpp::List cpp_nested_laplace_joint_multi(
     // adjacency or a different block layout errors rather than returning a
     // stale result. The per-cell key is the raw bytes of that cell's coordinate
     // (its theta_grid row plus any per-arm phi-grid value) and the payload the
-    // call asks for (nl_cell_request_tag), so refinement-pass
+    // call asks for (nl_cell_request), so refinement-pass
     // cells append under their own keys and a resumed run hits every previously
     // completed cell regardless of order.
     // The per-cell linear predictor and its within-cell variance are the pair a
@@ -1755,11 +1755,10 @@ Rcpp::List cpp_nested_laplace_joint_multi(
         for (int a = 0; a < n_arms; a++)
             if (phi_overrides.active(a))
                 kb.add_axis(phi_overrides.values[a].data());
-        kb.add_tag(tulpa::nl_cell_request_tag(want_eta_var, store_Q,
-                                              compute_skew, skew_idx, debias,
-                                              cila));
-        ckpt.reset(new tulpa::GridCheckpoint(checkpoint_path, fp.value(),
-                                             kb.take()));
+        ckpt = tulpa::nl_open_grid_checkpoint(
+            checkpoint_path, fp.value(), kb,
+            tulpa::nl_cell_request(want_eta_var, store_Q, compute_skew,
+                                   skew_idx, debias, cila));
     }
 
     std::vector<int> skew_idx_vec;

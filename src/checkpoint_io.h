@@ -38,6 +38,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -190,6 +191,30 @@ public:
         for (std::string& key : keys_) key.append(tag);
     }
 
+    // The candidate keys of every unit for a request of optional payloads,
+    // `flags` a bitmask over `n_flags` of them: the unit's own key (the
+    // request's flags appended) first, the key it is written under, then the
+    // key of every strict superset of the flags. A record that carries at least
+    // what is requested serves the request.
+    std::vector<std::vector<std::string>> take_candidates(unsigned flags,
+                                                          unsigned n_flags) {
+        const unsigned all = (1u << n_flags) - 1u;
+        std::vector<std::vector<std::string>> out(keys_.size());
+        for (std::size_t k = 0; k < keys_.size(); k++) {
+            auto with = [&](unsigned f) {
+                std::string key = keys_[k];
+                key.push_back(static_cast<char>(f));
+                return key;
+            };
+            out[k].push_back(with(flags));
+            for (unsigned f = 0; f <= all; f++) {
+                if (f != flags && (f & flags) == flags) out[k].push_back(with(f));
+            }
+        }
+        keys_.clear();
+        return out;
+    }
+
     void add_axis(const std::vector<double>& col) {
         // A degenerate (constant) axis carries no per-cell values -- e.g. rw1 /
         // rw2 pass an empty rho_grid. It contributes nothing to the keys;
@@ -301,6 +326,11 @@ template <typename T> bool        ckpt_deserialize(CkptReader&, T&);
 // run where the unit coordinates (keys) are known; passed by pointer into the
 // outer loop. `ckpt_serialize` / `ckpt_deserialize` for Payload must be visible
 // (overload resolution) at instantiation.
+//
+// Each unit carries one or more candidate keys: the first is the one it is
+// written under, and a record stored under any of them serves the unit. A
+// record read back passes through `fit` (when set), which reduces it to what
+// the run asked for, so a record carrying more is returned as the run's own.
 template <typename Payload>
 class CheckpointLog {
 public:
@@ -311,10 +341,18 @@ public:
     // and points the user at a fresh path.
     static constexpr char MAGIC[8] = {'T','L','P','A','C','K','P','F'};
 
+    using Candidates = std::vector<std::vector<std::string>>;
+
     CheckpointLog(const std::string& path,
                   std::uint64_t fingerprint,
                   std::vector<std::string> keys)
-        : keys_(std::move(keys)) {
+        : CheckpointLog(path, fingerprint, one_candidate(std::move(keys))) {}
+
+    CheckpointLog(const std::string& path,
+                  std::uint64_t fingerprint,
+                  Candidates keys,
+                  std::function<void(Payload&)> fit = nullptr)
+        : keys_(std::move(keys)), fit_(std::move(fit)) {
         bool exists = false;
         std::uint64_t good_bytes = 0;
         std::vector<CheckpointFile::Record> records =
@@ -346,19 +384,23 @@ public:
     bool has(int k) const {
         if (k < 0 || k >= static_cast<int>(keys_.size())) return false;
         std::lock_guard<std::mutex> lock(mu_);
-        return loaded_.find(keys_[k]) != loaded_.end();
+        return find(k) != loaded_.end();
     }
 
-    const Payload& get(int k) const {
+    Payload get(int k) const {
         std::lock_guard<std::mutex> lock(mu_);
-        return loaded_.at(keys_[k]);
+        auto it = find(k);
+        if (it == loaded_.end()) Rcpp::stop("checkpoint: unit %d has no record.", k + 1);
+        Payload out = it->second;
+        if (fit_) fit_(out);
+        return out;
     }
 
     // Append unit k's completed result. Thread-safe: the outer loop may call
     // this from inside an OpenMP parallel region.
     void save(int k, const Payload& res) {
         if (k < 0 || k >= static_cast<int>(keys_.size())) return;
-        const std::string& key = keys_[k];
+        const std::string& key = keys_[k].front();
         std::string payload = ckpt_serialize(res);
         std::lock_guard<std::mutex> lock(mu_);
         if (loaded_.find(key) != loaded_.end()) return;  // idempotent
@@ -367,7 +409,25 @@ public:
     }
 
 private:
-    std::vector<std::string>                 keys_;
+    static Candidates one_candidate(std::vector<std::string> keys) {
+        Candidates out(keys.size());
+        for (std::size_t k = 0; k < keys.size(); k++)
+            out[k].push_back(std::move(keys[k]));
+        return out;
+    }
+
+    // The first candidate of unit k with a record; callers hold mu_.
+    typename std::unordered_map<std::string, Payload>::const_iterator
+    find(int k) const {
+        for (const std::string& key : keys_[k]) {
+            auto it = loaded_.find(key);
+            if (it != loaded_.end()) return it;
+        }
+        return loaded_.end();
+    }
+
+    Candidates                               keys_;
+    std::function<void(Payload&)>            fit_;
     std::unordered_map<std::string, Payload> loaded_;
     CheckpointFile                           file_;
     mutable std::mutex                       mu_;

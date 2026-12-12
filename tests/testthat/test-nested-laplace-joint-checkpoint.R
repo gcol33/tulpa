@@ -477,3 +477,45 @@ test_that("control$checkpoint validates its argument", {
         "resume"
     )
 })
+
+test_that("a resume that asks for less than a stored record reuses it, reduced to the request", {
+    sim <- .ck_sim_joint(seed = 29L)
+    sim$responses <- sim$responses["occ"]
+    prior <- c(list(type = "icar", sigma_grid = c(0.4, 0.6, 0.8)), sim$adj)
+    fit <- function(fv, sq, path = NULL, resume = TRUE) {
+        ctl <- list(fitted_var = fv, store_Q = sq, axis_refine = "none")
+        if (!is.null(path)) ctl$checkpoint <- list(path = path, resume = resume)
+        .ck_fit(sim, prior, control = ctl)
+    }
+    path <- tempfile(fileext = ".ckpt")
+    on.exit(unlink(path), add = TRUE)
+    f_plain <- fit(FALSE, FALSE)
+    fit(TRUE, TRUE, path, resume = FALSE)
+    sz <- file.size(path)
+
+    f_re <- fit(FALSE, FALSE, path)
+    expect_gt(f_re$checkpoint_n_loaded, 0)
+    expect_equal(file.size(path), sz)  # no cell re-solved
+    .ck_expect_equiv(f_plain, f_re)
+    expect_null(f_plain$fitted_eta_var)
+    expect_null(f_re$fitted_eta_var)
+    expect_null(f_plain$Q_csc_x_per_grid)
+    expect_null(f_re$Q_csc_x_per_grid)
+
+    # One optional payload kept and the other dropped is still a subset.
+    f_q <- fit(FALSE, TRUE, path)
+    expect_equal(file.size(path), sz)
+    expect_null(f_q$fitted_eta_var)
+    expect_equal(f_q$Q_csc_x_per_grid, fit(FALSE, TRUE)$Q_csc_x_per_grid,
+                 tolerance = 1e-9)
+
+    # Asking for MORE than the record carries re-solves under its own key.
+    path2 <- tempfile(fileext = ".ckpt")
+    on.exit(unlink(path2), add = TRUE)
+    fit(FALSE, FALSE, path2, resume = FALSE)
+    sz2 <- file.size(path2)
+    f_more <- fit(TRUE, FALSE, path2)
+    expect_gt(file.size(path2), sz2)
+    expect_equal(f_more$fitted_eta_var, fit(TRUE, FALSE)$fitted_eta_var,
+                 tolerance = 1e-9)
+})

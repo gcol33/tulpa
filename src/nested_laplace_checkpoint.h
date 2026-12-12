@@ -165,28 +165,74 @@ inline bool ckpt_deserialize(CkptReader& rd, LaplaceResult& r) {
 
 using GridCheckpoint = CheckpointLog<LaplaceResult>;
 
-// The payload a call asks each cell to carry beyond its log-marginal and mode:
-// the per-row predictive variance, the stored precision, the inner skewness at
-// the probed coordinates, the subspace debias and the corrected integrated
-// Laplace. The inputs fold into the fingerprint; this goes into every cell's
+// The payload a call asks each cell to carry beyond its log-marginal and mode.
+// The inputs fold into the fingerprint; the request goes into every cell's
 // KEY, because the kernel calls of one fit share a checkpoint and differ in
 // what they ask for. A record stored by a call that skipped the variance is
 // then not read back as the cell of a call that wants it, which would report
 // that cell as if it had none.
-inline std::string nl_cell_request_tag(
+//
+// Two parts of a request are optional payloads a solve adds without changing
+// anything else in the cell -- the per-row predictive variance and the stored
+// precision -- and are `flags`: a record carrying at least the requested ones
+// serves the call, reduced to them (`nl_cell_fit_to_request()`). The inner
+// skewness at the probed coordinates, the subspace debias and the corrected
+// integrated Laplace move the cell's mean shift, draws or evidence, so they
+// match exactly (`exact`).
+enum : unsigned {
+    NL_CELL_ETA_VAR = 1u,
+    NL_CELL_STORE_Q = 2u,
+    NL_CELL_N_FLAGS = 2u
+};
+
+struct NlCellRequest {
+    std::string exact;
+    unsigned    flags = 0u;
+};
+
+inline NlCellRequest nl_cell_request(
     bool eta_var, bool store_Q, bool compute_skew,
     const Rcpp::Nullable<Rcpp::IntegerVector>& skew_idx,
     const Rcpp::Nullable<Rcpp::List>& debias,
     const Rcpp::Nullable<Rcpp::List>& cila) {
     Fingerprint fp;
-    fp.fold_pod(eta_var);
-    fp.fold_pod(store_Q);
     fp.fold_pod(compute_skew);
     if (compute_skew) fold_sexp(fp, skew_idx.get());
     fold_sexp(fp, debias.get());
     fold_sexp(fp, cila.get());
     const std::uint64_t h = fp.value();
-    return std::string(reinterpret_cast<const char*>(&h), sizeof(h));
+    NlCellRequest req;
+    req.exact.assign(reinterpret_cast<const char*>(&h), sizeof(h));
+    req.flags = (eta_var ? NL_CELL_ETA_VAR : 0u) | (store_Q ? NL_CELL_STORE_Q : 0u);
+    return req;
+}
+
+// A cell record reduced to the optional payloads `flags` asks for: the fields
+// a solve under the request leaves empty are emptied.
+inline void nl_cell_fit_to_request(LaplaceResult& r, unsigned flags) {
+    if (!(flags & NL_CELL_ETA_VAR)) r.eta_var.clear();
+    if (!(flags & NL_CELL_STORE_Q)) {
+        r.Q_csc_n = 0;
+        r.Q_csc_p.clear();
+        r.Q_csc_i.clear();
+        r.Q_csc_x.clear();
+        r.Q_soft_ptr.clear();
+        r.Q_soft_idx.clear();
+        r.Q_soft_D.clear();
+    }
+}
+
+// The grid checkpoint of a call: `kb` holds the cells' coordinate keys, to
+// which the request is appended (`CellKeyBuilder::take_candidates()`), and
+// every record read back is reduced to the request.
+inline std::unique_ptr<GridCheckpoint> nl_open_grid_checkpoint(
+    const std::string& path, std::uint64_t fingerprint, CellKeyBuilder& kb,
+    const NlCellRequest& req) {
+    kb.add_tag(req.exact);
+    const unsigned flags = req.flags;
+    return std::unique_ptr<GridCheckpoint>(new GridCheckpoint(
+        path, fingerprint, kb.take_candidates(flags, NL_CELL_N_FLAGS),
+        [flags](LaplaceResult& r) { nl_cell_fit_to_request(r, flags); }));
 }
 
 // Build a checkpoint for a single-arm nested-Laplace grid entry (the
@@ -213,8 +259,8 @@ std::unique_ptr<GridCheckpoint> make_nl_grid_checkpoint(
     // the same prior written out share a fingerprint.
     const BetaPrior& beta_prior,
     const std::vector<Rcpp::NumericVector>& grid_axes,
-    // nl_cell_request_tag() of the call, appended to every key.
-    const std::string& request_tag,
+    // nl_cell_request() of the call, appended to every key.
+    const NlCellRequest& request,
     // Per-observation inputs a caller may or may not carry. Both move every
     // cell's mode and log-marginal, so two runs differing only in one of them
     // must not share a fingerprint.
