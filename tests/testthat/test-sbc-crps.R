@@ -178,6 +178,29 @@ test_that("CRPS is refused as a posterior ranking on a fixed-truth experiment", 
   expect_identical(cmp$arm, "b")
 })
 
+test_that("every scored entry of a seed takes its own randomizing uniform", {
+  # Seventy rank quantities per seed, every rank 0 of 1: the PIT is u / 2, so
+  # two entries reading the same uniform report the same PIT.
+  qs <- sprintf("q%02d", 1:70)
+  sim <- function(seed) list(theta = numeric())
+  fit <- function(d) list(a = stats::setNames(
+    rep(list(sbc_rank(0L, 1L)), length(qs)), qs))
+  res <- recov_sbc(sim, fit, n_seed = 3L)
+  for (s in unique(res$seed)) {
+    expect_false(anyDuplicated(res$pit[res$seed == s]) > 0L)
+  }
+  expect_false(anyDuplicated(res$pit) > 0L)
+  # A run's first seeds do not depend on how many seeds follow them.
+  short <- recov_sbc(sim, fit, n_seed = 2L)
+  expect_identical(short$pit, res$pit[res$seed <= 2L])
+})
+
+test_that("a truth that is not one finite number is refused", {
+  fit <- function(d) list(a = list(mu = sbc_normal(0, 1)))
+  expect_error(recov_sbc(function(seed) list(theta = c(mu = NA_real_)), fit,
+                         n_seed = 2L), "finite")
+})
+
 skip_on_cran()
 
 test_that("the mixture CRPS closed form integrates the definition", {

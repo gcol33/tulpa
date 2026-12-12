@@ -476,44 +476,57 @@ sbc_ecdf_test <- function(u) {
 # keep the meaning they have under "prior_draw".
 # ---------------------------------------------------------------------------
 
+# The scored entries of one `fitter()` return, in arm order then quantity
+# order: one list(arm, quantity, dist) per predictive the run scores.
+.sbc_entries <- function(arms, quantities = NULL) {
+  out <- list()
+  for (a in names(arms)) {
+    qs <- arms[[a]]
+    nms <- if (is.null(quantities)) names(qs) else intersect(quantities, names(qs))
+    for (q in nms) {
+      if (is.null(qs[[q]])) next
+      out[[length(out) + 1L]] <- list(arm = a, quantity = q, dist = qs[[q]])
+    }
+  }
+  out
+}
+
 recov_sbc <- function(simulator, fitter, n_seed, quantities = NULL,
                       seed_off = 0L,
                       truth = c("prior_draw", "fixed", "posterior_draw"),
                       rand_seed = 20240335L, progress = FALSE) {
   truth <- match.arg(truth)
   # The randomizing uniforms for the discrete PITs come from their own stream,
-  # drawn up front with the ambient RNG state saved and restored, so requesting
-  # the diagnostic cannot move a single simulated data set or fit.
-  U <- .sbc_with_seed(rand_seed,
-                      matrix(stats::runif(n_seed * 64L), n_seed, 64L))
+  # one fresh uniform per scored entry, drawn with the ambient RNG state saved
+  # and restored, so requesting the diagnostic cannot move a single simulated
+  # data set or fit, and no two entries share a uniform.
+  uniforms <- .sbc_uniform_stream(rand_seed)
   rows <- vector("list", n_seed)
   for (s in seq_len(n_seed)) {
     d <- simulator(seed_off + s)
-    arms <- fitter(d)
-    j <- 0L
-    per <- list()
-    for (a in names(arms)) {
-      qs <- arms[[a]]
-      nms <- if (is.null(quantities)) names(qs) else
-        intersect(quantities, names(qs))
-      for (q in nms) {
-        dist <- qs[[q]]
-        if (is.null(dist)) next
-        j <- j + 1L
-        th <- if (identical(dist$kind, "rank")) NA_real_ else {
-          if (!q %in% names(d$theta))
-            stop("simulator returned no truth for quantity '", q, "'")
-          unname(d$theta[[q]])
-        }
-        per[[length(per) + 1L]] <- data.frame(
-          seed = seed_off + s, arm = a, quantity = q, kind = dist$kind,
-          truth = th,
-          pit = sbc_pit(dist, th, u = U[s, ((j - 1L) %% 64L) + 1L]),
-          crps = if (identical(dist$kind, "rank")) NA_real_ else
-            sbc_crps(dist, th),
-          stringsAsFactors = FALSE)
+    entries <- .sbc_entries(fitter(d), quantities)
+    U <- uniforms(length(entries))
+    per <- lapply(seq_along(entries), function(j) {
+      e <- entries[[j]]
+      dist <- e$dist
+      th <- if (identical(dist$kind, "rank")) NA_real_ else {
+        if (!e$quantity %in% names(d$theta))
+          stop("simulator returned no truth for quantity '", e$quantity, "'")
+        unname(d$theta[[e$quantity]])
       }
-    }
+      if (!identical(dist$kind, "rank") &&
+          !(is.numeric(th) && length(th) == 1L && is.finite(th))) {
+        stop("simulator returned a truth for quantity '", e$quantity,
+             "' that is not one finite number (seed ", seed_off + s, ").")
+      }
+      data.frame(
+        seed = seed_off + s, arm = e$arm, quantity = e$quantity,
+        kind = dist$kind, truth = th,
+        pit = sbc_pit(dist, th, u = U[j]),
+        crps = if (identical(dist$kind, "rank")) NA_real_ else
+          sbc_crps(dist, th),
+        stringsAsFactors = FALSE)
+    })
     rows[[s]] <- do.call(rbind, per)
     if (progress && s %% 25L == 0L) message("  sbc seed ", s, "/", n_seed)
   }
@@ -538,14 +551,38 @@ recov_sbc <- function(simulator, fitter, n_seed, quantities = NULL,
 # behind a log-likelihood rank, so both are reproducible without displacing the
 # stream the simulators and fits run on.
 .sbc_with_seed <- function(seed, expr) {
+  .sbc_keep_ambient_rng({
+    set.seed(seed)
+    expr
+  })
+}
+
+# Evaluate `expr` and put the ambient RNG state back as it was, absent
+# included.
+.sbc_keep_ambient_rng <- function(expr) {
   had <- exists(".Random.seed", envir = globalenv(), inherits = FALSE)
   old <- if (had) get(".Random.seed", envir = globalenv()) else NULL
-  set.seed(seed)
   on.exit({
     if (had) assign(".Random.seed", old, envir = globalenv()) else
       suppressWarnings(rm(list = ".Random.seed", envir = globalenv()))
   }, add = TRUE)
-  force(expr)
+  expr
+}
+
+# A private uniform stream seeded once at `seed`: each call `next_u(n)` returns
+# the next n uniforms of that one stream, so draws never repeat however many
+# a run asks for, and the ambient stream is left where it was.
+.sbc_uniform_stream <- function(seed) {
+  state <- NULL
+  function(n) {
+    .sbc_keep_ambient_rng({
+      if (is.null(state)) set.seed(seed) else
+        assign(".Random.seed", state, envir = globalenv())
+      u <- stats::runif(n)
+      state <<- get(".Random.seed", envir = globalenv())
+      u
+    })
+  }
 }
 
 # Per (arm, quantity): the raw and folded uniformity reads against the
@@ -779,14 +816,8 @@ recov_posterior_sbc <- function(model, n_seed, quantities = NULL,
 # the comparison against the truth already happened when the rank was formed.
 .sbc_scored_kinds <- function(arms, quantities = NULL) {
   out <- list()
-  for (a in names(arms)) {
-    qs <- arms[[a]]
-    nms <- if (is.null(quantities)) names(qs) else intersect(quantities, names(qs))
-    for (q in nms) {
-      d <- qs[[q]]
-      if (is.null(d)) next
-      out[[q]] <- unique(c(out[[q]], d$kind))
-    }
+  for (e in .sbc_entries(arms, quantities)) {
+    out[[e$quantity]] <- unique(c(out[[e$quantity]], e$dist$kind))
   }
   out
 }
