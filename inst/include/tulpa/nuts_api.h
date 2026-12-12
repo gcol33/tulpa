@@ -54,15 +54,15 @@ inline void check_abi_version() {
 
 // Result struct — flat C-compatible layout, no std::vector
 struct NUTSResult {
-    int n_sample;
-    int n_params;
-    double* samples;       // [n_sample * n_params] row-major, caller must free
-    double* log_prob;      // [n_sample]
-    double* accept_prob;   // [n_sample]
-    int* divergent;        // [n_sample]
-    int* treedepth;        // [n_sample]
-    double epsilon;        // Final adapted step size
-    char sampler[64];      // Sampler name (e.g. "NUTS")
+    int n_sample = 0;
+    int n_params = 0;
+    double* samples = nullptr;       // [n_sample * n_params] row-major, caller must free
+    double* log_prob = nullptr;      // [n_sample]
+    double* accept_prob = nullptr;   // [n_sample]
+    int* divergent = nullptr;        // [n_sample]
+    int* treedepth = nullptr;        // [n_sample]
+    double epsilon = 0;        // Final adapted step size
+    char sampler[64]{};      // Sampler name (e.g. "NUTS")
 
     // Warm-start / resume outputs (ABI v23+). Both length
     // n_params; caller must free. Together with `epsilon` they capture the
@@ -76,11 +76,11 @@ struct NUTSResult {
     // when the run used a denser metric internally). final_position is the
     // last position in the ModelData parameterization. Automatic field
     // transport is reconstructed from ModelData when the chain resumes.
-    double* inv_metric_out;   // [n_params] adapted inverse-mass diagonal
-    double* final_position;   // [n_params] last sampler position
+    double* inv_metric_out = nullptr;   // [n_params] adapted inverse-mass diagonal
+    double* final_position = nullptr;   // [n_params] last sampler position
 
-    int* n_leapfrog;       // [n_sample] actual integrator step count
-    double* energy;       // [n_sample] starting Hamiltonian
+    int* n_leapfrog = nullptr;       // [n_sample] actual integrator step count
+    double* energy = nullptr;       // [n_sample] starting Hamiltonian
 
     int n_spatial_fields = 0;
     double* spatial_draws = nullptr;      // [n_sample * n_spatial_fields] row-major

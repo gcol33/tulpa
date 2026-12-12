@@ -46,14 +46,14 @@ inline ESSShimConfig default_ess_config() {
 
 // Result. samples is [n_save * n_params] row-major.
 struct ESSShimResult {
-    int n_save;
-    int n_params;
-    int n_slice_evals;
-    double avg_slice_evals;
-    int success;          // 0/1
-    double* samples;
-    double* log_lik;
-    char error_msg[256];
+    int n_save = 0;
+    int n_params = 0;
+    int n_slice_evals = 0;
+    double avg_slice_evals = 0;
+    int success = 0;          // 0/1
+    double* samples = nullptr;
+    double* log_lik = nullptr;
+    char error_msg[256]{};
 
     void free_buffers() {
         if (samples) { delete[] samples; samples = nullptr; }

@@ -43,21 +43,21 @@ struct VIShimConfig {
 //   d_diag:     [D] for low-rank, nullptr otherwise
 //   elbo_history: [iterations] (caller-owned)
 struct VIShimResult {
-    vi::VIVariant variant_used;
-    int D;
-    int rank_used;
-    int iterations;
-    int converged;
-    double final_elbo;
-    double psis_k;
-    double* mu;
-    double* Sigma;
-    double* L_factor;
-    double* d_diag;
-    double* elbo_history;
+    vi::VIVariant variant_used{};
+    int D = 0;
+    int rank_used = 0;
+    int iterations = 0;
+    int converged = 0;
+    double final_elbo = 0;
+    double psis_k = 0;
+    double* mu = nullptr;
+    double* Sigma = nullptr;
+    double* L_factor = nullptr;
+    double* d_diag = nullptr;
+    double* elbo_history = nullptr;
 
-    int n_samples;
-    double* samples;
+    int n_samples = 0;
+    double* samples = nullptr;
 
     void free_buffers() {
         if (samples) { delete[] samples; samples = nullptr; }

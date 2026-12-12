@@ -52,18 +52,18 @@ namespace tulpa {
 // Caller owns the buffers via free_buffers().
 // ----------------------------------------------------------------------------
 struct SMCShimResult {
-    int n_particles;
-    int n_params;
-    double* particles;     // [n_particles * n_params] row-major
-    double* log_weights;   // [n_particles]
-    double  log_evidence;  // log p(y), or NaN (see above)
-    int     success;       // 0 / 1
-    char    error_msg[256];
+    int n_particles = 0;
+    int n_params = 0;
+    double* particles = nullptr;     // [n_particles * n_params] row-major
+    double* log_weights = nullptr;   // [n_particles]
+    double  log_evidence = 0;  // log p(y), or NaN (see above)
+    int     success = 0;       // 0 / 1
+    char    error_msg[256]{};
     // The population at the tempered posterior p L^tempered_beta, row-major
     // (n_tempered x n_params); nullptr, 0 and NaN when bridge_end = 1.
-    double* tempered_particles;
-    int     n_tempered;
-    double  tempered_beta;
+    double* tempered_particles = nullptr;
+    int     n_tempered = 0;
+    double  tempered_beta = 0;
 
     void free_buffers() {
         if (particles)   { delete[] particles;   particles   = nullptr; }

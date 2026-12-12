@@ -31,15 +31,15 @@ namespace tulpa {
 // schedule for SGLD).
 // ----------------------------------------------------------------------------
 struct SGSamplerShimResult {
-    int n_sample;
-    int n_params;
-    double* samples;          // [n_sample * n_params] row-major
-    double* log_lik;          // [n_sample]
-    double* epsilon_history;  // [n_iter]
-    int     n_eps_history;
-    double  final_epsilon;
-    int     success;          // 0 / 1
-    char    error_msg[256];
+    int n_sample = 0;
+    int n_params = 0;
+    double* samples = nullptr;          // [n_sample * n_params] row-major
+    double* log_lik = nullptr;          // [n_sample]
+    double* epsilon_history = nullptr;  // [n_iter]
+    int     n_eps_history = 0;
+    double  final_epsilon = 0;
+    int     success = 0;          // 0 / 1
+    char    error_msg[256]{};
 
     void free_buffers() {
         if (samples)         { delete[] samples;         samples         = nullptr; }

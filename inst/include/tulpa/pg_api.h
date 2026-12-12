@@ -22,18 +22,18 @@ namespace tulpa {
 //   spatial:  [n_save * n_spatial_units] row-major; nullptr if absent
 //   tau_spatial: [n_save]; nullptr if no spatial component
 struct PGShimResult {
-    int n_save;
-    int n_beta;
-    int n_re;
-    int n_obs;
-    int n_spatial_units;
-    double* beta;
-    double* re;
-    double* sigma_re;
-    double* eta;
-    double* r_disp;
-    double* spatial;
-    double* tau_spatial;
+    int n_save = 0;
+    int n_beta = 0;
+    int n_re = 0;
+    int n_obs = 0;
+    int n_spatial_units = 0;
+    double* beta = nullptr;
+    double* re = nullptr;
+    double* sigma_re = nullptr;
+    double* eta = nullptr;
+    double* r_disp = nullptr;
+    double* spatial = nullptr;
+    double* tau_spatial = nullptr;
 
     void free_buffers() {
         if (beta)        { delete[] beta;        beta = nullptr; }

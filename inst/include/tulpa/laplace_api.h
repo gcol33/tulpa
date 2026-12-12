@@ -18,12 +18,12 @@ namespace tulpa {
 //   n_x is set by the shim. Other scalars are filled by the shim.
 // ----------------------------------------------------------------------------
 struct LaplaceShimResult {
-    int n_x;
-    double* mode;        // [n_x]
-    double log_det_Q;
-    double log_marginal;
-    int n_iter;
-    int converged;       // 0 or 1
+    int n_x = 0;
+    double* mode = nullptr;        // [n_x]
+    double log_det_Q = 0;
+    double log_marginal = 0;
+    int n_iter = 0;
+    int converged = 0;       // 0 or 1
 
     void free_buffers() {
         if (mode) { delete[] mode; mode = nullptr; }
