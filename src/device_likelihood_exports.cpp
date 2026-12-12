@@ -194,10 +194,7 @@ Rcpp::List cpp_device_model_gradient(Rcpp::NumericVector y, Rcpp::IntegerVector 
         in.spec.ll_arena=&fused_extra_ll<tulpa::arena::Var>;
         in.spec.device_fn=&fused_extra_device;
     }
-    auto policy=std::make_shared<tulpa::device::Policy>(tulpa::device::parse_choice(choice),tulpa::device::thresholds());
-    auto previous=tulpa::device::exchange_policy(policy);
-    struct Restore { std::shared_ptr<tulpa::device::Policy> previous;
-        ~Restore() { tulpa::device::exchange_policy(previous); } } restore{previous};
+    tulpa::device::PolicyScope policy_scope(tulpa::device::parse_choice(choice));
     tulpa_hmc::GradientModeFitScope gradient_scope;
     std::vector<double> q(params.begin(),params.end());
     if (q.empty()) q.assign(in.layout.total_params,.1);

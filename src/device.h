@@ -79,6 +79,23 @@ public:
 
 std::shared_ptr<Policy> current_policy();
 std::shared_ptr<Policy> exchange_policy(std::shared_ptr<Policy> policy);
+
+// Makes a policy the active one until close() or destruction, then restores
+// the enclosing policy. With `inherit`, an enclosing policy is kept when the
+// choice is "auto" or names the enclosing choice, so a nested fit shares its
+// caller's counters; otherwise the scope holds a fresh policy of its own.
+class PolicyScope {
+    std::shared_ptr<Policy> policy_, previous_;
+    bool inherited_ = false, closed_ = false;
+public:
+    explicit PolicyScope(Choice choice, bool inherit = false);
+    ~PolicyScope();
+    PolicyScope(const PolicyScope&) = delete;
+    PolicyScope& operator=(const PolicyScope&) = delete;
+    void close();
+    Policy& policy() const { return *policy_; }
+    bool inherited() const { return inherited_; }
+};
 // Thresholds of the registered backend; none without one.
 std::vector<Threshold> thresholds();
 Choice parse_choice(const std::string& value);

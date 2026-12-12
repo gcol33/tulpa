@@ -1,6 +1,7 @@
 #include <RcppEigen.h>
 #include "tulpa_stop.h"
 #include "device_dense.h"
+#include "device_check.h"
 #include "dense_basis_apply.h"
 #include "temporal_gp_kernel.h"
 #include "hsgp_field.h"
@@ -9,14 +10,10 @@
 #include <thread>
 
 namespace tulpa_dense_fixture {
-struct Scope {
-    std::shared_ptr<tulpa::device::Policy> policy, previous;
-    explicit Scope(const std::string& choice) {
-        policy = std::make_shared<tulpa::device::Policy>(tulpa::device::parse_choice(choice), tulpa::device::thresholds());
-        previous = tulpa::device::exchange_policy(policy);
-    }
-    ~Scope() { tulpa::device::exchange_policy(previous); }
-    void check() const { const auto s = policy->failure(); if (!s) tulpa::stop(s.message); }
+struct Scope : tulpa::device::PolicyScope {
+    explicit Scope(const std::string& choice)
+        : PolicyScope(tulpa::device::parse_choice(choice)) {}
+    void check() const { tulpa::device::stop_on_failure(policy().failure()); }
 };
 
 // Mean wall-clock seconds of `repetitions` calls of `evaluate`.

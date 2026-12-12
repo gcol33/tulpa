@@ -1,6 +1,6 @@
 #include <RcppEigen.h>
 #include "tulpa_stop.h"
-#include "device.h"
+#include "device_check.h"
 #include "gpu_nngp_laplace.h"
 #include "sparse_cholesky.h"
 #include "cholmod_view.h"
@@ -12,21 +12,14 @@
 
 namespace {
 using tulpa::device::Status;
-void device_check(const Status& status) { if (!status) tulpa::stop(status.message); }
 
-struct DeviceSession {
-    std::shared_ptr<tulpa::device::Policy> policy, previous;
-    bool closed = false;
-    explicit DeviceSession(tulpa::device::Choice choice, bool inherit = true) {
-        policy = std::make_shared<tulpa::device::Policy>(choice, tulpa::device::thresholds());
-        previous = tulpa::device::exchange_policy(policy);
-        if (inherit && previous && (choice == tulpa::device::Choice::Auto || choice == previous->choice())) {
-            policy = previous;
-            tulpa::device::exchange_policy(policy);
-        } else policy->record("inference", false);
+// A fit's device session: a policy scope whose own (not inherited) policy
+// records the fit's inference stage.
+struct DeviceSession : tulpa::device::PolicyScope {
+    explicit DeviceSession(tulpa::device::Choice choice, bool inherit = true)
+        : PolicyScope(choice, inherit) {
+        if (!inherited()) policy().record("inference", false);
     }
-    void close() { if (!closed) { tulpa::device::exchange_policy(previous); closed = true; } }
-    ~DeviceSession() { close(); }
 };
 
 Rcpp::DataFrame device_stages(const tulpa::device::Policy& policy) {
@@ -110,7 +103,7 @@ Rcpp::List cpp_device_scatter_batch(Rcpp::NumericMatrix design, Rcpp::NumericMat
         auto status = scratch.scatter.apply(scores.begin()+static_cast<std::size_t>(k)*rows,
             weights.begin()+static_cast<std::size_t>(k)*rows, result.gradient.data(), result.hessian.data());
         tulpa::device::cell_status(status);
-        if (!status) session.policy->fail(status);
+        if (!status) session.policy().fail(status);
         return result;
     });
     const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count();
@@ -121,10 +114,10 @@ Rcpp::List cpp_device_scatter_batch(Rcpp::NumericMatrix design, Rcpp::NumericMat
         for (int j = 0; j < static_cast<int>(results[k].gradient.size()); ++j) gradient(j,k) = results[k].gradient[j];
         for (int j = 0; j < static_cast<int>(results[k].hessian.size()); ++j) hessian(k,j) = results[k].hessian[j];
     }
-    device_check(session.policy->failure());
+    tulpa::device::stop_on_failure(session.policy().failure());
     return Rcpp::List::create(Rcpp::Named("gradient")=gradient,Rcpp::Named("hessian")=hessian,
         Rcpp::Named("recovered")=recovered,Rcpp::Named("errors")=errors,
-        Rcpp::Named("seconds")=seconds,Rcpp::Named("stages")=device_stages(*session.policy));
+        Rcpp::Named("seconds")=seconds,Rcpp::Named("stages")=device_stages(session.policy()));
 }
 
 // [[Rcpp::export]]
@@ -155,7 +148,7 @@ Rcpp::List cpp_device_laplace_batch(Rcpp::NumericMatrix matrices, Rcpp::NumericM
                     return r;
                 });
     const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count();
-    device_check(session.policy->failure());
+    tulpa::device::stop_on_failure(session.policy().failure());
     Rcpp::NumericMatrix solution(count, n);
     Rcpp::NumericVector logdet(count);
     Rcpp::LogicalVector recovered(count), positive(count);
@@ -167,7 +160,7 @@ Rcpp::List cpp_device_laplace_batch(Rcpp::NumericMatrix matrices, Rcpp::NumericM
     return Rcpp::List::create(Rcpp::Named("solution")=solution, Rcpp::Named("logdet")=logdet,
         Rcpp::Named("recovered")=recovered, Rcpp::Named("positive")=positive,
         Rcpp::Named("errors")=errors, Rcpp::Named("seconds")=seconds,
-        Rcpp::Named("stages")=device_stages(*session.policy));
+        Rcpp::Named("stages")=device_stages(session.policy()));
 }
 
 // [[Rcpp::export]]
@@ -224,10 +217,10 @@ Rcpp::List cpp_device_sparse_state(std::string choice, int threads = 4, bool bat
     std::vector<std::thread> workers;
     for (int id = 0; id < threads; ++id) workers.emplace_back(worker, id);
     for (auto& thread : workers) thread.join();
-    device_check(session.policy->failure());
+    tulpa::device::stop_on_failure(session.policy().failure());
     return Rcpp::List::create(Rcpp::Named("success") = success,
         Rcpp::Named("analyses") = analyses, Rcpp::Named("errors") = errors,
-        Rcpp::Named("stages") = device_stages(*session.policy));
+        Rcpp::Named("stages") = device_stages(session.policy()));
 }
 
 // [[Rcpp::export]]
@@ -274,11 +267,11 @@ Rcpp::List cpp_device_sparse_batch(Rcpp::IntegerVector p, Rcpp::IntegerVector i,
         std::copy(result[k].mode.begin(), result[k].mode.end(), solution.begin() + static_cast<std::size_t>(k)*n*columns);
         if (selected_inverse) std::copy(result[k].eta_var.begin(), result[k].eta_var.end(), diagonal.begin() + static_cast<std::size_t>(k)*n);
     }
-    device_check(session.policy->failure());
+    tulpa::device::stop_on_failure(session.policy().failure());
     return Rcpp::List::create(Rcpp::Named("solution")=solution, Rcpp::Named("logdet")=logdet,
         Rcpp::Named("diagonal")=diagonal, Rcpp::Named("positive")=positive,
         Rcpp::Named("recovered")=recovered, Rcpp::Named("errors")=errors,
-        Rcpp::Named("seconds")=seconds, Rcpp::Named("stages")=device_stages(*session.policy));
+        Rcpp::Named("seconds")=seconds, Rcpp::Named("stages")=device_stages(session.policy()));
 }
 
 // [[Rcpp::export]]
@@ -300,7 +293,7 @@ Rcpp::List cpp_device_sparse(Rcpp::IntegerVector p, Rcpp::IntegerVector i,
     auto start = Clock::now();
     solver.analyze(&A);
     analyze_seconds = std::chrono::duration<double>(Clock::now() - start).count();
-    device_check(session.policy->failure());
+    tulpa::device::stop_on_failure(session.policy().failure());
     bool ok = solver.analyzed();
     Rcpp::NumericVector logdet(values.ncol());
     for (int rep = 0; rep < repetitions && ok; ++rep) {
@@ -310,7 +303,7 @@ Rcpp::List cpp_device_sparse(Rcpp::IntegerVector p, Rcpp::IntegerVector i,
             ok = solver.factorize(&A);
             if (ok) logdet[v] = solver.log_determinant();
             factor_seconds += std::chrono::duration<double>(Clock::now() - start).count();
-            device_check(session.policy->failure());
+            tulpa::device::stop_on_failure(session.policy().failure());
             if (!ok) break;
             start = Clock::now();
             ok = solver.solve(b.begin(), x.begin(), n, b.ncol());
@@ -326,7 +319,7 @@ Rcpp::List cpp_device_sparse(Rcpp::IntegerVector p, Rcpp::IntegerVector i,
                 ok = ok && diagonal.size() == static_cast<std::size_t>(n);
             }
             inverse_seconds += std::chrono::duration<double>(Clock::now() - start).count();
-            device_check(session.policy->failure());
+            tulpa::device::stop_on_failure(session.policy().failure());
         }
     }
     session.close();
@@ -361,7 +354,7 @@ std::string cpp_device_validate(SEXP value) {
     std::string name = Rcpp::as<std::string>(value);
     auto choice = tulpa::device::parse_choice(name);
     if (choice == tulpa::device::Choice::Cuda)
-        device_check(tulpa::device::backend_status());
+        tulpa::device::stop_on_failure(tulpa::device::backend_status());
     return name;
 }
 
@@ -402,13 +395,13 @@ void cpp_device_replay_stages(Rcpp::DataFrame stages) {
 void cpp_device_end(SEXP session) {
     Rcpp::XPtr<DeviceSession> scope(session);
     scope->close();
-    device_check(scope->policy->failure());
+    tulpa::device::stop_on_failure(scope->policy().failure());
 }
 
 // [[Rcpp::export]]
 Rcpp::List cpp_device_snapshot() {
     auto policy = tulpa::device::current_policy();
-    device_check(policy->failure());
+    tulpa::device::stop_on_failure(policy->failure());
     auto choice = policy->choice();
     Rcpp::List out = Rcpp::List::create(Rcpp::Named("requested") =
         (choice == tulpa::device::Choice::Auto ? "auto" :
@@ -434,7 +427,7 @@ Rcpp::List cpp_device_probe(std::string operation, double size, int variant,
     tulpa::device::Policy policy(tulpa::device::parse_choice(choice), tulpa::device::thresholds());
     Status status;
     bool cuda = policy.select(operation, static_cast<std::size_t>(size), variant, status);
-    device_check(status);
+    tulpa::device::stop_on_failure(status);
     return Rcpp::List::create(Rcpp::Named("device") = cuda ? "cuda" : "cpu");
 }
 
@@ -448,7 +441,7 @@ Rcpp::List cpp_device_axpy(Rcpp::NumericVector x, Rcpp::NumericVector y,
     const auto start = std::chrono::steady_clock::now();
     for (int i = 0; i < repetitions; ++i) {
         std::copy(y.begin(), y.end(), yv.begin());
-        device_check(tulpa::device::axpy(xv, yv, a, policy, used));
+        tulpa::device::stop_on_failure(tulpa::device::axpy(xv, yv, a, policy, used));
     }
     const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count() / repetitions;
     return Rcpp::List::create(Rcpp::Named("value") = yv, Rcpp::Named("used_cuda") = used,
@@ -469,7 +462,7 @@ Rcpp::List cpp_device_cholesky(Rcpp::NumericMatrix matrices, int n,
     const auto start = std::chrono::steady_clock::now();
     for (int i = 0; i < repetitions; ++i) {
         factors = original;
-        device_check(tulpa::device::cholesky_batch(factors, n, policy, used));
+        tulpa::device::stop_on_failure(tulpa::device::cholesky_batch(factors, n, policy, used));
     }
     const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count() / repetitions;
     Rcpp::NumericMatrix result(matrices.nrow(), matrices.ncol());
@@ -492,7 +485,7 @@ Rcpp::List cpp_device_nngp(Rcpp::NumericVector w, Rcpp::NumericMatrix coords,
     for (int i = 0; i < repetitions; ++i) {
         tulpa::batch_nngp_scatter(field, coords.nrow(), nn_idx.ncol(), sigma2, phi,
             cov_type, neighbours, mean, variance, used, &alpha);
-        device_check(session.policy->failure());
+        tulpa::device::stop_on_failure(session.policy().failure());
     }
     const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count() / repetitions;
     return Rcpp::List::create(Rcpp::Named("mean") = mean,

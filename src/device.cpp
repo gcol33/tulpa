@@ -86,6 +86,19 @@ std::shared_ptr<Policy> current_policy() {
 std::shared_ptr<Policy> exchange_policy(std::shared_ptr<Policy> policy) {
     return std::atomic_exchange(&active_policy, std::move(policy));
 }
+PolicyScope::PolicyScope(Choice choice, bool inherit) {
+    auto enclosing = std::atomic_load(&active_policy);
+    inherited_ = inherit && enclosing &&
+        (choice == Choice::Auto || choice == enclosing->choice());
+    policy_ = inherited_ ? enclosing : std::make_shared<Policy>(choice, thresholds());
+    previous_ = exchange_policy(policy_);
+}
+PolicyScope::~PolicyScope() { close(); }
+void PolicyScope::close() {
+    if (closed_) return;
+    exchange_policy(previous_);
+    closed_ = true;
+}
 Policy::Policy(Choice choice, const std::vector<Threshold>& thresholds) : choice_(choice), thresholds_(thresholds) {
     const char* profile = std::getenv("TULPA_DEVICE_PROFILE");
     profiling_ = profile && std::string(profile) == "true";
