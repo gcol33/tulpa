@@ -32,44 +32,6 @@ namespace tulpa {
 // pg_shared.h. Only the NB-specific dispersion (r) update lives below.
 // ---------------------------------------------------------------------
 
-// Update sigma_re with proper half-Cauchy prior using auxiliary variable
-// Reference: Gelman (2006) "Prior distributions for variance parameters"
-// Half-Cauchy(0, scale): use auxiliary a ~ IG(1/2, 1/scale^2)
-//                        and sigma^2 | a ~ IG(1/2, 1/a)
-struct SigmaReState {
-  double sigma_re;
-  double aux;  // auxiliary variable for half-Cauchy
-};
-
-SigmaReState update_sigma_re_negbin_hc(
-    const NumericVector& re,
-    double scale,
-    double aux_current
-) {
-  int J = re.size();
-  SigmaReState result;
-
-  double ss = 0.0;
-  for (int j = 0; j < J; j++) {
-    ss += re[j] * re[j];
-  }
-
-  // Update sigma^2 | b, a ~ IG((J + 1)/2, ss/2 + 1/a)
-  double shape_sigma = (J + 1.0) / 2.0;
-  double rate_sigma = ss / 2.0 + 1.0 / aux_current;
-
-  double sigma_sq = 1.0 / R::rgamma(shape_sigma, 1.0 / rate_sigma);
-  result.sigma_re = std::sqrt(sigma_sq);
-
-  // Update a | sigma^2 ~ IG(1, 1/scale^2 + 1/sigma^2)
-  double shape_aux = 1.0;
-  double rate_aux = 1.0 / (scale * scale) + 1.0 / sigma_sq;
-  result.aux = 1.0 / R::rgamma(shape_aux, 1.0 / rate_aux);
-
-  return result;
-}
-
-
 // Coefficients and latent effects use the NB2 log-mean scale. PG augmentation
 // reads log-odds eta_nb2 - log(r), so the Gaussian coefficient conditional has
 // offset latent - log(r) and the declared N(0, sd^2) prior on every coefficient.
@@ -387,7 +349,7 @@ List pg_negbin_gibbs(
   const NegbinStart start = negbin_start(y, r_init);
   NumericVector beta(p, 0.0);
   NumericVector re(n_groups, 0.0);
-  double sigma_re = 1.0;
+  PgScaleState sigma_re = pg_scale_state_init(prior_sigma_scale);
   double r = start.r;
   beta[0] = start.beta0;
   NumericVector omega(N, 1.0);
@@ -395,10 +357,6 @@ List pg_negbin_gibbs(
   NumericVector eta(N);
   NumericVector X_beta(N);
   NumericVector re_contrib(N);
-
-  // Initialize auxiliary variable for half-Cauchy prior on sigma_re
-  // a ~ IG(1/2, 1/scale^2) => E[a] = 2*scale^2
-  double sigma_aux = 2.0 * prior_sigma_scale * prior_sigma_scale;
 
   // Gibbs iterations
   for (int iter = 0; iter < n_iter; iter++) {
@@ -448,7 +406,8 @@ List pg_negbin_gibbs(
     if (n_groups > 0) {
       NumericVector offset_re(N);
       for (int i = 0; i < N; i++) offset_re[i] = X_beta[i] - std::log(r);
-      NumericVector re_new = update_re(kappa, omega, offset_re, group, n_groups, sigma_re);
+      NumericVector re_new = update_re(kappa, omega, offset_re, group, n_groups,
+                                       sigma_re.sigma);
 
       bool re_valid = true;
       for (int g = 0; g < n_groups; g++) {
@@ -465,7 +424,8 @@ List pg_negbin_gibbs(
       // conditional (the iid prior is proper, so it is not removed).
       {
         double prec_field = 0.0, lin_field = 0.0;
-        pg_iid_level_terms(re.begin(), n_groups, sigma_re, prec_field, lin_field);
+        pg_iid_level_terms(re.begin(), n_groups, sigma_re.sigma, prec_field,
+                           lin_field);
         const double c = pg_draw_intercept_level(beta[0], prior_beta_sd,
                                                  prec_field, lin_field);
         beta[0] += c;
@@ -480,12 +440,7 @@ List pg_negbin_gibbs(
         }
       });
 
-      // Update sigma_re with proper half-Cauchy prior using auxiliary variable
-      SigmaReState sigma_state = update_sigma_re_negbin_hc(re, prior_sigma_scale, sigma_aux);
-      if (std::isfinite(sigma_state.sigma_re)) {
-        sigma_re = sigma_state.sigma_re;
-        sigma_aux = sigma_state.aux;
-      }
+      pg_update_scale_halfcauchy(re, prior_sigma_scale, sigma_re);
     }
 
     // 7. Update (r, beta_0) jointly to break confounding
@@ -526,15 +481,15 @@ List pg_negbin_gibbs(
       for (int g = 0; g < n_groups; g++) {
         re_draws(save_idx, g) = re[g];
       }
-      sigma_draws[save_idx] = sigma_re;
+      sigma_draws[save_idx] = sigma_re.sigma;
       r_draws[save_idx] = r;
       log_prob_draws[save_idx] =
           negbin_log_lik(y, eta, r, 0.0) +
           pg_log_normal_iid(beta.begin(), p, prior_beta_sd) +
           negbin_log_prior_r(r, prior_r_shape, prior_r_rate) +
           (n_groups > 0
-               ? pg_log_normal_iid(re.begin(), n_groups, sigma_re) +
-                 pg_log_halfcauchy(sigma_re, prior_sigma_scale)
+               ? pg_log_normal_iid(re.begin(), n_groups, sigma_re.sigma) +
+                 pg_log_halfcauchy(sigma_re.sigma, prior_sigma_scale)
                : 0.0);
 
       if (store_eta) {
@@ -641,8 +596,7 @@ List pg_negbin_gibbs_spatial(
   NumericVector beta(p, 0.0);
   NumericVector re(n_re_groups, 0.0);
   NumericVector spatial(n_spatial_units, 0.0);
-  double sigma_re = 1.0;
-  double sigma_aux = 2.0 * prior_sigma_re_scale * prior_sigma_re_scale;
+  PgScaleState sigma_re = pg_scale_state_init(prior_sigma_re_scale);
   double tau = 1.0;  // Spatial precision
   double r = start.r;
   beta[0] = start.beta0;
@@ -692,28 +646,9 @@ List pg_negbin_gibbs_spatial(
         offset_re[i] = X_beta[i] + spatial_contrib[i] - std::log(r);
       }
 
-      double prior_prec = 1.0 / (sigma_re * sigma_re + 1e-10);
-      NumericVector sum_omega(n_re_groups);
-      NumericVector sum_resid(n_re_groups);
-
-      pg_accumulate_stats(N, re_group.begin(), n_re_groups, omega.begin(),
-                          kappa.begin(), offset_re.begin(),
-                          sum_omega.begin(), sum_resid.begin());
-
-      for (int g = 0; g < n_re_groups; g++) {
-        double post_var = 1.0 / (sum_omega[g] + prior_prec);
-        double post_mean = post_var * sum_resid[g];
-        re[g] = R::rnorm(post_mean, std::sqrt(post_var));
-      }
-
-      // Exact half-Cauchy via the auxiliary-variable scheme, matching the
-      // non-spatial negbin kernel (one prior, both kernels).
-      SigmaReState sigma_state =
-          update_sigma_re_negbin_hc(re, prior_sigma_re_scale, sigma_aux);
-      if (std::isfinite(sigma_state.sigma_re)) {
-        sigma_re = sigma_state.sigma_re;
-        sigma_aux = sigma_state.aux;
-      }
+      re = update_re(kappa, omega, offset_re, re_group, n_re_groups,
+                     sigma_re.sigma);
+      pg_update_scale_halfcauchy(re, prior_sigma_re_scale, sigma_re);
 
       // Update re_contrib
       for (int i = 0; i < N; i++) {
@@ -765,15 +700,15 @@ List pg_negbin_gibbs_spatial(
       for (int s = 0; s < n_spatial_units; s++) {
         spatial_draws(save_idx, s) = spatial[s];
       }
-      sigma_re_draws[save_idx] = sigma_re;
+      sigma_re_draws[save_idx] = sigma_re.sigma;
       tau_draws[save_idx] = tau;
       r_draws[save_idx] = r;
       log_prob_draws[save_idx] =
           negbin_log_lik(y, eta, r, 0.0) +
           pg_log_normal_iid(beta.begin(), p, prior_beta_sd) +
           (n_re_groups > 0
-               ? pg_log_normal_iid(re.begin(), n_re_groups, sigma_re) +
-                 pg_log_halfcauchy(sigma_re, prior_sigma_re_scale)
+               ? pg_log_normal_iid(re.begin(), n_re_groups, sigma_re.sigma) +
+                 pg_log_halfcauchy(sigma_re.sigma, prior_sigma_re_scale)
                : 0.0) +
           pg_log_icar(spatial.begin(), icar, tau) +
           log_prior_tau_pc<double>(tau, prior_sigma_spatial_U, prior_sigma_spatial_alpha) +
