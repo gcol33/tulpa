@@ -1,5 +1,20 @@
 # tulpa 0.8.0
 
+* Crossed and nested groups are labelled `a:b` (they were `a.b`), so groups
+  whose levels contain a period stay distinct. Formulas evaluate the response once and honour an explicit
+  intercept after `0` in a random slope. A zero-inflation predictor with
+  a logical column can predict a single row.
+* Joint fits retain one random effect per grid cell even for a single
+  group. Automatic residual variance grids exclude zero-weight observations
+  and start at unit variance with fewer than two usable observations.
+  Areal standard deviation grids require positive finite numbers.
+* Predictions from beta and SPDE NUTS fits read dispersion from the
+  corresponding posterior draw, including fits saved without `phi_draws`.
+  `VarCorr()` reports the posterior mean residual standard deviation for
+  these Gaussian fits.
+* `moran_i()` computes the randomisation variance with centred weights.
+  This preserves small variances when distances are nearly equal.
+
 * `TULPA_ABI_VERSION` is 66: `ModelData` carries `id_domain`, so a cache keyed
   on a model's id cannot read another DLL's model. Consumer packages need a
   reinstall. A model-supplied likelihood on a nested-Laplace arm is checked: a

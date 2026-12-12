@@ -2,8 +2,21 @@ url: https://gillescolling.com/tulpa/
 
 template:
   bootstrap: 5
+  light-switch: true
   includes:
     in_header: |
+      <style>
+      [data-bs-theme="dark"] img.r-plt[src$=".png"] {
+        background-color: white;
+        filter: none;
+      }
+      p:has(> math[display="block"]) {
+        overflow-x: auto;
+      }
+      math[display="block"] {
+        min-width: max-content;
+      }
+      </style>
       <script>
       (function () {
         var D = String.fromCharCode(36);
@@ -29,6 +42,7 @@ reference:
   - inference_mode_info
   - validate_mode
   - tulpa_family
+  - family_names
   - tulpa_gaussian
   - tulpa_build_model_data
   - tulpa_simulate
@@ -55,10 +69,11 @@ reference:
   - tulpa_ep
   - tulpa_multinomial
   - tulpa_ordinal
-  - imh_laplace
-- title: Tier 1 -- exact MCMC and debias
+- title: Sampling and bias correction
   contents:
+  - imh_laplace
   - tulpa_gibbs
+  - tulpa_rpg
   - tulpa_re_cov_gibbs
   - tulpa_nuts_beta
   - tulpa_nuts_spde
@@ -82,11 +97,14 @@ reference:
   - tulpa_car_precision_Q
   - spatial_bym2
   - spatial_gp
+  - validate_gp
   - spatial_multiscale
   - spatial_svc
   - spatial_rsr
   - spatial_spde
   - spatial_spde_custom
+  - tulpa_spde_precision_Q
+  - tulpa_spde_log_hyperprior
   - temporal_rw1
   - temporal_rw2
   - temporal_ar1
@@ -94,6 +112,7 @@ reference:
   - temporal_ar
   - temporal_gp
   - temporal_multiscale
+  - validate_temporal_multiscale
   - temporal_tvc
   - temporal_rtr
   - spatiotemporal
@@ -130,6 +149,13 @@ reference:
   - tulpa_powerscale_sensitivity
   - compare_models
   - model_average
+  - predict.tulpa_fit
+  - fitted.tulpa_fit
+  - residuals.tulpa_fit
+  - simulate.tulpa_fit
+  - categorical_accessors
+  - logLik.tulpa_fit
+  - AIC.tulpa_fit
   - posterior_linpred
   - latent_effects
   - posterior_predict
@@ -143,6 +169,12 @@ reference:
     effects.
   contents:
   - summary.tulpa_fit
+  - coef.tulpa_fit
+  - confint.tulpa_fit
+  - vcov.tulpa_fit
+  - nobs.tulpa_fit
+  - tidy.tulpa_fit
+  - glance.tulpa_fit
   - tulpa_fit_summary
   - fixef
   - ranef
@@ -151,6 +183,7 @@ reference:
   - mcmc_draws
   - tulpa_posterior_draws
   - tulpa_outer_grid
+  - tulpa_hyper_draws
   - tulpa_draws_array
   - as_draws
   - temporal
@@ -191,6 +224,7 @@ reference:
 - title: Plots
   contents:
   - mcmc_plots
+  - plot.tulpa_fit
   - plot_diagnostics
   - plot_map
   - plot_map_panel
@@ -203,11 +237,27 @@ reference:
   - tulpa_ccd_outer_grid
   - hyper_axis_spec
   - auto_grid
+  - auto_grid_place
   - is_auto_grid
+  - tulpa_grid_axis
+  - tulpa_grid_log_quad
+  - tulpa_theta_matrix
+  - tulpa_normalise_weights_safe
   - rubins_pool
   - skew_normal
   - tulpa_profile
   - tulpa_check_control
+- title: Helpers for model packages
+  contents:
+  - tulpa_joint_axis_specs_from_grid
+  - tulpa_joint_grid_batch
+  - tulpa_batched_pareto_k
+  - tulpa_joint_inner_vcov_blocks
+  - tulpa_joint_inner_vcov_mixture
+  - tulpa_hyper_grid_supports
+  - tulpa_hyper_slice_home
+  - tulpa_hyper_copy_slab_density
+  - tulpa_iter_progress
 - title: internal
   contents:
   - lacks_concepts(c("spatial", "temporal"))

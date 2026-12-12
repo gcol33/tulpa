@@ -48,10 +48,10 @@ because the right prior depends on which one you are doing. A fixed-effect
 coefficient lives on the link scale and can be any real number, so it gets a
 prior over the whole line. A variance or scale parameter is positive by
 construction, so it gets a prior on the positive half-line and the question is
-how fast that prior decays toward zero. A correlation or mixing proportion is
-trapped in the unit interval, so it gets a prior on `(0, 1)` and the only real
-decision is whether you lean it toward one end. tulpa gives you one constructor
-family for each job, and `tulpa_priors()` keeps one of each in a single object.
+how fast that prior decays toward zero. A mixing proportion lies in `(0, 1)`.
+An autoregressive correlation can be negative. For `temporal_ar1()` the
+default prior is uniform on `(-1, 1)`, and a supplied beta prior applies to
+`(rho + 1) / 2`.
 
 ## Prior families available
 

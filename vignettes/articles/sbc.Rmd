@@ -391,7 +391,7 @@ arXiv:1804.06788.
 
 Sailynoja, T., Schmitt, M., Buerkner, P.-C. and Vehtari, A. (2026). Posterior
 SBC: simulation-based calibration checking conditional on data. *Statistics
-and Computing* **36**, 78. doi:10.1007/s11222-026-10825-9.
+and Computing* **36**, 78. <https://doi.org/10.1007/s11222-026-10825-9>.
 
 Gneiting, T. and Raftery, A. E. (2007). Strictly proper scoring rules,
 prediction, and estimation. *Journal of the American Statistical Association*

@@ -22,7 +22,7 @@ Some models carry a discrete latent variable that, once known, turns the fit
 into ordinary weighted GLMs: occupancy (was the site occupied?), N-mixture
 (what was the true count?), zero inflation (is this zero structural?).
 `tulpa_em_laplace()` runs the expectation-maximisation (EM) loop for that
-pattern. The model enters only through two callbacks, which supply the latent-variable
+pattern. Two required callbacks supply the latent-variable
 posterior and the GLM blocks it implies, and the driver fits each block with
 `tulpa_laplace()` and iterates to convergence. This article writes both
 callbacks for a zero-inflated Poisson model with a known truth, runs the
