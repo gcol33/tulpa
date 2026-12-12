@@ -68,7 +68,8 @@ inline LatentBlock make_latent_factor_block(
 ) {
     if (n_latent < 2) {
         tulpa::stop("Block %d (type 'lf'): `n_latent` must be at least 2 "
-                   "(got %d).", {block_index + 1, n_latent});
+                   "(got %d): a factor is read across units.",
+                   {block_index + 1, n_latent});
     }
     if (first_arm < 0 || first_arm >= n_arms) {
         tulpa::stop("Block %d (type 'lf'): the factor's first arm must be one "

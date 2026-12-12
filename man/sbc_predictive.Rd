@@ -61,6 +61,13 @@ entry in the simulator's \code{theta}, since the comparison against the truth
 already happened when the rank was formed. \code{sbc_draws()} is for a backend
 reporting no analytic marginal.
 
+The rank of the truth among \code{L} draws (Talts et al. 2018) is uniform on
+\code{0:L} only when the draws are independent given the data. Draws from a
+Markov chain are positively autocorrelated, which piles the rank up at both
+ends of \code{0:L} under correct inference; thin them to about their effective
+sample size before passing them to \code{sbc_draws()} or forming a
+\code{sbc_rank()}.
+
 \code{\link[=sbc]{sbc()}} randomizes the PIT within each atom, including Gaussian components
 with zero variance.
 }

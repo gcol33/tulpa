@@ -122,9 +122,9 @@
 # every non-random-effect block of a nested-Laplace block list (a field, an
 # s() smoother, a spatiotemporal() interaction, a latent() block), and the
 # spatial / temporal field of any other backend. A varying coefficient is
-# read by its own path (`.varying_coef_eta_contrib()`) and a latent-factor
-# fit's factors enter through its design (`.lf_newdata_design()`), so neither
-# is listed.
+# read by its own path (`.varying_coef_eta_contrib()`), and a latent-factor
+# fit predicts its fixed-effect part at new rows (`.lf_newdata_design()`): its
+# scores belong to the fitted units, so neither is listed.
 #' @keywords internal
 .field_latent_terms <- function(object) {
   out <- vapply(object$bar_fields %||% list(), function(rec)

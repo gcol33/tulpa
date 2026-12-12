@@ -555,9 +555,10 @@
         n_latent <- as.integer(p$n_latent)
         if (length(n_latent) != 1L || is.na(n_latent) || n_latent < 2L) {
             stop("Block ", block_index, " (type 'lf'): `n_latent` must be at ",
-                 "least 2 (got ", format(p$n_latent), "). The factor field ",
-                 "needs a second slot for the anchor on (u_1, lambda_1) to ",
-                 "leave anything free.", call. = FALSE)
+                 "least 2 (got ", format(p$n_latent), "). A factor is read ",
+                 "across units: with one unit its score times each loading ",
+                 "is a constant per arm, which the arm's intercept carries.",
+                 call. = FALSE)
         }
         obs_idx <- .multi_block_per_arm_idx(p$obs_idx, n_arms,
                                               block_index, "obs_idx",
