@@ -655,16 +655,8 @@
 # of 0.45^2 = 0.2025 (`test-posterior-predict-phi-axis.R`).
 #' @keywords internal
 .tulpa_phi_draws <- function(object, proc, cells, S, rows = NULL) {
-  if (!is.null(rows)) {
-    phi <- object[["phi_draws"]]
-    # Recover dispersion from the native sampler coordinates in older fits.
-    if (is.null(phi) && (identical(object$backend, "hmc_beta_nuts") ||
-                         (.is_spde_chain(object) && !is.null(object$phi_summary)))) {
-      phi <- exp(object$draws[, "log_phi"])
-      if (identical(proc$family, "gaussian")) phi <- phi^2
-    }
-    if (!is.null(phi)) return(as.numeric(phi[rows]))
-  }
+  phi <- object[["phi_draws"]]
+  if (!is.null(rows) && !is.null(phi)) return(as.numeric(phi[rows]))
   # `.validate_family_phi()` admits only a positive finite scalar at every
   # door, so the no-axis answer is S copies of one number and the callers'
   # `phi[s]` is the scalar expression it replaces, value for value.
@@ -864,7 +856,7 @@
     eta <- eta + .re_new_group_eta(object, des, keep, nrow(eta), sel)
   }
 
-  if (!is.null(object[["phi_draws"]]) || identical(object$backend, "hmc_beta_nuts")) {
+  if (!is.null(object[["phi_draws"]])) {
     attr(eta, "draw_rows") <- keep
   }
   if (!is.null(zi_nm)) {
