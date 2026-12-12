@@ -64,7 +64,7 @@
   }
 
   family <- responses[[k]]$family %||% "gaussian"
-  phi <- responses[[k]]$phi %||% 1.0
+  phi <- .joint_arm_phi(object, arm_names[k], responses[[k]]$phi) %||% 1.0
   to_resp <- function(e) .response_mean(e, NULL, family, phi = phi)
   if (!se.fit) {
     eta <- as.numeric(crossprod(w[on] / sum(w[on]), mu[on, , drop = FALSE]))

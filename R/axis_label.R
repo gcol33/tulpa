@@ -48,6 +48,9 @@
   ifelse(is.na(b), "", .axis_prefix(b))
 }
 
+# Label of the dispersion axis of response arm `arm`.
+.axis_dispersion_label <- function(arm) paste0("phi_", arm)
+
 # Whether each label is a response arm's dispersion.
 .axis_is_dispersion <- function(label) {
   label <- as.character(label)

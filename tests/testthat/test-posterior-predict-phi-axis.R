@@ -107,8 +107,12 @@ test_that(".tulpa_phi_draws resolves the cell's dispersion, or the scalar", {
   expect_equal(mean(p), sim$sd_true^2, tolerance = 0.2)
 
   # No cells (a fit whose eta did not come from the grid mixture) -> the
-  # scalar, S times.
-  expect_equal(tulpa:::.tulpa_phi_draws(fit, proc, NULL, 5L), rep(0.2, 5L))
+  # point dispersion, S times. The kernel rewrites the arm's `phi` at every
+  # cell of an integrated axis, so the parse-time 0.2 is no part of the model
+  # and the point value is the axis's posterior mean.
+  phi_mean <- unname(fit$theta_mean[paste0("phi_", proc$arm)])
+  expect_equal(proc$phi, phi_mean)
+  expect_equal(tulpa:::.tulpa_phi_draws(fit, proc, NULL, 5L), rep(phi_mean, 5L))
 
   # A one-value column is a PIN -- part of the model, not an axis -- and takes
   # the same scalar path.
@@ -223,4 +227,32 @@ test_that("a fit with no dispersion axis is scored at its own scalar", {
   expect_identical(a, b)
   expect_true(all(is.finite(bayes_R2(fit)$estimate)))
   expect_true(all(is.finite(tulpa:::.tulpa_pointwise_loglik(fit))))
+})
+
+
+test_that("an integrated dispersion's point value reaches the response mean", {
+  skip_on_cran()
+  # A lognormal mean is exp(eta + phi / 2), so the point read of a joint arm
+  # whose log-scale variance the grid integrated has to carry the axis's
+  # posterior mean, not a default of 1 for the parse-time phi the arm left
+  # unset.
+  set.seed(2)
+  n <- 200L
+  d <- data.frame(x = rnorm(n))
+  d$y <- exp(0.5 + 0.3 * d$x + rnorm(n, 0, sqrt(0.6)))
+  X <- model.matrix(~ x, d)
+  fit <- suppressMessages(tulpa_nested_laplace_joint(
+    responses = list(y = list(y = d$y, X = X, family = "lognormal")),
+    prior = list(), phi_grid = list(y = c(0.3, 0.45, 0.6, 0.8, 1.1))))
+  phi_mean <- unname(fit$theta_mean["phi_y"])
+  expect_equal(phi_mean, 0.6, tolerance = 0.2)
+
+  nd <- list(X = X[1:3, ])
+  eta <- predict(fit, newdata = nd, type = "link")
+  expect_equal(predict(fit, newdata = nd, type = "response"),
+               exp(eta + phi_mean / 2))
+  lp <- tulpa:::.tulpa_fitted_linpred(fit, "conditional", "fitted")
+  expect_equal(fitted(fit), exp(lp$eta + phi_mean / 2))
+  expect_equal(residuals(fit, type = "response"),
+               d$y - exp(lp$eta + phi_mean / 2))
 })

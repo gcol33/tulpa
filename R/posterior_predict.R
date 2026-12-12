@@ -620,7 +620,8 @@
     a <- one$spec
     .joint_check_builtin_response(a, accessor)
     return(list(family = a$family, n_trials = a$n_trials,
-                phi = a$phi, phi2 = a$phi2, y = a$y, arm = one$arm,
+                phi = .joint_arm_phi(object, one$arm, a$phi), phi2 = a$phi2,
+                y = a$y, arm = one$arm,
                 bounds = .joint_arm_bounds(a), obs_weights = a$weights))
   }
   what <- if (is.list(arms) && length(arms) > 1L) {
@@ -668,11 +669,9 @@
   # door, so the no-axis answer is S copies of one number and the callers'
   # `phi[s]` is the scalar expression it replaces, value for value.
   scalar <- rep(as.numeric(proc$phi %||% 1.0)[1L], S)
-  if (is.null(cells) || is.null(proc$arm)) return(scalar)
+  col <- .joint_arm_phi_axis(object, proc$arm)
+  if (is.null(cells) || is.null(col)) return(scalar)
   tg <- object$theta_grid
-  col <- paste0("phi_", proc$arm)
-  if (!is.matrix(tg) || !(col %in% colnames(tg))) return(scalar)
-  if (length(unique(tg[, col])) < 2L) return(scalar)   # pinned: part of the model
   hd <- tryCatch(tulpa_hyper_draws(object, cells = cells),
                  error = function(e) NULL)
   if (is.null(hd) || !(col %in% colnames(hd)) || nrow(hd) != S) {

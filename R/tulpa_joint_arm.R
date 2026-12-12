@@ -488,15 +488,32 @@
 # readers take the axis itself (`.tulpa_phi_draws()`).
 #' @keywords internal
 .joint_arm_dispersion <- function(fit, phi) {
-  col <- paste0("phi_", .JOINT_ARM_NAME)
-  tg <- fit$theta_grid
-  integrated <- is.matrix(tg) && col %in% colnames(tg) &&
-    length(unique(tg[, col])) > 1L
-  if (integrated) {
-    fit$phi <- unname(fit$theta_mean[col])
+  fit$phi <- .joint_arm_phi(fit, .JOINT_ARM_NAME, phi)
+  if (!is.null(.joint_arm_phi_axis(fit, .JOINT_ARM_NAME))) {
     fit$phi_estimated <- TRUE
-  } else {
-    fit$phi <- phi
   }
   fit
+}
+
+# The outer-grid column of arm `arm`'s dispersion where the grid integrated it,
+# else NULL: a `phi_<arm>` column taking more than one value. A one-value
+# column is a pinned dispersion, part of the model.
+#' @keywords internal
+.joint_arm_phi_axis <- function(fit, arm) {
+  if (is.null(arm)) return(NULL)
+  col <- .axis_dispersion_label(arm)
+  tg <- fit$theta_grid
+  if (is.matrix(tg) && col %in% colnames(tg) && length(unique(tg[, col])) > 1L) {
+    col
+  }
+}
+
+# The point dispersion of arm `arm`: the axis's posterior mean where the grid
+# integrated it, since the kernel then rewrites the arm's `phi` at every cell
+# and the parse-time `phi` is no part of the model; otherwise `phi`, the value
+# the arm was conditioned on.
+#' @keywords internal
+.joint_arm_phi <- function(fit, arm, phi) {
+  col <- .joint_arm_phi_axis(fit, arm)
+  if (is.null(col)) phi else unname(fit$theta_mean[col])
 }
