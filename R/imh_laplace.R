@@ -109,7 +109,6 @@ imh_laplace <- function(log_posterior,
          call. = FALSE)
   }
   .check_run_length(n_iter, warmup, "imh_laplace")
-  if (scale <= 0) stop("`scale` must be positive.", call. = FALSE)
 
   fit <- .imh_laplace_chain(
     evaluate = function(theta) list(log_prob = log_posterior(theta)),
@@ -187,8 +186,17 @@ imh_laplace <- function(log_posterior,
   }
   proposal <- .imh_laplace_proposal(mode, hessian, scale)
 
-  # Initial state.
+  # Initial state. The chain stores `init` as a row of the d-column draw
+  # matrix and the proposal density subtracts `mode` from it, so a vector of
+  # another length was recycled against both without an error.
+  if (!is.numeric(mode) || !all(is.finite(mode))) {
+    stop("`mode` must be a vector of finite numbers.", call. = FALSE)
+  }
   if (is.null(init)) init <- mode
+  if (!is.numeric(init) || length(init) != d) {
+    stop(sprintf("`init` must be a numeric vector of length %d (length(mode)); got %s.",
+                 d, .arg_repr(init)), call. = FALSE)
+  }
   theta <- as.numeric(init)
   state_curr <- evaluate(theta)
   log_p_curr <- state_curr$log_prob

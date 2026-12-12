@@ -11,6 +11,21 @@ test_that("imh_laplace errors on non-finite init", {
   )
 })
 
+test_that("imh_laplace refuses an init whose length is not length(mode)", {
+  # A length-1 init was recycled across both coordinates, and a length-3 one
+  # was stored truncated, each with at most a recycling warning (#1308).
+  lp <- function(th) -0.5 * sum(th^2)
+  run <- function(...) imh_laplace(lp, mode = c(0, 0), hessian = diag(2),
+                                   n_iter = 20L, seed = 1, ...)
+  expect_error(run(init = 1), "`init` must be a numeric vector of length 2")
+  expect_error(run(init = c(0, 0, 0)), "`init` must be a numeric vector of length 2")
+  expect_error(run(init = "a"), "`init` must be a numeric vector of length 2")
+  expect_error(run(scale = NA), "`scale` must be positive and finite")
+  expect_error(imh_laplace(lp, mode = c(0, NA), hessian = diag(2), n_iter = 20L),
+               "`mode` must be a vector of finite numbers")
+  expect_identical(dim(run(init = c(0.1, -0.1))$draws), c(10L, 2L))
+})
+
 skip_on_cran_budget()
 
 
