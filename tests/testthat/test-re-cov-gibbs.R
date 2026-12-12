@@ -53,6 +53,33 @@ test_that("the fixed-effect alias of each RE design column is found exactly", {
   expect_identical(.re_gibbs_fixed_alias(cbind(X[, "x"] + 1e-3), X), -1L)
 })
 
+test_that("a flat fixed-effect prior (sd = Inf) lets the beta moves run", {
+  skip_on_cran_budget()
+  # Read as a normal density, sd = Inf is -Inf at every beta, so the random
+  # walk and the Newton move compared -Inf with -Inf and refused every
+  # proposal: the slope stayed at its pilot value through the whole chain.
+  # A flat prior and a very wide proper one describe the same posterior.
+  set.seed(1)
+  G <- 15L; per <- 8L; n <- G * per
+  grp <- rep(seq_len(G), each = per); x <- rnorm(n)
+  y <- rbinom(n, 1, plogis(-0.3 + 0.8 * x + rnorm(G, 0, 0.7)[grp]))
+  term <- list(idx = grp, n_groups = G, n_coefs = 1L)
+  run <- function(sd) tulpa_re_cov_gibbs(
+    y, NULL, cbind(1, x), term, family = "binomial",
+    beta_prior = list(mean = 0, sd = sd),
+    control = list(n_iter = 1500L, warmup = 500L, seed = 2))
+  flat <- run(Inf)
+  wide <- run(1e4)
+  expect_gt(flat$accept$beta, 0.1)
+  expect_gt(flat$accept$beta_newton, 0.1)
+  sd_flat <- apply(flat$beta_draws, 2, sd)
+  sd_wide <- apply(wide$beta_draws, 2, sd)
+  expect_true(all(sd_flat > 0.5 * sd_wide & sd_flat < 2 * sd_wide))
+  expect_true(all(abs(colMeans(flat$beta_draws) - colMeans(wide$beta_draws)) <
+                    0.5 * sd_wide))
+  expect_true(all(is.finite(flat$log_prob)))
+})
+
 skip_on_cran()
 
 

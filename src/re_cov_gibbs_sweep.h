@@ -192,6 +192,33 @@ inline double log_re_gaussian(const Eigen::MatrixXd& B, const Eigen::MatrixXd& S
     return lp;
 }
 
+// The Gaussian prior on one fixed effect, N(mean, sd^2): its log density, its
+// gradient and its curvature `prec`. An infinite sd is the flat prior
+// (`beta_prior$sd = Inf`), which contributes nothing to any of the three; read
+// as a normal density it is -Inf everywhere, so every move on beta would compare
+// -Inf with -Inf and be refused.
+struct BetaPriorTerm {
+    double lp = 0.0, grad = 0.0, prec = 0.0;
+};
+
+inline BetaPriorTerm beta_prior_term(double x, double mean, double sd) {
+    BetaPriorTerm t;
+    if (!std::isfinite(sd)) return t;
+    t.prec = 1.0 / (sd * sd);
+    t.lp   = R::dnorm(x, mean, sd, 1);
+    t.grad = -(x - mean) * t.prec;
+    return t;
+}
+
+// sum_j log N(beta_j; mean_j, sd_j^2) over the coefficients with a proper prior.
+inline double beta_log_prior(const Eigen::VectorXd& beta, const Eigen::VectorXd& mean,
+                             const Eigen::VectorXd& sd) {
+    double lp = 0.0;
+    for (int j = 0; j < beta.size(); ++j)
+        lp += beta_prior_term(beta(j), mean(j), sd(j)).lp;
+    return lp;
+}
+
 // ---------------------------------------------------------------------------
 // Exact draw along the direction the likelihood cannot see.
 //
@@ -238,8 +265,7 @@ inline bool translate_aliased_block(Eigen::MatrixXd& B_m, Eigen::VectorXd& beta,
         for (int k = 0; k < a; ++k) Lam(i, k) = G * Q_m(cs[i], cs[k]);
         h(i) = Qb(cs[i]);
         for (int j : alias[cs[i]]) {
-            const double s = prior_sd(j);
-            const double prec = (std::isfinite(s) && s > 0.0) ? 1.0 / (s * s) : 0.0;
+            const double prec = beta_prior_term(beta(j), prior_mean(j), prior_sd(j)).prec;
             Lam(i, i) += prec;
             h(i) -= prec * (beta(j) - prior_mean(j));
         }
@@ -292,8 +318,9 @@ struct GibbsOutput {
     // (beta, b) state of the sweep, which is the exact per-group posterior.
     Eigen::MatrixXd re_draws;
     // log p(y, beta, {b_m}, {Sigma_m}) at each recorded state: the data
-    // log-likelihood, the Gaussian beta prior, the Gaussian RE densities and
-    // the conjugate Sigma prior, with Sigma on its natural scale.
+    // log-likelihood, the Gaussian beta prior (a flat coefficient adds no
+    // term, so the value is then known up to a constant), the Gaussian RE
+    // densities and the conjugate Sigma prior, with Sigma on its natural scale.
     Eigen::VectorXd log_joint;
     double accept_beta = 0.0;
     double accept_beta_newton = 0.0;   // Newton-step move
@@ -402,10 +429,8 @@ inline GibbsOutput run_glmm_gibbs(
         push_offset(0);
         auto beta_loglik = [&](const Eigen::VectorXd& bvec) -> double {
             oracles[0]->rebind(bvec.data());
-            double ll = oracles[0]->theta_loglik(B[0], nullptr, nullptr);
-            for (int j = 0; j < p; ++j)
-                ll += R::dnorm(bvec(j), cfg.beta_prior_mean(j), cfg.beta_prior_sd(j), 1);
-            return ll;
+            return oracles[0]->theta_loglik(B[0], nullptr, nullptr)
+                 + beta_log_prior(bvec, cfg.beta_prior_mean, cfg.beta_prior_sd);
         };
         auto beta_newton_step = [&](const Eigen::VectorXd& bvec) {
             BetaNewtonStep st;
@@ -414,11 +439,11 @@ inline GibbsOutput run_glmm_gibbs(
             Eigen::MatrixXd P;
             double lp = oracles[0]->theta_loglik(B[0], &gr, &P);
             for (int j = 0; j < p; ++j) {
-                const double s2 = cfg.beta_prior_sd(j) * cfg.beta_prior_sd(j);
-                lp += R::dnorm(bvec(j), cfg.beta_prior_mean(j),
-                               cfg.beta_prior_sd(j), 1);
-                gr(j) -= (bvec(j) - cfg.beta_prior_mean(j)) / s2;
-                P(j, j) += 1.0 / s2;
+                const BetaPriorTerm pr = beta_prior_term(
+                    bvec(j), cfg.beta_prior_mean(j), cfg.beta_prior_sd(j));
+                lp += pr.lp;
+                gr(j) += pr.grad;
+                P(j, j) += pr.prec;
             }
             if (!std::isfinite(lp) || !gr.allFinite() || !P.allFinite()) return st;
             st.llt.compute(P);
@@ -542,8 +567,7 @@ inline GibbsOutput run_glmm_gibbs(
                 oracles[0]->node_ll(g, bg.data(), 1, &ll_g);
                 lj += ll_g;
             }
-            for (int j = 0; j < p; ++j)
-                lj += R::dnorm(beta(j), cfg.beta_prior_mean(j), cfg.beta_prior_sd(j), 1);
+            lj += beta_log_prior(beta, cfg.beta_prior_mean, cfg.beta_prior_sd);
             for (int m = 0; m < M; ++m) {
                 lj += log_re_gaussian(B[m], Sigma_cur[m])
                     + log_block_sigma_prior(Sigma_cur[m], blocks[m]);

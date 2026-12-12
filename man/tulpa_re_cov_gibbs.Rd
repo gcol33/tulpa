@@ -45,7 +45,8 @@ default is used.}
 \item{beta_prior}{Gaussian fixed-effect prior as \code{list(mean, sd)} (default
 the engine default, \code{prior_normal(0, 2.5)}). Scalar
 \code{mean} / \code{sd} are recycled to \code{ncol(X)}; a length-\code{ncol(X)} vector sets a
-per-coefficient prior.}
+per-coefficient prior. An \code{sd} of \code{Inf} is a flat prior on that
+coefficient; \code{log_prob} then carries no term for it.}
 
 \item{control}{A named list of numerical / tuning knobs (statistical
 arguments stay in the signature above). Recognized entries:
@@ -78,7 +79,10 @@ per (block, group, coefficient) in that order -- the exact per-group
 posterior the sweep samples. Row-aligned with \code{beta_draws}, so a draw is
 a joint \verb{(beta, b)} state. This is what \code{\link[=ranef]{ranef()}} summarizes and what
 \code{\link[=posterior_predict]{posterior_predict()}} adds to the linear predictor.
-\item \code{accept}: list with \code{beta} and \code{b} acceptance rates over recorded sweeps.
+\item \code{log_prob}: \verb{log p(y, beta, b, Sigma)} at each recorded sweep, with
+\code{Sigma} on its natural scale, row-aligned with \code{beta_draws}.
+\item \code{accept}: list with \code{beta}, \code{beta_newton} and \code{b} acceptance rates over
+recorded sweeps.
 \item \code{n_kept}, \code{n_coefs} (vector of per-block \code{c}), \code{prior}: bookkeeping.
 }
 }

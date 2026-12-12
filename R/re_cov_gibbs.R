@@ -177,7 +177,8 @@
 #' @param beta_prior Gaussian fixed-effect prior as `list(mean, sd)` (default
 #'   the engine default, `prior_normal(0, 2.5)`). Scalar
 #'   `mean` / `sd` are recycled to `ncol(X)`; a length-`ncol(X)` vector sets a
-#'   per-coefficient prior.
+#'   per-coefficient prior. An `sd` of `Inf` is a flat prior on that
+#'   coefficient; `log_prob` then carries no term for it.
 #' @param control A named list of numerical / tuning knobs (statistical
 #'   arguments stay in the signature above). Recognized entries:
 #'   \itemize{
@@ -207,7 +208,10 @@
 #'     posterior the sweep samples. Row-aligned with `beta_draws`, so a draw is
 #'     a joint `(beta, b)` state. This is what [ranef()] summarizes and what
 #'     [posterior_predict()] adds to the linear predictor.
-#'   - `accept`: list with `beta` and `b` acceptance rates over recorded sweeps.
+#'   - `log_prob`: `log p(y, beta, b, Sigma)` at each recorded sweep, with
+#'     `Sigma` on its natural scale, row-aligned with `beta_draws`.
+#'   - `accept`: list with `beta`, `beta_newton` and `b` acceptance rates over
+#'     recorded sweeps.
 #'   - `n_kept`, `n_coefs` (vector of per-block `c`), `prior`: bookkeeping.
 #'
 #' @seealso [tulpa_re_cov_nested()] for the grid-integration (summary-bias) fix;
