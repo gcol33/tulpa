@@ -2656,13 +2656,8 @@ tulpa <- function(formula, data,
         data[[parsed$spatial_var]], n_units, adj_mat, parsed$spatial_var)
       # The column a row's unit is read from, at new data as here.
       spatial_spec$unit_var <- parsed$spatial_var
-      # A BYM2 field is the scaled one (Riebler et al. 2016) whichever way the
-      # spec arrived: a bare list carries no scale, so it takes the one
-      # spatial_bym2() computes, per connected component.
-      if (sp_lc == "bym2" && is.null(spatial_spec$scale_factor)) {
-        sc <- .bym2_component_scaling(adj_mat)
-        spatial_spec$scale_factor <- sc$scale_factor
-        spatial_spec$node_prec    <- sc$node_prec
+      if (sp_lc == "bym2") {
+        spatial_spec <- .bym2_spec_scaled(spatial_spec, adj_mat)
       }
       if (isTRUE(spatial_spec$rsr)) {
         # The unit-level projector orthogonal to the restrict_to design -- the

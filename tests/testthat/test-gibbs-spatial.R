@@ -14,6 +14,39 @@ test_that("negbin spatial Gibbs is wired for the areal ICAR field only", {
   )
 })
 
+test_that("a bare bym2 list reaches the Gibbs kernel scaled, as through tulpa()", {
+  skip_on_cran_budget()
+  W <- rook_adj(3L, 3L)
+  got <- NULL
+  local_mocked_bindings(
+    cpp_pg_binomial_gibbs_bym2 = function(...) {
+      got <<- list(...)
+      stop("captured")
+    },
+    .package = "tulpa")
+  expect_error(
+    tulpa_gibbs(y = rbinom(9, 1, 0.5), n_trials = rep(1L, 9),
+                X = cbind(1, rnorm(9)), group = rep(1L, 9), n_groups = 0L,
+                family = "binomial",
+                spatial = list(type = "bym2", adjacency = W,
+                               spatial_idx = seq_len(9)),
+                control = list(n_iter = 10L, warmup = 5L)),
+    "captured")
+  expect_equal(got$scale_factor, .bym2_component_scaling(W)$scale_factor)
+  expect_gt(abs(got$scale_factor - 1), 0.1)
+
+  got <- NULL
+  expect_error(
+    tulpa_gibbs(y = rbinom(9, 1, 0.5), n_trials = rep(1L, 9),
+                X = cbind(1, rnorm(9)), group = rep(1L, 9), n_groups = 0L,
+                family = "binomial",
+                spatial = list(type = "bym2", adjacency = W,
+                               spatial_idx = seq_len(9), scale_factor = 2),
+                control = list(n_iter = 10L, warmup = 5L)),
+    "captured")
+  expect_identical(got$scale_factor, 2)
+})
+
 test_that("dispatch_gibbs_spatial rejects non-binomial and unwired types", {
   skip_on_cran_budget()
   W <- rook_adj(3L, 3L)

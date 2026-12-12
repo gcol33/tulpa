@@ -28,11 +28,7 @@
     {
       spec <- list(type = spatial_type, adjacency = adjacency,
                    spatial_idx = spatial_idx)
-      if (spatial_type == "bym2") {
-        sc <- .bym2_component_scaling(adjacency)
-        spec$scale_factor <- sc$scale_factor
-        spec$node_prec <- sc$node_prec
-      }
+      if (spatial_type == "bym2") spec <- .bym2_spec_scaled(spec)
       if (spatial_type == "car_proper") {
         spec$rho_bounds <- compute_car_rho_bounds(adjacency)
       }

@@ -431,6 +431,20 @@ compute_bym2_scale <- function(adjacency) {
   sc
 }
 
+# A BYM2 field is the scaled one (Riebler et al. 2016) whichever way the spec
+# arrived: a bare list carrying no `scale_factor` takes the per-component
+# scaling spatial_bym2() computes. A stated `scale_factor` is the caller's
+# single scale for the whole graph and is left as it is.
+#' @keywords internal
+.bym2_spec_scaled <- function(spec, adjacency = spec$adjacency) {
+  if (is.null(spec$scale_factor)) {
+    sc <- .bym2_component_scaling(adjacency)
+    spec$scale_factor <- sc$scale_factor
+    spec$node_prec <- sc$node_prec
+  }
+  spec
+}
+
 #' Print method for tulpa_spatial
 #'
 #' @param x A tulpa_spatial object

@@ -724,6 +724,14 @@ tulpa_gibbs <- function(y, n_trials, X, group, n_groups,
                  n_groups, min(grp_i), max(grp_i)), call. = FALSE)
   }
 
+  # The completed spec is the one the fit carries, so every reader of the BYM2
+  # field (posterior_predict, the linear-predictor reads) applies the same scale
+  # the kernel sampled under.
+  if (!is.null(spatial$adjacency) &&
+      identical(.areal_gibbs_type(tolower(spatial$type %||% "")), "bym2")) {
+    spatial <- .bym2_spec_scaled(spatial)
+  }
+
   res <- if (!is.null(spatial)) {
     dispatch_gibbs_spatial(
       y = y, n_trials = vd$n_trials,
