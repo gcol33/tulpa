@@ -663,8 +663,10 @@
 # of 0.45^2 = 0.2025 (`test-posterior-predict-phi-axis.R`).
 #' @keywords internal
 .tulpa_phi_draws <- function(object, proc, cells, S, rows = NULL) {
-  phi <- object[["phi_draws"]]
-  if (!is.null(rows) && !is.null(phi)) return(as.numeric(phi[rows]))
+  if (!is.null(rows)) {
+    phi <- .sampled_phi(object, proc$family)
+    if (!is.null(phi)) return(as.numeric(phi[rows]))
+  }
   # `.validate_family_phi()` admits only a positive finite scalar at every
   # door, so the no-axis answer is S copies of one number and the callers'
   # `phi[s]` is the scalar expression it replaces, value for value.
@@ -874,7 +876,7 @@
     eta <- eta + .re_new_group_eta(object, des, keep, nrow(eta), sel)
   }
 
-  if (!is.null(object[["phi_draws"]])) {
+  if (!is.null(object[["phi_summary"]]) || !is.null(object[["phi_draws"]])) {
     attr(eta, "draw_rows") <- keep
   }
   if (!is.null(zi_nm)) {

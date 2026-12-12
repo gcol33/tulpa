@@ -50,11 +50,8 @@ diagnostics from the underlying chain.
 \description{
 Bayesian counterpart to \code{\link[=tulpa_laplace_beta]{tulpa_laplace_beta()}}. Routes the Beta GLM
 through tulpa's full NUTS backend via the generic \code{LikelihoodSpec}
-interface, sampling the precision \code{phi} jointly with the regression
-coefficients on the log scale. NUTS performs exact marginalisation
-over \code{phi}, replacing the Brent outer-opt in \code{\link[=tulpa_laplace_beta]{tulpa_laplace_beta()}}
-and the deterministic nested-Laplace grid that would otherwise
-integrate over the Beta dispersion.
+interface. NUTS samples the log precision and regression coefficients
+jointly. The coefficient draws include uncertainty in the precision.
 
 Mean-precision parameterisation, default logit link:
 \code{y_i ~ Beta(mu_i * phi, (1 - mu_i) * phi)} with

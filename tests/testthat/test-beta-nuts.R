@@ -1,3 +1,11 @@
+test_that("a covariate named log_phi is distinct from the sampled precision", {
+  draws <- cbind(log_phi = 1:3, log_phi = log(c(7, 9, 6)))
+  fit <- tulpa:::.nuts_attach_phi(list(draws = draws), "beta")
+  expect_equal(fit$phi_draws, c(7, 9, 6))
+  expect_equal(tulpa:::.tulpa_phi_draws(fit, list(family = "beta"), NULL,
+                                         2L, c(3L, 1L)), c(6, 7))
+})
+
 test_that("tulpa_nuts_beta rejects y outside (0, 1)", {
   X <- cbind(1, runif(5))
   expect_error(

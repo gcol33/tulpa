@@ -250,7 +250,7 @@ VarCorr <- function(x, sigma = 1, ...) UseMethod("VarCorr")
 .varcorr_residual <- function(object) {
   if (!identical(.family_base(object$family), "gaussian") &&
       !.family_reads_bounds(object$family)) return(NULL)
-  draws <- object[["phi_draws"]]
+  draws <- .sampled_phi(object, object$family)
   if (length(draws)) {
     return(data.frame(term = "Residual", coef = NA_character_,
                       sd = mean(sqrt(draws)), source = "sampled"))

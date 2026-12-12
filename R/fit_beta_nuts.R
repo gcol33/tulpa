@@ -3,11 +3,8 @@
 #' @description
 #' Bayesian counterpart to [tulpa_laplace_beta()]. Routes the Beta GLM
 #' through tulpa's full NUTS backend via the generic `LikelihoodSpec`
-#' interface, sampling the precision `phi` jointly with the regression
-#' coefficients on the log scale. NUTS performs exact marginalisation
-#' over `phi`, replacing the Brent outer-opt in [tulpa_laplace_beta()]
-#' and the deterministic nested-Laplace grid that would otherwise
-#' integrate over the Beta dispersion.
+#' interface. NUTS samples the log precision and regression coefficients
+#' jointly. The coefficient draws include uncertainty in the precision.
 #'
 #' Mean-precision parameterisation, default logit link:
 #' `y_i ~ Beta(mu_i * phi, (1 - mu_i) * phi)` with
@@ -91,19 +88,39 @@ tulpa_nuts_beta <- function(y, X,
   p <- ncol(X)
   res <- .nuts_name_fixed_effects(res, colnames(X), p)
 
-  log_phi_draws <- res$draws[, "log_phi"]
-  phi_draws     <- exp(log_phi_draws)
-  res$phi_draws <- phi_draws
-  res$phi_summary <- c(
-    mean   = mean(phi_draws),
-    median = stats::median(phi_draws),
-    q05    = unname(stats::quantile(phi_draws, 0.05)),
-    q95    = unname(stats::quantile(phi_draws, 0.95))
-  )
+  res <- .nuts_attach_phi(res, "beta")
 
   .finalize_fit(res, backend = "hmc_beta_nuts", draws_kind = "chain",
                n_fixed = p, fixed_names = colnames(res$draws)[seq_len(p)],
                param_names = colnames(res$draws),
                data = list(y = y, model_matrix = X, family = "beta",
                           phi = unname(res$phi_summary["mean"])))
+}
+
+# The beta and SPDE samplers store log dispersion after the fixed effects.
+# A covariate may itself be named log_phi.
+.nuts_phi <- function(draws, family) {
+  idx <- which(colnames(draws) == "log_phi")
+  if (!length(idx)) stop("Missing log_phi in the dispersion sampler draws.", call. = FALSE)
+  natural <- exp(draws[, idx[length(idx)]])
+  list(natural = natural, phi = if (family == "gaussian") natural^2 else natural)
+}
+
+# The beta and SPDE fits record a natural-scale summary of a log coordinate.
+# Other samplers supply dispersion draws directly on the likelihood scale.
+.sampled_phi <- function(object, family) {
+  if (!is.null(object[["phi_summary"]])) return(.nuts_phi(object$draws, family)$phi)
+  object[["phi_draws"]]
+}
+
+.nuts_summary <- function(x) {
+  c(mean = mean(x), median = stats::median(x),
+    q05 = unname(stats::quantile(x, 0.05)), q95 = unname(stats::quantile(x, 0.95)))
+}
+
+.nuts_attach_phi <- function(res, family) {
+  dispersion <- .nuts_phi(res$draws, family)
+  res$phi_draws <- dispersion$phi
+  res$phi_summary <- .nuts_summary(dispersion$natural)
+  res
 }

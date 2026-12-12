@@ -90,6 +90,9 @@ test_that("SPDE scores pair each projected mesh field with its residual SD", {
     expect_equal(unname(pointwise_loglik(fit)), unname(ll))
     fit$phi_draws <- NULL
     expect_equal(unname(pointwise_loglik(fit)), unname(ll))
+    residual <- VarCorr(fit)
+    expect_equal(residual$sd[residual$term == "Residual"], mean(sd))
+    expect_identical(residual$source[residual$term == "Residual"], "sampled")
   }
 })
 

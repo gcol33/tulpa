@@ -385,29 +385,12 @@ tulpa_nuts_spde <- function(y, X, spatial,
   # meaning of phi is family-specific: residual SD (gaussian), shape
   # (gamma), size r (neg_binomial_2), precision (beta).
   if (family %in% c("gaussian", "gamma", "neg_binomial_2", "beta")) {
-    phi_draws <- exp(res$draws[, "log_phi"])
-    res$phi_draws <- if (family == "gaussian") phi_draws^2 else phi_draws
-    res$phi_summary <- c(
-      mean   = mean(phi_draws),
-      median = stats::median(phi_draws),
-      q05    = unname(stats::quantile(phi_draws, 0.05)),
-      q95    = unname(stats::quantile(phi_draws, 0.95))
-    )
+    res <- .nuts_attach_phi(res, family)
   }
 
   if (joint) {
-    res$range_summary <- c(
-      mean   = mean(res$range_draws),
-      median = stats::median(res$range_draws),
-      q05    = unname(stats::quantile(res$range_draws, 0.05)),
-      q95    = unname(stats::quantile(res$range_draws, 0.95))
-    )
-    res$sigma_summary <- c(
-      mean   = mean(res$sigma_draws),
-      median = stats::median(res$sigma_draws),
-      q05    = unname(stats::quantile(res$sigma_draws, 0.05)),
-      q95    = unname(stats::quantile(res$sigma_draws, 0.95))
-    )
+    res$range_summary <- .nuts_summary(res$range_draws)
+    res$sigma_summary <- .nuts_summary(res$sigma_draws)
   }
 
   res$beta_prior <- .normalize_beta_prior(beta_prior, p)
