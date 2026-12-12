@@ -50,18 +50,6 @@
 #
 # Skipped on CRAN: 30 joint BYM2 fits x 3 prior settings cost ~30-40s.
 
-.chain_adj_pp <- function(n_s) {
-    nbr <- lapply(seq_len(n_s),
-                  function(s) setdiff(c(s - 1L, s + 1L), c(0L, n_s + 1L)))
-    n_neighbors <- vapply(nbr, length, integer(1))
-    list(
-        adj_row_ptr = as.integer(c(0L, cumsum(n_neighbors))),
-        adj_col_idx = as.integer(unlist(nbr)) - 1L,
-        n_neighbors = as.integer(n_neighbors),
-        n_spatial_units = n_s
-    )
-}
-
 # d7-Cell-B-like simulator. Same shape as test-nested-laplace-joint-
 # alpha-ridge.R's local `.simulate_d7_cellB` but renamed to avoid name
 # collisions across the test files.
@@ -160,7 +148,7 @@ skip_on_cran()
 
 test_that("alpha hyperprior gently reduces small-n_pos bias without corrupting sigma (gcol33/tulpa#22)", {
     skip_on_cran()
-    adj   <- .chain_adj_pp(25L)
+    adj   <- .chain_csr(25L)
     # 50 seeds: the per-seed alpha median is high-variance (per-seed sd ~0.16),
     # so a small seed set gives an unstable geometric-bias baseline.
     seeds <- 7501:7550
@@ -241,7 +229,7 @@ test_that("alpha = 0 grid cell is not zeroed by the prior", {
     # surfacing as a +500% bias on alpha. One seed is enough to catch a
     # regression of the boundary.
     skip_on_cran()
-    adj <- .chain_adj_pp(25L)
+    adj <- .chain_csr(25L)
     sim <- .simulate_d7_pp(seed = 7501L, alpha_true = 0.0)
     arm_occ <- list(
         y = as.numeric(sim$occur), n_trials = rep(1L, sim$N),

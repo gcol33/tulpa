@@ -4,18 +4,9 @@
 # holds the ordinary fit -- the one that used every axis it was given -- silent
 # in all three.
 
-.axd_chain_adj <- function(n_s) {
-    nbr <- lapply(seq_len(n_s),
-                  function(s) setdiff(c(s - 1L, s + 1L), c(0L, n_s + 1L)))
-    nn <- vapply(nbr, length, integer(1))
-    list(adj_row_ptr = as.integer(c(0L, cumsum(nn))),
-         adj_col_idx = as.integer(unlist(nbr)) - 1L,
-         n_neighbors = as.integer(nn), n_spatial_units = n_s)
-}
-
 .axd_sim <- function(seed = 71L, n_s = 12L, N = 100L) {
     set.seed(seed)
-    adj <- .axd_chain_adj(n_s)
+    adj <- .chain_csr(n_s)
     sidx <- sample.int(n_s, N, replace = TRUE)
     phi <- as.numeric(scale(cumsum(rnorm(n_s, 0, 0.5))))
     X <- cbind(1, rnorm(N))

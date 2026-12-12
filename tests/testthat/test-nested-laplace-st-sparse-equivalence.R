@@ -21,21 +21,9 @@
 
 skip_on_cran()
 
-.chain_adj <- function(n_s) {
-    nbr <- lapply(seq_len(n_s),
-                  function(s) setdiff(c(s - 1L, s + 1L), c(0L, n_s + 1L)))
-    n_neighbors <- vapply(nbr, length, integer(1))
-    list(
-        adj_row_ptr = as.integer(c(0L, cumsum(n_neighbors))),
-        adj_col_idx = as.integer(unlist(nbr)) - 1L,
-        n_neighbors = as.integer(n_neighbors),
-        n_spatial_units = n_s
-    )
-}
-
 .sim_st_small <- function(seed = 42L, N = 200L, n_s = 20L, n_t = 8L) {
     set.seed(seed)
-    adj <- .chain_adj(n_s)
+    adj <- .chain_csr(n_s)
     s_idx <- sample(seq_len(n_s), N, replace = TRUE)
     t_idx <- sample(seq_len(n_t), N, replace = TRUE)
     x1 <- rnorm(N)

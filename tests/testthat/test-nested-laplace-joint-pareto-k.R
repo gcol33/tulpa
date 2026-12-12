@@ -15,18 +15,6 @@
 # Helpers                                                                      #
 # --------------------------------------------------------------------------- #
 
-.jpk_chain_adj <- function(n_s) {
-    nbr <- lapply(seq_len(n_s),
-                  function(s) setdiff(c(s - 1L, s + 1L), c(0L, n_s + 1L)))
-    n_neighbors <- vapply(nbr, length, integer(1))
-    list(
-        adj_row_ptr = as.integer(c(0L, cumsum(n_neighbors))),
-        adj_col_idx = as.integer(unlist(nbr)) - 1L,
-        n_neighbors = as.integer(n_neighbors),
-        n_spatial_units = n_s
-    )
-}
-
 # Two-arm fixture: binomial occupancy + gaussian positive sharing one spatial
 # field, the positive arm copying it with coefficient alpha_true.
 .jpk_sim <- function(N = 260, n_s = 24, sigma = 0.6, alpha_true = 1.0,
@@ -90,7 +78,7 @@
 
 test_that("control$k_refine / k_max_rounds validation (gcol33/tulpa#131)", {
     sim <- .jpk_sim(seed = 95)
-    adj <- .jpk_chain_adj(sim$n_s)
+    adj <- .chain_csr(sim$n_s)
     prior <- list(type = "icar", n_spatial_units = adj$n_spatial_units,
                   adj_row_ptr = adj$adj_row_ptr, adj_col_idx = adj$adj_col_idx,
                   n_neighbors = adj$n_neighbors, sigma_grid = c(0.4, 0.9))
@@ -259,7 +247,7 @@ test_that(".joint_pareto_k warns when k_tail_points exceeds the 20% cap", {
 test_that("control validation: k_bootstrap / k_tail_points / k_conf_bands", {
     skip_on_cran_budget()
     sim <- .jpk_sim(seed = 95)
-    adj <- .jpk_chain_adj(sim$n_s)
+    adj <- .chain_csr(sim$n_s)
     prior <- list(type = "icar", n_spatial_units = adj$n_spatial_units,
                   adj_row_ptr = adj$adj_row_ptr, adj_col_idx = adj$adj_col_idx,
                   n_neighbors = adj$n_neighbors, sigma_grid = c(0.4, 0.9))
@@ -282,7 +270,7 @@ test_that("control validation: k_bootstrap / k_tail_points / k_conf_bands", {
 test_that("control$k_quality validation rejects unknown levels", {
     skip_on_cran_budget()
     sim <- .jpk_sim(seed = 95)
-    adj <- .jpk_chain_adj(sim$n_s)
+    adj <- .chain_csr(sim$n_s)
     prior <- list(type = "icar", n_spatial_units = adj$n_spatial_units,
                   adj_row_ptr = adj$adj_row_ptr, adj_col_idx = adj$adj_col_idx,
                   n_neighbors = adj$n_neighbors, sigma_grid = c(0.4, 0.9))
@@ -386,7 +374,7 @@ test_that(".joint_pareto_k rises when the target is heavier than the proposal", 
 test_that("joint ICAR copy fit reports a finite outer Pareto-k-hat", {
     skip_if_not_slow()
     sim <- .jpk_sim(seed = 11)
-    adj <- .jpk_chain_adj(sim$n_s)
+    adj <- .chain_csr(sim$n_s)
     prior <- list(type = "icar", n_spatial_units = adj$n_spatial_units,
                   adj_row_ptr = adj$adj_row_ptr, adj_col_idx = adj$adj_col_idx,
                   n_neighbors = adj$n_neighbors, sigma_grid = c(0.4, 0.7, 1.1))
@@ -407,7 +395,7 @@ test_that("joint ICAR copy fit reports a finite outer Pareto-k-hat", {
 test_that("joint BYM2 copy fit reports a finite k-hat (log + logit + identity)", {
     skip_if_not_slow()
     sim <- .jpk_sim(seed = 21)
-    adj <- .jpk_chain_adj(sim$n_s)
+    adj <- .chain_csr(sim$n_s)
     prior <- list(type = "bym2", n_spatial_units = adj$n_spatial_units,
                   adj_row_ptr = adj$adj_row_ptr, adj_col_idx = adj$adj_col_idx,
                   n_neighbors = adj$n_neighbors, scale_factor = 1.0,
@@ -429,7 +417,7 @@ test_that("joint BYM2 copy fit reports a finite k-hat (log + logit + identity)",
 test_that("joint CAR_proper copy fit reports a finite outer k-hat", {
     skip_if_not_slow()
     sim <- .jpk_sim(seed = 31)
-    adj <- .jpk_chain_adj(sim$n_s)
+    adj <- .chain_csr(sim$n_s)
     prior <- list(type = "car_proper", n_spatial_units = adj$n_spatial_units,
                   adj_row_ptr = adj$adj_row_ptr, adj_col_idx = adj$adj_col_idx,
                   n_neighbors = adj$n_neighbors,
@@ -451,7 +439,7 @@ test_that("joint CAR_proper copy fit reports a finite outer k-hat", {
 test_that("joint multi-block (ICAR copy) reports a finite outer k-hat", {
     skip_if_not_slow()
     sim <- .jpk_sim(seed = 41)
-    adj <- .jpk_chain_adj(sim$n_s)
+    adj <- .chain_csr(sim$n_s)
     prior_multi <- list(list(
         type = "icar", n_spatial_units = adj$n_spatial_units,
         adj_row_ptr = adj$adj_row_ptr, adj_col_idx = adj$adj_col_idx,
@@ -474,7 +462,7 @@ test_that("joint multi-block (ICAR copy) reports a finite outer k-hat", {
 test_that("diagnose_k = FALSE skips k-hat and leaves modes unchanged", {
     skip_if_not_slow()
     sim <- .jpk_sim(seed = 51)
-    adj <- .jpk_chain_adj(sim$n_s)
+    adj <- .chain_csr(sim$n_s)
     prior <- list(type = "icar", n_spatial_units = adj$n_spatial_units,
                   adj_row_ptr = adj$adj_row_ptr, adj_col_idx = adj$adj_col_idx,
                   n_neighbors = adj$n_neighbors, sigma_grid = c(0.4, 0.9))
@@ -502,7 +490,7 @@ test_that("a sub-floor k_samples declines to NA without paying the solves", {
     # one of its inner solves and discard the result. The decline path costs no
     # more than diagnose_k = FALSE.
     sim <- .jpk_sim(seed = 71)
-    adj <- .jpk_chain_adj(sim$n_s)
+    adj <- .chain_csr(sim$n_s)
     prior <- list(type = "icar", n_spatial_units = adj$n_spatial_units,
                   adj_row_ptr = adj$adj_row_ptr, adj_col_idx = adj$adj_col_idx,
                   n_neighbors = adj$n_neighbors, sigma_grid = c(0.4, 0.9))
@@ -529,7 +517,7 @@ test_that("warm-start + capped diagnostic iters leave the k-hat unchanged", {
     # k-hat is unchanged. Compare the capped path against an uncapped reference
     # built by overriding the cap to the full iteration budget.
     sim <- .jpk_sim(seed = 73)
-    adj <- .jpk_chain_adj(sim$n_s)
+    adj <- .chain_csr(sim$n_s)
     prior <- list(type = "icar", n_spatial_units = adj$n_spatial_units,
                   adj_row_ptr = adj$adj_row_ptr, adj_col_idx = adj$adj_col_idx,
                   n_neighbors = adj$n_neighbors, sigma_grid = c(0.4, 0.8, 1.2))
@@ -562,7 +550,7 @@ test_that("parallel diagnostic IS re-solves leave the k-hat unchanged (single-bl
     # diagnostic to numerical noise (same RNG seed for the IS draws).
     n_outer <- max(2L, min(4L, parallel::detectCores() - 1L))
     sim <- .jpk_sim(seed = 83)
-    adj <- .jpk_chain_adj(sim$n_s)
+    adj <- .chain_csr(sim$n_s)
     prior <- list(type = "icar", n_spatial_units = adj$n_spatial_units,
                   adj_row_ptr = adj$adj_row_ptr, adj_col_idx = adj$adj_col_idx,
                   n_neighbors = adj$n_neighbors, sigma_grid = c(0.4, 0.8, 1.2))
@@ -588,7 +576,7 @@ test_that("parallel diagnostic IS re-solves leave the k-hat unchanged (multi-blo
                 "needs multi-core to exercise the parallel diagnostic path")
     n_outer <- max(2L, min(4L, parallel::detectCores() - 1L))
     sim <- .jpk_sim(seed = 87)
-    adj <- .jpk_chain_adj(sim$n_s)
+    adj <- .chain_csr(sim$n_s)
     prior_multi <- list(list(
         type = "icar", n_spatial_units = adj$n_spatial_units,
         adj_row_ptr = adj$adj_row_ptr, adj_col_idx = adj$adj_col_idx,
@@ -614,7 +602,7 @@ test_that("parallel diagnostic IS re-solves leave the k-hat unchanged (multi-blo
 test_that("diagnose_k does not perturb the global RNG state", {
     skip_if_not_slow()
     sim <- .jpk_sim(seed = 61)
-    adj <- .jpk_chain_adj(sim$n_s)
+    adj <- .chain_csr(sim$n_s)
     prior <- list(type = "icar", n_spatial_units = adj$n_spatial_units,
                   adj_row_ptr = adj$adj_row_ptr, adj_col_idx = adj$adj_col_idx,
                   n_neighbors = adj$n_neighbors, sigma_grid = c(0.4, 0.9))
@@ -629,7 +617,7 @@ test_that("diagnose_k does not perturb the global RNG state", {
 test_that("the bootstrap diagnostic carries the per-arm uncertainty (multi-block by_arm)", {
     skip_if_not_slow()
     sim <- .jpk_sim(seed = 92)
-    adj <- .jpk_chain_adj(sim$n_s)
+    adj <- .chain_csr(sim$n_s)
     prior_multi <- list(list(
         type = "icar", n_spatial_units = adj$n_spatial_units,
         adj_row_ptr = adj$adj_row_ptr, adj_col_idx = adj$adj_col_idx,
@@ -655,7 +643,7 @@ test_that("the bootstrap diagnostic carries the per-arm uncertainty (multi-block
 test_that("the bootstrap diagnostic does not perturb the global RNG state", {
     skip_if_not_slow()
     sim <- .jpk_sim(seed = 93)
-    adj <- .jpk_chain_adj(sim$n_s)
+    adj <- .chain_csr(sim$n_s)
     prior <- list(type = "icar", n_spatial_units = adj$n_spatial_units,
                   adj_row_ptr = adj$adj_row_ptr, adj_col_idx = adj$adj_col_idx,
                   n_neighbors = adj$n_neighbors, sigma_grid = c(0.4, 0.9))
@@ -746,7 +734,7 @@ test_that("the bootstrap k-hat is reproducible (RNG restored on exit)", {
 test_that("control end to end carries the bootstrap uncertainty fields", {
     skip_if_not_slow()
     sim <- .jpk_sim(seed = 96)
-    adj <- .jpk_chain_adj(sim$n_s)
+    adj <- .chain_csr(sim$n_s)
     prior <- list(type = "icar", n_spatial_units = adj$n_spatial_units,
                   adj_row_ptr = adj$adj_row_ptr, adj_col_idx = adj$adj_col_idx,
                   n_neighbors = adj$n_neighbors, sigma_grid = c(0.4, 0.7, 1.1))
@@ -765,7 +753,7 @@ test_that("control end to end carries the bootstrap uncertainty fields", {
 test_that("k_quality = none disables the diagnostic and reports no verdict", {
     skip_if_not_slow()
     sim <- .jpk_sim(seed = 97)
-    adj <- .jpk_chain_adj(sim$n_s)
+    adj <- .chain_csr(sim$n_s)
     prior <- list(type = "icar", n_spatial_units = adj$n_spatial_units,
                   adj_row_ptr = adj$adj_row_ptr, adj_col_idx = adj$adj_col_idx,
                   n_neighbors = adj$n_neighbors, sigma_grid = c(0.4, 0.9))
@@ -781,7 +769,7 @@ test_that("k_quality = none disables the diagnostic and reports no verdict", {
 test_that("k_quality reports an honest reached / best / reason quartet", {
     skip_if_not_slow()
     sim <- .jpk_sim(seed = 96)
-    adj <- .jpk_chain_adj(sim$n_s)
+    adj <- .chain_csr(sim$n_s)
     prior <- list(type = "icar", n_spatial_units = adj$n_spatial_units,
                   adj_row_ptr = adj$adj_row_ptr, adj_col_idx = adj$adj_col_idx,
                   n_neighbors = adj$n_neighbors, sigma_grid = c(0.4, 0.7, 1.1))
@@ -818,7 +806,7 @@ test_that("refinement goes first, and a precision miss survives its exhaustion (
     # A small draw budget keeps the bootstrap CI wide enough for the precision
     # miss to be the live case.
     sim <- .jpk_sim(seed = 41)
-    adj <- .jpk_chain_adj(sim$n_s)
+    adj <- .chain_csr(sim$n_s)
     prior <- list(type = "icar", n_spatial_units = adj$n_spatial_units,
                   adj_row_ptr = adj$adj_row_ptr, adj_col_idx = adj$adj_col_idx,
                   n_neighbors = adj$n_neighbors, sigma_grid = c(0.3, 0.5, 0.8))
@@ -856,7 +844,7 @@ test_that("refinement goes first, and a precision miss survives its exhaustion (
 test_that("k_quality_k_trace records the chase round by round (gcol33/tulpa#131)", {
     skip_on_cran()
     sim <- .jpk_sim(seed = 95)
-    adj <- .jpk_chain_adj(sim$n_s)
+    adj <- .chain_csr(sim$n_s)
     prior <- list(type = "icar", n_spatial_units = adj$n_spatial_units,
                   adj_row_ptr = adj$adj_row_ptr, adj_col_idx = adj$adj_col_idx,
                   n_neighbors = adj$n_neighbors, sigma_grid = c(0.4, 0.9))
@@ -880,7 +868,7 @@ test_that("k_refine = 'grid' refines the integration grid driven by bad k and lo
     # SD 0.35 (sigma near 0.29), so the declared nodes sit 2.5 to 5 posterior
     # SDs below it.
     sim <- .jpk_sim(seed = 21, sigma = 1.2)
-    adj <- .jpk_chain_adj(sim$n_s)
+    adj <- .chain_csr(sim$n_s)
     prior <- list(type = "icar", n_spatial_units = adj$n_spatial_units,
                   adj_row_ptr = adj$adj_row_ptr, adj_col_idx = adj$adj_col_idx,
                   n_neighbors = adj$n_neighbors, sigma_grid = c(0.05, 0.08, 0.12))
@@ -938,7 +926,7 @@ test_that("the outer k-hat target is the density the grid integrates, copy slab 
     # exponential slab in its quadrature weights and is read on `identity`, so
     # a target without that measure drifts linearly in alpha.
     sim <- .jpk_sim(seed = 21, sigma = 1.2)
-    adj <- .jpk_chain_adj(sim$n_s)
+    adj <- .chain_csr(sim$n_s)
     prior <- list(type = "icar", n_spatial_units = adj$n_spatial_units,
                   adj_row_ptr = adj$adj_row_ptr, adj_col_idx = adj$adj_col_idx,
                   n_neighbors = adj$n_neighbors,

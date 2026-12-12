@@ -22,16 +22,6 @@
 
 skip_on_cran()
 
-.chain_adj_svc <- function(n_s) {
-    nbr <- lapply(seq_len(n_s),
-                  function(s) setdiff(c(s - 1L, s + 1L), c(0L, n_s + 1L)))
-    nn <- vapply(nbr, length, integer(1))
-    list(adj_row_ptr = as.integer(c(0L, cumsum(nn))),
-         adj_col_idx = as.integer(unlist(nbr)) - 1L,
-         n_neighbors = as.integer(nn),
-         n_spatial_units = n_s)
-}
-
 # --------------------------------------------------------------------------- #
 # (1) FD gate                                                                 #
 # --------------------------------------------------------------------------- #
@@ -39,7 +29,7 @@ skip_on_cran()
 test_that("joint log-posterior gradient matches central FD with areal svc_weight", {
     set.seed(11)
     n_s <- 8L
-    adj <- .chain_adj_svc(n_s)
+    adj <- .chain_csr(n_s)
 
     N1 <- 25L
     N2 <- 30L
@@ -134,7 +124,7 @@ test_that("joint log-posterior gradient matches central FD with areal svc_weight
 test_that("svc_weight of all ones reproduces the no-svc joint fit", {
     set.seed(21)
     n_s <- 12L
-    adj <- .chain_adj_svc(n_s)
+    adj <- .chain_csr(n_s)
     N1 <- 200L; N2 <- 200L
     s1 <- sample.int(n_s, N1, replace = TRUE)
     s2 <- sample.int(n_s, N2, replace = TRUE)
@@ -192,7 +182,7 @@ test_that("svc_weight of all ones reproduces the no-svc joint fit", {
 test_that("areal svc_weight recovers a per-row-weighted field; ignoring it is worse", {
     set.seed(31)
     n_s <- 30L
-    adj <- .chain_adj_svc(n_s)
+    adj <- .chain_csr(n_s)
 
     f <- cumsum(rnorm(n_s)); f <- (f - mean(f)); f <- f / sd(f)
     sigma_true <- 1.2
@@ -274,7 +264,7 @@ test_that("areal svc_weight recovers a per-row-weighted field; ignoring it is wo
 test_that("bad svc_weight lengths error before the C++ entry", {
     set.seed(41)
     n_s <- 10L
-    adj <- .chain_adj_svc(n_s)
+    adj <- .chain_csr(n_s)
     N <- 40L
     s <- sample.int(n_s, N, replace = TRUE)
     X <- cbind(1, rnorm(N))

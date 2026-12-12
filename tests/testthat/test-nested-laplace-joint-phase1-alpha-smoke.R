@@ -33,18 +33,6 @@
 
 skip_on_cran()
 
-.phase1_chain_adj <- function(n_s) {
-    nbr <- lapply(seq_len(n_s),
-                  function(s) setdiff(c(s - 1L, s + 1L), c(0L, n_s + 1L)))
-    n_neighbors <- vapply(nbr, length, integer(1))
-    list(
-        adj_row_ptr     = as.integer(c(0L, cumsum(n_neighbors))),
-        adj_col_idx     = as.integer(unlist(nbr)) - 1L,
-        n_neighbors     = as.integer(n_neighbors),
-        n_spatial_units = n_s
-    )
-}
-
 # Two-arm BYM2 simulator with explicit (sigma, alpha) truth on the copy arm.
 .phase1_sim_joint <- function(seed, n_sites, N1, N2,
                               sigma_true, alpha_true, rho_b = 0.7,
@@ -78,7 +66,7 @@ test_that("(sigma, alpha) reparam recovers sigma/alpha across alpha in {0, 1, 2}
     n_sites <- 25L
     N1      <- 400L
     N2      <- 400L
-    adj     <- .phase1_chain_adj(n_sites)
+    adj     <- .chain_csr(n_sites)
 
     sigma_grid <- c(0.3, 0.6, 1.0)
     alpha_grid <- c(0, 0.5, 1.0, 1.5, 2.0, 2.5)

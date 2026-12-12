@@ -149,20 +149,10 @@ test_that("a per-block entry naming a block with no such axis is refused", {
 # Two independent shared ICAR fields on a chain graph, each copied onto arm 2
 # with its own alpha axis -- the shape a cover model with a weighted trend
 # builds, and the configuration the first-block fold silently narrowed.
-hpb_chain_adj <- function(n_s) {
-    nbr <- lapply(seq_len(n_s),
-                  function(s) setdiff(c(s - 1L, s + 1L), c(0L, n_s + 1L)))
-    nn <- vapply(nbr, length, integer(1))
-    list(adj_row_ptr = as.integer(c(0L, cumsum(nn))),
-         adj_col_idx = as.integer(unlist(nbr)) - 1L,
-         n_neighbors = as.integer(nn),
-         n_spatial_units = n_s)
-}
-
 hpb_two_copy_fixture <- function(seed = 1L) {
     set.seed(seed)
     n_s <- 30L
-    adj <- hpb_chain_adj(n_s)
+    adj <- .chain_csr(n_s)
     f1 <- cumsum(rnorm(n_s)); f1 <- (f1 - mean(f1)) / sd(f1)
     f2 <- cumsum(rnorm(n_s)); f2 <- (f2 - mean(f2)) / sd(f2)
     N <- 200L

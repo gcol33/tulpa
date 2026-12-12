@@ -12,20 +12,10 @@
 # modes. The outer Pareto-k diagnostic is attached after those and changes none
 # of them, so the fits run with `diagnose_k = FALSE`.
 
-.chain_adj_copy <- function(n_s) {
-    nbr <- lapply(seq_len(n_s),
-                  function(s) setdiff(c(s - 1L, s + 1L), c(0L, n_s + 1L)))
-    nn <- vapply(nbr, length, integer(1))
-    list(adj_row_ptr = as.integer(c(0L, cumsum(nn))),
-         adj_col_idx = as.integer(unlist(nbr)) - 1L,
-         n_neighbors = as.integer(nn),
-         n_spatial_units = n_s)
-}
-
 test_that("copy on an unsupported block type (lf) errors", {
     set.seed(17)
     n_s <- 10L
-    adj <- .chain_adj_copy(n_s)
+    adj <- .chain_csr(n_s)
     N <- 40L
     s <- sample.int(n_s, N, replace = TRUE)
     X <- cbind(1, rnorm(N))
@@ -62,7 +52,7 @@ test_that("duplicate copy block targets error", {
     skip_on_cran_budget()
     set.seed(7)
     n_s <- 10L
-    adj <- .chain_adj_copy(n_s)
+    adj <- .chain_csr(n_s)
     N <- 40L
     s <- sample.int(n_s, N, replace = TRUE)
     X <- cbind(1, rnorm(N))
@@ -95,7 +85,7 @@ test_that("joint multi-block recovers TWO coupled ICAR fields (list-of-specs cop
     skip_on_cran()
     set.seed(1)
     n_s <- 60L
-    adj <- .chain_adj_copy(n_s)
+    adj <- .chain_csr(n_s)
 
     # Two independent smooth fields over the chain, centered + unit-scaled.
     f1 <- cumsum(rnorm(n_s, 0, 1)); f1 <- (f1 - mean(f1)); f1 <- f1 / sd(f1)

@@ -4,18 +4,9 @@
 # eta on the latent vector [beta, ICAR, RW1]; `constr` the two fields' level
 # rows (1-based latent indices).
 
-.st_icar_chain_adj <- function(n_s) {
-  nbr <- lapply(seq_len(n_s),
-                function(s) setdiff(c(s - 1L, s + 1L), c(0L, n_s + 1L)))
-  list(adj_row_ptr = as.integer(c(0L, cumsum(lengths(nbr)))),
-       adj_col_idx = as.integer(unlist(nbr)) - 1L,
-       n_neighbors = as.integer(lengths(nbr)),
-       n_spatial_units = n_s)
-}
-
 .st_icar_fixture <- function(n_s, n_t, N, seed) {
   set.seed(seed)
-  adj <- .st_icar_chain_adj(n_s)
+  adj <- .chain_csr(n_s)
   s_idx <- sample.int(n_s, N, replace = TRUE)
   t_idx <- sample.int(n_t, N, replace = TRUE)
   X <- cbind(1, rnorm(N))

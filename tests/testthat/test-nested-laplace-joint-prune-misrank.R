@@ -20,18 +20,6 @@
 
 skip_on_cran()
 
-.mr_chain_adj <- function(n_s) {
-    nbr <- lapply(seq_len(n_s),
-                  function(s) setdiff(c(s - 1L, s + 1L), c(0L, n_s + 1L)))
-    n_neighbors <- vapply(nbr, length, integer(1))
-    list(
-        adj_row_ptr     = as.integer(c(0L, cumsum(n_neighbors))),
-        adj_col_idx     = as.integer(unlist(nbr)) - 1L,
-        n_neighbors     = as.integer(n_neighbors),
-        n_spatial_units = n_s
-    )
-}
-
 # Strong, smooth spatial field so the inner latent mode depends strongly on
 # (sigma, rho); tight Gaussian positive arm so the field is pinned hard and the
 # inner mode at the true cell is far from where a distant pilot would suggest.
@@ -56,7 +44,7 @@ skip_on_cran()
 }
 
 .mr_fit <- function(sim, prune, prune_tol = 1e-3, n_threads_outer = 1L) {
-    adj <- .mr_chain_adj(sim$n_s)
+    adj <- .chain_csr(sim$n_s)
     arm_occ <- list(
         y = as.numeric(sim$occur), n_trials = rep(1L, sim$N),
         X = sim$Xocc, spatial_idx = sim$spatial_idx,

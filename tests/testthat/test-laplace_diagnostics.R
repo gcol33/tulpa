@@ -13,15 +13,6 @@
 # Fixtures                                                                     #
 # --------------------------------------------------------------------------- #
 
-.rel_chain_adj <- function(n_s) {
-  nbr <- lapply(seq_len(n_s),
-                function(s) setdiff(c(s - 1L, s + 1L), c(0L, n_s + 1L)))
-  nn <- vapply(nbr, length, integer(1))
-  list(adj_row_ptr = as.integer(c(0L, cumsum(nn))),
-       adj_col_idx = as.integer(unlist(nbr)) - 1L,
-       n_neighbors = as.integer(nn), n_spatial_units = n_s)
-}
-
 # Two-arm joint fixture: binomial occupancy + gaussian positive sharing one
 # ICAR field, the positive arm copying it with coefficient alpha.
 .rel_sim <- function(N = 260, n_s = 24, sigma = 0.6, alpha_true = 1.0, seed = 7) {
@@ -60,7 +51,7 @@
 }
 
 .rel_prior <- function(sim, sigma_grid = c(0.4, 0.9)) {
-  adj <- .rel_chain_adj(sim$n_s)
+  adj <- .chain_csr(sim$n_s)
   list(type = "icar", n_spatial_units = adj$n_spatial_units,
        adj_row_ptr = adj$adj_row_ptr, adj_col_idx = adj$adj_col_idx,
        n_neighbors = adj$n_neighbors, sigma_grid = sigma_grid)

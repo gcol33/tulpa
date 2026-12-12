@@ -17,18 +17,6 @@
 # Tiny 1D-chain adjacency in CSR (0-based) — keeps the BYM2 prior well-defined.
 skip_on_cran()
 
-.chain_adj <- function(n_s) {
-    nbr <- lapply(seq_len(n_s),
-                  function(s) setdiff(c(s - 1L, s + 1L), c(0L, n_s + 1L)))
-    n_neighbors <- vapply(nbr, length, integer(1))
-    list(
-        adj_row_ptr = as.integer(c(0L, cumsum(n_neighbors))),
-        adj_col_idx = as.integer(unlist(nbr)) - 1L,
-        n_neighbors = as.integer(n_neighbors),
-        n_spatial_units = n_s
-    )
-}
-
 .simulate_joint <- function(N = 200, n_s = 25, sigma = 0.6, rho = 0.7,
                             alpha_true = 1.0,
                             beta_occ = c(-0.3, 0.5),
@@ -75,7 +63,7 @@ skip_on_cran()
 test_that("joint BYM2 with alpha = 0 leaves beta_occ unchanged from single-arm", {
     skip_on_cran()
     sim <- .simulate_joint(N = 300, n_s = 30, alpha_true = 0.0, seed = 42)
-    adj <- .chain_adj(sim$n_s)
+    adj <- .chain_csr(sim$n_s)
 
     arm_occ <- list(
         y = as.numeric(sim$occur), n_trials = rep(1L, sim$N),
@@ -141,7 +129,7 @@ test_that("joint BYM2 recovers per-arm betas and locates the alpha mode", {
     skip_on_cran()
     sim <- .simulate_joint(N = 400, n_s = 40, sigma = 0.6, rho = 0.7,
                            alpha_true = 1.0, seed = 99)
-    adj <- .chain_adj(sim$n_s)
+    adj <- .chain_csr(sim$n_s)
 
     arm_occ <- list(
         y = as.numeric(sim$occur), n_trials = rep(1L, sim$N),
@@ -208,7 +196,7 @@ test_that("joint BYM2 with gaussian copy arm prefers alpha = alpha_true at true 
     sim <- .simulate_joint(N = 300, n_s = 25,
                             sigma = 0.6, rho = 0.7,
                             alpha_true = 1.0, sd_pos = 0.3, seed = 50101)
-    adj <- .chain_adj(sim$n_s)
+    adj <- .chain_csr(sim$n_s)
 
     arm_occ <- list(
         y = as.numeric(sim$occur), n_trials = rep(1L, sim$N),

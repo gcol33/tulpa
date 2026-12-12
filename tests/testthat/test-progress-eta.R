@@ -22,16 +22,6 @@
 
 skip_on_cran()
 
-.chain_adj_115 <- function(n_s) {
-  nbr <- lapply(seq_len(n_s),
-                function(s) setdiff(c(s - 1L, s + 1L), c(0L, n_s + 1L)))
-  n_neighbors <- vapply(nbr, length, integer(1))
-  list(adj_row_ptr = as.integer(c(0L, cumsum(n_neighbors))),
-       adj_col_idx = as.integer(unlist(nbr)) - 1L,
-       n_neighbors = as.integer(n_neighbors),
-       n_spatial_units = n_s)
-}
-
 # A joint occu+cover nested-Laplace fit with a deliberately wide outer grid
 # (5 sigma x 5 alpha = 25 cells) so the parallel region completes several cells
 # on the master thread. `progress.every = 1` + `progress.throttle = 0` emit on
@@ -40,7 +30,7 @@ skip_on_cran()
 .fit_joint_115 <- function(n_threads_outer, seed = 11L) {
   set.seed(seed)
   N <- 160L; n_s <- 16L
-  adj <- .chain_adj_115(n_s)
+  adj <- .chain_csr(n_s)
   spatial_idx <- sample.int(n_s, N, replace = TRUE)
   rw  <- cumsum(rnorm(n_s, 0, 1 / sqrt(n_s)))
   phi <- rw - mean(rw)

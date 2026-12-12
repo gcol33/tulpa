@@ -12,18 +12,6 @@
 #   (4) prune_tol = 0 with prune = TRUE is bitwise the no-prune path:
 #       cheap-pass output is filled but no cell is pruned.
 
-.chain_adj <- function(n_s) {
-    nbr <- lapply(seq_len(n_s),
-                  function(s) setdiff(c(s - 1L, s + 1L), c(0L, n_s + 1L)))
-    n_neighbors <- vapply(nbr, length, integer(1))
-    list(
-        adj_row_ptr     = as.integer(c(0L, cumsum(n_neighbors))),
-        adj_col_idx    = as.integer(unlist(nbr)) - 1L,
-        n_neighbors    = as.integer(n_neighbors),
-        n_spatial_units = n_s
-    )
-}
-
 .sim_joint_bym2 <- function(seed) {
     set.seed(seed)
     N <- 400L; n_s <- 60L
@@ -47,7 +35,7 @@
 # Pareto-k diagnostic runs, so these fits leave it off.
 .fit_joint_prune <- function(sim, prune, prune_tol = 1e-3,
                               n_threads_outer = 1L, screen_iters = NULL) {
-    adj <- .chain_adj(sim$n_s)
+    adj <- .chain_csr(sim$n_s)
     arm_occ <- list(
         y = as.numeric(sim$occur), n_trials = rep(1L, sim$N),
         X = sim$Xocc, spatial_idx = sim$spatial_idx,
@@ -142,7 +130,7 @@ test_that("a per-cell warm-started batch solves the same cells in parallel", {
     skip_on_cran()
     sim <- .sim_joint_bym2(8101L)
     fit_k <- function(kt) {
-        adj <- .chain_adj(sim$n_s)
+        adj <- .chain_csr(sim$n_s)
         tulpa_nested_laplace_joint(
             responses = list(occ = list(
                 y = as.numeric(sim$occur), n_trials = rep(1L, sim$N),

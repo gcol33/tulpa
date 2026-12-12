@@ -15,16 +15,6 @@
 # DENSE_BASIS (hsgp), INDEXED_MULTI (mcar), BILINEAR_FACTOR (lf), against the
 # INDEXED_SINGLE (icar) the gate already had.
 
-.gk_chain_adj <- function(n_s) {
-    nbr <- lapply(seq_len(n_s),
-                  function(s) setdiff(c(s - 1L, s + 1L), c(0L, n_s + 1L)))
-    nn <- vapply(nbr, length, integer(1))
-    list(adj_row_ptr = as.integer(c(0L, cumsum(nn))),
-         adj_col_idx = as.integer(unlist(nbr)) - 1L,
-         n_neighbors = as.integer(nn),
-         n_spatial_units = n_s)
-}
-
 .gk_arms <- function(N = c(24L, 28L), p = 2L, seed = 11L) {
     set.seed(seed)
     arms <- lapply(N, function(n) {
@@ -78,7 +68,7 @@
 # --------------------------------------------------------------------------
 
 .gk_icar <- function(arms_norm, n_s = 8L) {
-    adj <- .gk_chain_adj(n_s)
+    adj <- .chain_csr(n_s)
     idx <- lapply(arms_norm, function(a) sample.int(n_s, length(a$y), TRUE))
     list(spec = c(list(type = "icar", spatial_idx = idx,
                        sigma_grid = c(0.6, 0.9)), adj),
@@ -103,7 +93,7 @@
 
 .gk_mcar <- function(arms_norm, n_s = 6L, n_fields = 2L) {
     # INDEXED_MULTI: each observation reads one cell of each of n_fields fields.
-    adj <- .gk_chain_adj(n_s)
+    adj <- .chain_csr(n_s)
     idx <- lapply(arms_norm, function(a) sample.int(n_s, length(a$y), TRUE))
     fw <- lapply(seq_len(n_fields), function(f)
         lapply(arms_norm, function(a) {

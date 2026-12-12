@@ -13,21 +13,9 @@
 
 skip_on_cran()
 
-.chain_adj_if <- function(n_s) {
-    nbr <- lapply(seq_len(n_s),
-                  function(s) setdiff(c(s - 1L, s + 1L), c(0L, n_s + 1L)))
-    n_neighbors <- vapply(nbr, length, integer(1))
-    list(
-        adj_row_ptr = as.integer(c(0L, cumsum(n_neighbors))),
-        adj_col_idx = as.integer(unlist(nbr)) - 1L,
-        n_neighbors = as.integer(n_neighbors),
-        n_spatial_units = n_s
-    )
-}
-
 .if_fixture <- function(seed = 71L, n_s = 18L, N1 = 120L, N2 = 100L) {
     set.seed(seed)
-    adj <- .chain_adj_if(n_s)
+    adj <- .chain_csr(n_s)
     rw <- cumsum(rnorm(n_s, 0, 0.6 / sqrt(n_s)))
     phi_s <- rw - mean(rw)
     s1 <- sample.int(n_s, N1, replace = TRUE)

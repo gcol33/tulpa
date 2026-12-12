@@ -30,16 +30,6 @@
 # makes. A red in the exact block alone locates the overstatement in the header
 # rather than in the fit.
 
-.nlb_chain_adj <- function(n_s) {
-  nbr <- lapply(seq_len(n_s),
-                function(s) setdiff(c(s - 1L, s + 1L), c(0L, n_s + 1L)))
-  n_neighbors <- vapply(nbr, length, integer(1))
-  list(adj_row_ptr     = as.integer(c(0L, cumsum(n_neighbors))),
-       adj_col_idx     = as.integer(unlist(nbr)) - 1L,
-       n_neighbors     = as.integer(n_neighbors),
-       n_spatial_units = n_s)
-}
-
 # --------------------------------------------------------------------------- #
 # Fixture 1: single-arm coupled Bernoulli, B species over one shared design    #
 # --------------------------------------------------------------------------- #
@@ -58,7 +48,7 @@
        X = cbind(intercept = 1, x = x),
        spatial_idx = spatial_idx,
        y = matrix(y, nrow = N, ncol = n_batch),
-       adj = .nlb_chain_adj(n_s))
+       adj = .chain_csr(n_s))
 }
 
 .nlb_bern_arm <- function(sim, y) {
@@ -309,7 +299,7 @@ test_that("a grid batch refuses fits that do not share a design", {
   }
   list(n_s = n_s, N = N, n_batch = n_batch,
        X = cbind(intercept = 1, x = x), spatial_idx = spatial_idx,
-       y_a = draw(1), y_b = draw(-1), adj = .nlb_chain_adj(n_s))
+       y_a = draw(1), y_b = draw(-1), adj = .chain_csr(n_s))
 }
 
 .nlb_wg_arms <- function(sim, s) {

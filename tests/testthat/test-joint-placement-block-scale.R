@@ -1,13 +1,4 @@
 
-.bs_chain_adj <- function(n_s) {
-    nbr <- lapply(seq_len(n_s),
-                  function(s) setdiff(c(s - 1L, s + 1L), c(0L, n_s + 1L)))
-    nn <- vapply(nbr, length, integer(1))
-    list(adj_row_ptr = as.integer(c(0L, cumsum(nn))),
-         adj_col_idx = as.integer(unlist(nbr)) - 1L,
-         n_neighbors = as.integer(nn), n_spatial_units = n_s)
-}
-
 # Two arms sharing a copied ICAR field (block 1), an arm-specific ICAR field on
 # the positive arm alone (block 2, precision axis) and an iid random intercept
 # on the positive arm (block 3, SD axis). The positive part is gaussian with a
@@ -28,7 +19,7 @@
     k <- occ == 1L
     y <- rnorm(sum(k), as.numeric(X[k, ] %*% c(0.2, -0.4)) +
                    0.6 * w_s[sp[k]] + w_pf[sp[k]] + u[g[k]], 0.3)
-    a <- .bs_chain_adj(n_s)
+    a <- .chain_csr(n_s)
     icar <- function(extra) c(list(type = "icar",
                                    n_spatial_units = a$n_spatial_units,
                                    adj_row_ptr = a$adj_row_ptr,

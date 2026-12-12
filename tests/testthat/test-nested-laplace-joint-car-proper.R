@@ -10,18 +10,6 @@
 
 skip_on_cran()
 
-.chain_adj <- function(n_s) {
-    nbr <- lapply(seq_len(n_s),
-                  function(s) setdiff(c(s - 1L, s + 1L), c(0L, n_s + 1L)))
-    n_neighbors <- vapply(nbr, length, integer(1))
-    list(
-        adj_row_ptr = as.integer(c(0L, cumsum(n_neighbors))),
-        adj_col_idx = as.integer(unlist(nbr)) - 1L,
-        n_neighbors = as.integer(n_neighbors),
-        n_spatial_units = n_s
-    )
-}
-
 .simulate_joint_car <- function(N = 300, n_s = 30, sigma = 0.6,
                                  alpha_true = 1.0,
                                  beta_occ = c(-0.3, 0.5),
@@ -66,7 +54,7 @@ skip_on_cran()
 test_that("joint CAR_proper with alpha = 0 leaves beta_occ unchanged", {
     skip_on_cran()
     sim <- .simulate_joint_car(N = 300, n_s = 30, alpha_true = 0.0, seed = 42)
-    adj <- .chain_adj(sim$n_s)
+    adj <- .chain_csr(sim$n_s)
 
     arm_occ <- list(
         y = as.numeric(sim$occur), n_trials = rep(1L, sim$N),
@@ -127,7 +115,7 @@ test_that("joint CAR_proper recovers per-arm betas and locates the alpha mode", 
     skip_on_cran()
     sim <- .simulate_joint_car(N = 400, n_s = 40, sigma = 0.6,
                                 alpha_true = 1.0, seed = 99)
-    adj <- .chain_adj(sim$n_s)
+    adj <- .chain_csr(sim$n_s)
 
     arm_occ <- list(
         y = as.numeric(sim$occur), n_trials = rep(1L, sim$N),
@@ -202,7 +190,7 @@ test_that("an unwrapped proper-CAR block is the one-block list it spells", {
     # cells. A stated SD grid reaches the block as tau = sigma^-2 at the same
     # nodes, so the two calls are one fit.
     sim <- .simulate_joint_car(N = 800, n_s = 30, sigma = 6, seed = 11)
-    adj <- .chain_adj(sim$n_s)
+    adj <- .chain_csr(sim$n_s)
     arm <- list(occ = list(y = sim$occur, n_trials = rep(1L, sim$N),
                            X = sim$Xocc, spatial_idx = sim$spatial_idx,
                            family = "binomial", phi = 1.0))
@@ -227,7 +215,7 @@ test_that("an unwrapped proper-CAR block is the one-block list it spells", {
 test_that("an unwrapped BYM2 block's mixing weight reports an interval inside (0, 1)", {
     skip_on_cran()
     sim <- .simulate_joint_car(N = 800, n_s = 30, sigma = 6, seed = 11)
-    adj <- .chain_adj(sim$n_s)
+    adj <- .chain_csr(sim$n_s)
     arm <- list(occ = list(y = sim$occur, n_trials = rep(1L, sim$N),
                            X = sim$Xocc, spatial_idx = sim$spatial_idx,
                            family = "binomial", phi = 1.0))

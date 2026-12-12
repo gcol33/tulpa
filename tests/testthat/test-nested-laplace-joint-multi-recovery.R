@@ -44,21 +44,6 @@
 
 skip_if_not_slow()
 
-# Chain adjacency (25 sites). Same shape as the alpha-ridge regression test;
-# keeps BYM2 scale_factor = 1 calibration roughly correct on the spatial
-# component.
-.chain_adj_rec <- function(n_s) {
-    nbr <- lapply(seq_len(n_s),
-                  function(s) setdiff(c(s - 1L, s + 1L), c(0L, n_s + 1L)))
-    n_neighbors <- vapply(nbr, length, integer(1))
-    list(
-        adj_row_ptr = as.integer(c(0L, cumsum(n_neighbors))),
-        adj_col_idx = as.integer(unlist(nbr)) - 1L,
-        n_neighbors = as.integer(n_neighbors),
-        n_spatial_units = n_s
-    )
-}
-
 # Joint multi-block simulator. Per-regime alpha controls the strength of the
 # copy of the BYM2 field into the positive arm.
 .sim_joint_multi_rec <- function(seed,
@@ -191,7 +176,7 @@ skip_if_not_slow()
 # --------------------------------------------------------------------------- #
 
 test_that("(sigma, alpha) reparam recovers across alpha in {0, 1, 2} on BYM2+AR1+IID (30 seeds per regime)", {
-    adj      <- .chain_adj_rec(25L)
+    adj      <- .chain_csr(25L)
     n_years  <- 10L
     n_obs    <- 30L
     seeds    <- 9001:9030
@@ -300,7 +285,7 @@ test_that("(sigma, alpha) reparam recovers across alpha in {0, 1, 2} on BYM2+AR1
 test_that("INLA joint fit agrees with tulpa at alpha = 1 (5-seed cross-check)", {
     skip_if_not_installed("INLA")
 
-    adj_sparse <- .chain_adj_rec(25L)
+    adj_sparse <- .chain_csr(25L)
     n_sites    <- adj_sparse$n_spatial_units
     n_years    <- 10L
     n_obs      <- 30L

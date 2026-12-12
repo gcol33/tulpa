@@ -17,18 +17,6 @@
 
 skip_on_cran()
 
-.chain_adj <- function(n_s) {
-    nbr <- lapply(seq_len(n_s),
-                  function(s) setdiff(c(s - 1L, s + 1L), c(0L, n_s + 1L)))
-    n_neighbors <- vapply(nbr, length, integer(1))
-    list(
-        adj_row_ptr = as.integer(c(0L, cumsum(n_neighbors))),
-        adj_col_idx = as.integer(unlist(nbr)) - 1L,
-        n_neighbors = as.integer(n_neighbors),
-        n_spatial_units = n_s
-    )
-}
-
 .simulate_joint_icar_strong <- function(N = 600, n_s = 50, sigma = 1.0,
                                          alpha_true = 2.0,
                                          beta_occ = c(-0.3, 0.5),
@@ -55,7 +43,7 @@ skip_on_cran()
 }
 
 .fit_joint_icar <- function(sim, alpha_grid, adaptive_grid, control = list()) {
-    adj <- .chain_adj(sim$n_s)
+    adj <- .chain_csr(sim$n_s)
     arm_occ <- list(
         y = as.numeric(sim$occur), n_trials = rep(1L, sim$N),
         X = sim$Xocc, spatial_idx = sim$spatial_idx,

@@ -1,15 +1,6 @@
 
 # --- 3. end to end on the joint front door -----------------------------------
 
-.pilot_chain_adj <- function(n_s) {
-    nbr <- lapply(seq_len(n_s),
-                  function(s) setdiff(c(s - 1L, s + 1L), c(0L, n_s + 1L)))
-    nn <- vapply(nbr, length, integer(1))
-    list(adj_row_ptr = as.integer(c(0L, cumsum(nn))),
-         adj_col_idx = as.integer(unlist(nbr)) - 1L,
-         n_neighbors = as.integer(nn), n_spatial_units = n_s)
-}
-
 # A donor ICAR arm plus a gaussian arm reading the field through a copy
 # coefficient and carrying its own dispersion axis: three outer axes
 # (b1.sigma, b1.alpha, phi), the shape the fit gcol33/tulpa#636 measures has.
@@ -30,7 +21,7 @@
                 spatial_idx = as.integer(s2), re_idx = rep(0, N2),
                 n_re_groups = 0L, sigma_re = 1.0, family = "gaussian",
                 phi = 0.25, field_coef = "alpha")
-    list(responses = list(occ = occ, cov = cov), adj = .pilot_chain_adj(n_s))
+    list(responses = list(occ = occ, cov = cov), adj = .chain_csr(n_s))
 }
 
 # A `phi_grid` axis carries the arm's dispersion in the engine's one

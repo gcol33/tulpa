@@ -14,15 +14,6 @@
 #   * it is reproducible run to run;
 #   * it declines back to the dense tensor when the kept region would rival it.
 
-.chain_adj_ga <- function(n_s) {
-    nbr <- lapply(seq_len(n_s),
-                  function(s) setdiff(c(s - 1L, s + 1L), c(0L, n_s + 1L)))
-    nn <- vapply(nbr, length, integer(1))
-    list(adj_row_ptr = as.integer(c(0L, cumsum(nn))),
-         adj_col_idx = as.integer(unlist(nbr)) - 1L,
-         n_neighbors = as.integer(nn), n_spatial_units = n_s)
-}
-
 # Two-arm joint (binomial occ + gaussian pos) sharing a smooth structured field,
 # so the BYM2 mixing rho and the copy alpha have interior posterior modes and a
 # fine tensor grid brackets a genuine peak the adaptive flood can concentrate on.
@@ -40,7 +31,7 @@
     eta_pos <- as.numeric(Xpos %*% c(0.2, -0.4)) + w_s[spi_pos]
     y_pos   <- rnorm(sum(is_pos), eta_pos, 0.5)
     list(
-        adj = .chain_adj_ga(n_s),
+        adj = .chain_csr(n_s),
         responses = list(
             occ = list(y = as.numeric(occur), n_trials = rep(1L, N), X = Xocc,
                        spatial_idx = spatial_idx, re_idx = rep(0, N),

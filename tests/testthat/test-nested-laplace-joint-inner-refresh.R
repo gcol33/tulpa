@@ -11,22 +11,10 @@
 
 skip_on_cran()
 
-.ir_chain_adj <- function(n_s) {
-    nbr <- lapply(seq_len(n_s),
-                  function(s) setdiff(c(s - 1L, s + 1L), c(0L, n_s + 1L)))
-    n_neighbors <- vapply(nbr, length, integer(1))
-    list(
-        adj_row_ptr = as.integer(c(0L, cumsum(n_neighbors))),
-        adj_col_idx = as.integer(unlist(nbr)) - 1L,
-        n_neighbors = as.integer(n_neighbors),
-        n_spatial_units = n_s
-    )
-}
-
 .ir_sim_joint <- function(seed = 42L, N = 200L, n_s = 25L,
                           sigma = 0.6, alpha_true = 1.2) {
     set.seed(seed)
-    adj <- .ir_chain_adj(n_s)
+    adj <- .chain_csr(n_s)
     w <- as.numeric(arima.sim(n = n_s, list(ar = 0.6))) * sigma
     w <- w - mean(w)
 
@@ -131,7 +119,7 @@ test_that("factor reuse with a grad-only-honoring cell-coupling spec matches", {
     cpp_register_test_separable_bernoulli_coupling()
     set.seed(909L)
     n_s <- 14L; N <- 90L
-    adj <- .ir_chain_adj(n_s)
+    adj <- .chain_csr(n_s)
     spatial_idx <- as.integer(rep(seq_len(n_s), length.out = N))
     eta_true <- 0.3 + rnorm(n_s, 0, 0.6)
     y <- rbinom(N, 1, plogis(eta_true[spatial_idx]))

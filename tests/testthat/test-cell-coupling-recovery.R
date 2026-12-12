@@ -9,21 +9,9 @@
 # so the two paths should agree to numerical precision (no summation
 # order differences -- each cell has exactly one row).
 
-.chain_adj <- function(n_s) {
-    nbr <- lapply(seq_len(n_s),
-                  function(s) setdiff(c(s - 1L, s + 1L), c(0L, n_s + 1L)))
-    n_neighbors <- vapply(nbr, length, integer(1))
-    list(
-        adj_row_ptr = as.integer(c(0L, cumsum(n_neighbors))),
-        adj_col_idx = as.integer(unlist(nbr)) - 1L,
-        n_neighbors = as.integer(n_neighbors),
-        n_spatial_units = n_s
-    )
-}
-
 setup_test_data <- function(seed = 1L, n_s = 12L, N = 60L) {
     set.seed(seed)
-    adj <- .chain_adj(n_s)
+    adj <- .chain_csr(n_s)
     spatial_idx <- as.integer(rep(seq_len(n_s), length.out = N))
     eta_true <- 0.3 + rnorm(n_s, 0, 0.6)
     p_true   <- 1 / (1 + exp(-eta_true[spatial_idx]))

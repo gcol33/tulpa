@@ -48,20 +48,10 @@ test_that("tulpa_iter_progress omits the threads field when serial", {
 # 2. C++ outer grid: nested-Laplace-joint console line                        #
 # --------------------------------------------------------------------------- #
 
-.chain_adj_88 <- function(n_s) {
-  nbr <- lapply(seq_len(n_s),
-                function(s) setdiff(c(s - 1L, s + 1L), c(0L, n_s + 1L)))
-  n_neighbors <- vapply(nbr, length, integer(1))
-  list(adj_row_ptr = as.integer(c(0L, cumsum(n_neighbors))),
-       adj_col_idx = as.integer(unlist(nbr)) - 1L,
-       n_neighbors = as.integer(n_neighbors),
-       n_spatial_units = n_s)
-}
-
 .fit_joint_88 <- function(n_threads_outer, seed = 11L) {
   set.seed(seed)
   N <- 160L; n_s <- 16L
-  adj <- .chain_adj_88(n_s)
+  adj <- .chain_csr(n_s)
   spatial_idx <- sample.int(n_s, N, replace = TRUE)
   rw  <- cumsum(rnorm(n_s, 0, 1 / sqrt(n_s)))
   phi <- rw - mean(rw)

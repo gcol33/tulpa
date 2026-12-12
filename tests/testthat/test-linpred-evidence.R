@@ -222,7 +222,7 @@ test_that("a two-axis grid's evidence converges in its node count", {
   skip_on_cran()
   set.seed(5)
   S <- 20L
-  adj <- .pgp_chain_adj(S)
+  adj <- .chain_csr(S)
   u <- sin(seq_len(S) / 3)
   site <- rep(seq_len(S), each = 15L)
   x <- rnorm(length(site))

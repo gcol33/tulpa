@@ -13,21 +13,9 @@
 
 skip_on_cran()
 
-.chain_adj <- function(n_s) {
-    nbr <- lapply(seq_len(n_s),
-                  function(s) setdiff(c(s - 1L, s + 1L), c(0L, n_s + 1L)))
-    n_neighbors <- vapply(nbr, length, integer(1))
-    list(
-        adj_row_ptr = as.integer(c(0L, cumsum(n_neighbors))),
-        adj_col_idx = as.integer(unlist(nbr)) - 1L,
-        n_neighbors = as.integer(n_neighbors),
-        n_spatial_units = n_s
-    )
-}
-
 setup_bivariate_data <- function(seed = 1L, n_s = 10L) {
     set.seed(seed)
-    adj <- .chain_adj(n_s)
+    adj <- .chain_csr(n_s)
     spatial_idx <- seq_len(n_s)
     z_true <- rnorm(n_s, 0, 0.5)
     y0 <- 0.2 + z_true + rnorm(n_s, 0, 0.4)
@@ -219,15 +207,6 @@ test_that("opposite-sign cross_hess (lam01 < 0) still gives consistent dense/spa
 # cross-arm Hessian, not just on the separable per-obs sum.                    #
 # --------------------------------------------------------------------------- #
 
-.chain_adj_re <- function(n_s) {
-    nbr <- lapply(seq_len(n_s),
-                  function(s) setdiff(c(s - 1L, s + 1L), c(0L, n_s + 1L)))
-    nn <- vapply(nbr, length, integer(1))
-    list(adj_row_ptr = as.integer(c(0L, cumsum(nn))),
-         adj_col_idx = as.integer(unlist(nbr)) - 1L,
-         n_neighbors = as.integer(nn), n_spatial_units = n_s)
-}
-
 # Build a coupled two-arm dataset whose shared eta carries a BYM2 field over
 # spatial units AND an iid effect over groups, plus the multi-block prior that
 # stacks both. `grp` maps each spatial unit to one of n_g RE groups.
@@ -263,7 +242,7 @@ test_that("coupled field + per-group RE: dense and sparse paths agree (#86)", {
     cpp_register_test_bivariate_gaussian_coupling(
         lam00 = 2.0, lam11 = 1.5, lam01 = 0.6)
     n_s <- 30L; n_g <- 6L
-    adj <- .chain_adj_re(n_s)
+    adj <- .chain_csr(n_s)
     grp <- rep(seq_len(n_g), length.out = n_s)
     dat <- .setup_field_re(seed = 21L, n_s = n_s, n_g = n_g,
                            sigma_w = 0.8, sigma_u = 0.7, adj = adj, grp = grp)
@@ -301,7 +280,7 @@ test_that("coupled field + per-group RE: the RE variance component is integrated
     cpp_register_test_bivariate_gaussian_coupling(
         lam00 = 2.0, lam11 = 1.5, lam01 = 0.6)
     n_s <- 60L; n_g <- 10L
-    adj <- .chain_adj_re(n_s)
+    adj <- .chain_csr(n_s)
     grp <- rep(seq_len(n_g), length.out = n_s)
     sigma_w <- 0.8; sigma_u <- 0.7
 
@@ -397,7 +376,7 @@ test_that("coupled field + arm-exclusive RE block: dense and sparse agree (#270)
     cpp_register_test_bivariate_gaussian_coupling(
         lam00 = 2.0, lam11 = 1.5, lam01 = 0.6)
     n_s <- 30L; n_g <- 6L
-    adj <- .chain_adj_re(n_s)
+    adj <- .chain_csr(n_s)
     grp <- rep(seq_len(n_g), length.out = n_s)
     set.seed(270L)
     w <- rnorm(n_s, 0, 0.8); w <- w - mean(w)
@@ -445,7 +424,7 @@ test_that("coupled field private to one arm: rank-1 s2z pattern matches densify 
     cpp_register_test_bivariate_gaussian_coupling(
         lam00 = 2.0, lam11 = 1.5, lam01 = 0.6)
     n_s <- 300L
-    adj <- .chain_adj_re(n_s)
+    adj <- .chain_csr(n_s)
     set.seed(271L)
     w <- rnorm(n_s, 0, 0.8); w <- w - mean(w)
     y0 <- 0.3 + w + rnorm(n_s, 0, 0.35)

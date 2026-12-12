@@ -13,18 +13,6 @@
   cpp_profile_read()
 }
 
-.profile_chain_adj <- function(n_s) {
-  nbr <- lapply(seq_len(n_s),
-                function(s) setdiff(c(s - 1L, s + 1L), c(0L, n_s + 1L)))
-  n_neighbors <- vapply(nbr, length, integer(1))
-  list(
-    adj_row_ptr     = as.integer(c(0L, cumsum(n_neighbors))),
-    adj_col_idx     = as.integer(unlist(nbr)) - 1L,
-    n_neighbors     = as.integer(n_neighbors),
-    n_spatial_units = n_s
-  )
-}
-
 # A joint binomial+gaussian ICAR fit over a field large enough to take the
 # sparse Newton path. Returns the responses/prior/copy list for reuse.
 .profile_joint_inputs <- function(N = 1500L, n_s = 250L, seed = 31) {
@@ -42,7 +30,7 @@
   eta_pos <- as.numeric(Xpos %*% c(0.2, -0.4)) + phi_s[spi_pos]
   y_pos   <- rnorm(sum(is_pos), eta_pos, 0.5)
 
-  adj <- .profile_chain_adj(n_s)
+  adj <- .chain_csr(n_s)
   arm_occ <- list(
     y = as.numeric(occur), n_trials = rep(1L, N), X = Xocc,
     spatial_idx = spatial_idx, re_idx = rep(0, N), n_re_groups = 0L,
@@ -233,7 +221,7 @@ test_that("the nested-Laplace outer grid times each cell and its inner solve (#8
   skip_on_cran()
   set.seed(11L)
   n_s <- 20L; N <- 160L
-  adj <- .profile_chain_adj(n_s)
+  adj <- .chain_csr(n_s)
   w <- sin(seq_len(n_s) / 3); w <- w - mean(w)
   sidx <- sample(n_s, N, replace = TRUE); x <- rnorm(N)
   y <- rbinom(N, 1, plogis(0.3 + 0.5 * x + w[sidx]))

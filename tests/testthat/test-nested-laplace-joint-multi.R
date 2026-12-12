@@ -15,19 +15,6 @@
 #     posterior moments (block_moments populated, log_marginal finite,
 #     alpha posterior in a plausible range).
 
-# Reuse the chain adjacency helper from the single-block joint test.
-.chain_adj_jm <- function(n_s) {
-    nbr <- lapply(seq_len(n_s),
-                  function(s) setdiff(c(s - 1L, s + 1L), c(0L, n_s + 1L)))
-    n_neighbors <- vapply(nbr, length, integer(1))
-    list(
-        adj_row_ptr = as.integer(c(0L, cumsum(n_neighbors))),
-        adj_col_idx = as.integer(unlist(nbr)) - 1L,
-        n_neighbors = as.integer(n_neighbors),
-        n_spatial_units = n_s
-    )
-}
-
 # --------------------------------------------------------------------------- #
 # (3) Per-arm block index contract (gcol33/tulpa#593)                          #
 #                                                                              #
@@ -119,7 +106,7 @@ test_that("joint multi-block (1 x ICAR copy) matches joint ICAR cell-by-cell", {
     n_s <- 20
     N1 <- 150L
     N2 <- 120L
-    adj <- .chain_adj_jm(n_s)
+    adj <- .chain_csr(n_s)
 
     # Two-arm simulation with a shared phi field.
     sigma_true <- 0.6

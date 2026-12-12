@@ -58,15 +58,6 @@
 
 # --- fixtures ---------------------------------------------------------------
 
-.kcap_chain_adj <- function(n_s) {
-    nbr <- lapply(seq_len(n_s),
-                  function(s) setdiff(c(s - 1L, s + 1L), c(0L, n_s + 1L)))
-    nn <- vapply(nbr, length, integer(1))
-    list(adj_row_ptr = as.integer(c(0L, cumsum(nn))),
-         adj_col_idx = as.integer(unlist(nbr)) - 1L,
-         n_neighbors = as.integer(nn), n_spatial_units = n_s)
-}
-
 # Two-arm fixture: binomial occupancy + gaussian positive over one spatial field.
 .kcap_sim <- function(N = 220, n_s = 20, sigma = 0.6, seed = 7) {
     set.seed(seed)
@@ -239,7 +230,7 @@ test_that("per-arm scoring does not overwrite the joint fit's own ratios", {
 test_that("joint single-block fit: aperture reproduces the reported k-hat", {
     skip_on_cran()
     sim <- .kcap_sim(seed = 11)
-    adj <- .kcap_chain_adj(sim$n_s)
+    adj <- .chain_csr(sim$n_s)
     prior <- list(type = "icar", n_spatial_units = adj$n_spatial_units,
                   adj_row_ptr = adj$adj_row_ptr, adj_col_idx = adj$adj_col_idx,
                   n_neighbors = adj$n_neighbors, sigma_grid = c(0.4, 0.7, 1.1))
@@ -255,7 +246,7 @@ test_that("joint single-block fit: aperture reproduces the reported k-hat", {
 test_that("joint multi-block fit: aperture reproduces the reported k-hat", {
     skip_on_cran()
     sim <- .kcap_sim(seed = 41)
-    adj <- .kcap_chain_adj(sim$n_s)
+    adj <- .chain_csr(sim$n_s)
     prior_multi <- list(list(
         type = "icar", n_spatial_units = adj$n_spatial_units,
         adj_row_ptr = adj$adj_row_ptr, adj_col_idx = adj$adj_col_idx,

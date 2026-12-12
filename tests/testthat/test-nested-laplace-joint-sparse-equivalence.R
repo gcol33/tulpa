@@ -15,23 +15,11 @@
 
 skip_on_cran()
 
-.chain_adj <- function(n_s) {
-    nbr <- lapply(seq_len(n_s),
-                  function(s) setdiff(c(s - 1L, s + 1L), c(0L, n_s + 1L)))
-    n_neighbors <- vapply(nbr, length, integer(1))
-    list(
-        adj_row_ptr = as.integer(c(0L, cumsum(n_neighbors))),
-        adj_col_idx = as.integer(unlist(nbr)) - 1L,
-        n_neighbors = as.integer(n_neighbors),
-        n_spatial_units = n_s
-    )
-}
-
 .sim_joint_small <- function(seed = 42L, N = 200L, n_s = 25L,
                               sigma = 0.6, rho = 0.7, alpha_true = 1.0,
                               tau_b = 0.5) {
     set.seed(seed)
-    adj <- .chain_adj(n_s)
+    adj <- .chain_csr(n_s)
     # Sample a smooth field via independent draws + smoothing (good enough
     # for a numerical-equivalence test; we don't care about recovery).
     w <- as.numeric(arima.sim(n = n_s, list(ar = 0.6))) * sigma

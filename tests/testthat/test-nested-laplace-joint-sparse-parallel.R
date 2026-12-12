@@ -17,15 +17,6 @@
 
 skip_on_cran()
 
-.spar_chain_adj <- function(n_s) {
-    nbr <- lapply(seq_len(n_s),
-                  function(s) setdiff(c(s - 1L, s + 1L), c(0L, n_s + 1L)))
-    nn <- vapply(nbr, length, integer(1))
-    list(adj_row_ptr = as.integer(c(0L, cumsum(nn))),
-         adj_col_idx = as.integer(unlist(nbr)) - 1L,
-         n_neighbors = as.integer(nn), n_spatial_units = n_s)
-}
-
 .spar_sim <- function(seed) {
     set.seed(seed)
     N <- 400L; n_s <- 50L
@@ -44,7 +35,7 @@ skip_on_cran()
 }
 
 .spar_fit <- function(sim, n_threads_outer, phi_grid = NULL) {
-    adj <- .spar_chain_adj(sim$n_s)
+    adj <- .chain_csr(sim$n_s)
     arm_occ <- list(y = as.numeric(sim$occur), n_trials = rep(1L, sim$N),
                     X = sim$Xocc, spatial_idx = sim$spatial_idx,
                     re_idx = rep(0, sim$N), n_re_groups = 0L, sigma_re = 1.0,
@@ -117,7 +108,7 @@ test_that("inner parallel scatter matches serial on a single outer cell", {
     Xpos <- Xocc[is_pos, , drop = FALSE]; spi_pos <- spatial_idx[is_pos]
     eta_pos <- as.numeric(Xpos %*% c(0.2, -0.4)) + w_s[spi_pos]
     y_pos <- rnorm(sum(is_pos), eta_pos, 0.5)
-    adj <- .spar_chain_adj(n_s)
+    adj <- .chain_csr(n_s)
 
     arm_occ <- list(y = as.numeric(occur), n_trials = rep(1L, N), X = Xocc,
                     spatial_idx = spatial_idx, re_idx = rep(0, N),

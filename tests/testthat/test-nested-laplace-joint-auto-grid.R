@@ -170,7 +170,7 @@ test_that("a copy block's engine-default donor axis auto-recenters (multi-block)
                 re_idx = rep(0, N2), n_re_groups = 0L, sigma_re = 1.0,
                 family = "gaussian", phi = 1.0)
 
-    adj <- .chain_adj_ag(n_s)
+    adj <- .chain_csr(n_s)
     # The wrapper-package shape: the donor axis IS the engine default, written
     # onto the block rather than left NULL.
     block <- list(type = "icar", n_spatial_units = adj$n_spatial_units,
@@ -205,7 +205,7 @@ test_that("a well-identified fit is byte-stable across repeated calls (no rescue
                 X = X, spatial_idx = as.integer(spatial_idx),
                 re_idx = rep(0, length(y)), n_re_groups = 0L, sigma_re = 1.0,
                 family = "binomial", phi = 1.0)
-    adj <- .chain_adj_ag(n_s)
+    adj <- .chain_csr(n_s)
     prior <- list(type = "icar", n_spatial_units = adj$n_spatial_units,
                   adj_row_ptr = adj$adj_row_ptr, adj_col_idx = adj$adj_col_idx,
                   n_neighbors = adj$n_neighbors)
@@ -236,7 +236,7 @@ test_that("BYM2's (sigma, rho) grid ends spread, with no axis on a rail", {
                 X = X, spatial_idx = as.integer(spatial_idx),
                 re_idx = rep(0, length(y)), n_re_groups = 0L, sigma_re = 1.0,
                 family = "binomial", phi = 1.0)
-    adj <- .chain_adj_ag(n_s)
+    adj <- .chain_csr(n_s)
     prior <- list(type = "bym2", n_spatial_units = adj$n_spatial_units,
                   adj_row_ptr = adj$adj_row_ptr, adj_col_idx = adj$adj_col_idx,
                   n_neighbors = adj$n_neighbors, scale_factor = 1.0)
@@ -271,7 +271,7 @@ test_that("a multi-block copy field's donor sigma axis auto-recenters on collaps
                 re_idx = rep(0, N2), n_re_groups = 0L, sigma_re = 1.0,
                 family = "gaussian", phi = 1.0)
 
-    adj <- .chain_adj_ag(n_s)
+    adj <- .chain_csr(n_s)
     block <- list(type = "icar", n_spatial_units = adj$n_spatial_units,
                   adj_row_ptr = adj$adj_row_ptr, adj_col_idx = adj$adj_col_idx,
                   n_neighbors = adj$n_neighbors,
@@ -357,7 +357,7 @@ test_that("a multi-block copy field's donor sigma axis auto-recenters at diagnos
                 re_idx = rep(0, N2), n_re_groups = 0L, sigma_re = 1.0,
                 family = "gaussian", phi = 1.0)
 
-    adj <- .chain_adj_ag(n_s)
+    adj <- .chain_csr(n_s)
     block <- list(type = "icar", n_spatial_units = adj$n_spatial_units,
                   adj_row_ptr = adj$adj_row_ptr, adj_col_idx = adj$adj_col_idx,
                   n_neighbors = adj$n_neighbors,

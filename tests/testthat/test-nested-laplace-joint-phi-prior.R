@@ -7,15 +7,6 @@
 # (gcol33/tulpa#139). The mechanism is family-agnostic (phi is just a grid
 # axis), so the well-exercised gaussian copy-arm fixture isolates it.
 
-.chain_adj_pp <- function(n_s) {
-    nbr <- lapply(seq_len(n_s),
-                  function(s) setdiff(c(s - 1L, s + 1L), c(0L, n_s + 1L)))
-    n_neighbors <- vapply(nbr, length, integer(1))
-    list(adj_row_ptr = as.integer(c(0L, cumsum(n_neighbors))),
-         adj_col_idx = as.integer(unlist(nbr)) - 1L,
-         n_neighbors = as.integer(n_neighbors), n_spatial_units = n_s)
-}
-
 .simulate_joint_pp <- function(N = 400, n_s = 30, sigma = 0.6, rho = 0.7,
                                beta_occ = c(-0.3, 0.5), beta_pos = c(0.2, -0.4),
                                sd_pos = 0.3, seed = 7) {
@@ -71,7 +62,7 @@ skip_on_cran()
 test_that("prior_phi replaces the default density with the PC one on the axis's own coordinate", {
     skip_on_cran()
     sim <- .simulate_joint_pp(N = 400, n_s = 30, sd_pos = 0.3, seed = 919)
-    adj <- .chain_adj_pp(sim$n_s)
+    adj <- .chain_csr(sim$n_s)
     phi_axis <- exp(seq(log(0.08), log(1.0), length.out = 9))^2
 
     U <- 1.0; a <- 0.01; lambda <- -log(a) / U
@@ -105,7 +96,7 @@ test_that("prior_phi replaces the default density with the PC one on the axis's 
 test_that("a sharp half-normal prior_phi shrinks the phi posterior toward zero", {
     skip_on_cran()
     sim <- .simulate_joint_pp(N = 400, n_s = 30, sd_pos = 0.3, seed = 919)
-    adj <- .chain_adj_pp(sim$n_s)
+    adj <- .chain_csr(sim$n_s)
     phi_axis <- exp(seq(log(0.08), log(1.0), length.out = 9))^2
 
     flat <- .fit_pp(sim, adj, phi_axis, prior_phi = NULL)
@@ -117,7 +108,7 @@ test_that("prior_phi recovers true dispersion when the data identifies it", {
     skip_on_cran()
     sd_true <- 0.3
     sim <- .simulate_joint_pp(N = 600, n_s = 30, sd_pos = sd_true, seed = 451)
-    adj <- .chain_adj_pp(sim$n_s)
+    adj <- .chain_csr(sim$n_s)
     phi_axis <- exp(seq(log(0.08), log(1.0), length.out = 9))^2
     # A weak PC prior with U above truth is essentially harmless when n_pos
     # identifies phi.
@@ -128,7 +119,7 @@ test_that("prior_phi recovers true dispersion when the data identifies it", {
 test_that("prior_phi is a no-op when no phi_grid is declared", {
     skip_on_cran()
     sim <- .simulate_joint_pp(N = 300, n_s = 25, sd_pos = 0.3, seed = 77)
-    adj <- .chain_adj_pp(sim$n_s)
+    adj <- .chain_csr(sim$n_s)
     mk <- function(prior_phi) {
         arm_occ <- list(y = as.numeric(sim$occur), n_trials = rep(1L, sim$N),
                         X = sim$Xocc, spatial_idx = sim$spatial_idx,

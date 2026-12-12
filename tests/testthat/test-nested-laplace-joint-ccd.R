@@ -8,15 +8,6 @@
 # tighter-posterior regime where CCD is accurate; (2) the decline paths
 # (CAR_proper rho_car, < 3 axes) fall back to the tensor grid.
 
-.chain_adj_ccd <- function(n_s) {
-    nbr <- lapply(seq_len(n_s),
-                  function(s) setdiff(c(s - 1L, s + 1L), c(0L, n_s + 1L)))
-    nn <- vapply(nbr, length, integer(1))
-    list(adj_row_ptr = as.integer(c(0L, cumsum(nn))),
-         adj_col_idx = as.integer(unlist(nbr)) - 1L,
-         n_neighbors = as.integer(nn), n_spatial_units = n_s)
-}
-
 # Two-arm joint (binomial occ + gaussian pos) sharing a smooth (structured)
 # field so the BYM2 mixing rho has an interior posterior mode.
 .sim_joint_ccd <- function(seed, N, n_s) {
@@ -33,7 +24,7 @@
     eta_pos <- as.numeric(Xpos %*% c(0.2, -0.4)) + w_s[spi_pos]
     y_pos   <- rnorm(sum(is_pos), eta_pos, 0.5)
     list(
-        adj = .chain_adj_ccd(n_s),
+        adj = .chain_csr(n_s),
         responses = list(
             occ = list(y = as.numeric(occur), n_trials = rep(1L, N), X = Xocc,
                        spatial_idx = spatial_idx, re_idx = rep(0, N),

@@ -5,15 +5,6 @@
 # test-phi-grid-placement.R and by the checkpoint file, which needs a fit that
 # actually triggers a placement rescue.
 
-.pgp_chain_adj <- function(n_s) {
-    nbr <- lapply(seq_len(n_s),
-                  function(s) setdiff(c(s - 1L, s + 1L), c(0L, n_s + 1L)))
-    nn <- vapply(nbr, length, integer(1))
-    list(adj_row_ptr = as.integer(c(0L, cumsum(nn))),
-         adj_col_idx = as.integer(unlist(nbr)) - 1L,
-         n_neighbors = as.integer(nn), n_spatial_units = n_s)
-}
-
 .pgp_fixture <- function(N = 3000, n_s = 40, sigma = 0.6, rho = 0.7,
                          sd_pos = 0.3, seed = 60101) {
     set.seed(seed)
@@ -27,7 +18,7 @@
     spi <- spatial_idx[is_pos]
     y_pos <- as.numeric(Xpos %*% c(0.2, -0.4)) + w_s[spi] +
         rnorm(sum(is_pos), 0, sd_pos)
-    adj <- .pgp_chain_adj(n_s)
+    adj <- .chain_csr(n_s)
     list(
         truth_phi = sd_pos^2,
         responses = list(

@@ -29,21 +29,13 @@
   sqrt(sum(w * (x - m)^2) / sum(w))
 }
 
-.lccd_chain_adj <- function(n_s) {
-  nbr <- lapply(seq_len(n_s), function(s) setdiff(c(s - 1L, s + 1L), c(0L, n_s + 1L)))
-  nn  <- vapply(nbr, length, integer(1))
-  list(adj_row_ptr = as.integer(c(0L, cumsum(nn))),
-       adj_col_idx = as.integer(unlist(nbr)) - 1L,
-       n_neighbors = as.integer(nn), n_spatial_units = n_s)
-}
-
 # A 4-axis multi-block joint fit (two coupled ICAR fields -> sigma1, alpha1,
 # sigma2, alpha2): the d >= 4 regime where local CCD engages. Coarse,
 # truth-centred grids on a sharp (large-N) posterior put the peak on the interior
 # middle cell, so the design fits its Voronoi box.
 .lccd_sim_joint <- function(seed = 1L, N = 3000L, n_s = 30L) {
   set.seed(seed)
-  adj <- .lccd_chain_adj(n_s)
+  adj <- .chain_csr(n_s)
   f1 <- cumsum(rnorm(n_s)); f1 <- (f1 - mean(f1)) / sd(f1)
   f2 <- cumsum(rnorm(n_s)); f2 <- (f2 - mean(f2)) / sd(f2)
   s1 <- sample.int(n_s, N, TRUE); s2 <- sample.int(n_s, N, TRUE)

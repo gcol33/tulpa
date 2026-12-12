@@ -23,18 +23,6 @@
 
 skip_on_cran()
 
-.chain_adj_pg <- function(n_s) {
-    nbr <- lapply(seq_len(n_s),
-                  function(s) setdiff(c(s - 1L, s + 1L), c(0L, n_s + 1L)))
-    n_neighbors <- vapply(nbr, length, integer(1))
-    list(
-        adj_row_ptr = as.integer(c(0L, cumsum(n_neighbors))),
-        adj_col_idx = as.integer(unlist(nbr)) - 1L,
-        n_neighbors = as.integer(n_neighbors),
-        n_spatial_units = n_s
-    )
-}
-
 # Joint BYM2 simulator. `noise_kind` controls the second arm:
 #   "gaussian"  — y_pos = eta_pos + N(0, sd_pos^2)
 #   "lognormal" — y_pos = exp(eta_pos + N(0, sd_pos^2))
@@ -92,7 +80,7 @@ test_that("phi_grid on gaussian copy arm recovers true residual variance", {
                               sigma = 0.6, rho = 0.7,
                               alpha_true = 1.0, sd_pos = sd_pos_true,
                               noise_kind = "gaussian", seed = 60101)
-    adj <- .chain_adj_pg(sim$n_s)
+    adj <- .chain_csr(sim$n_s)
 
     arm_occ <- list(
         y = as.numeric(sim$occur), n_trials = rep(1L, sim$N),
@@ -162,7 +150,7 @@ test_that("phi_grid on lognormal copy arm recovers true log-scale residual varia
                               sigma = 0.6, rho = 0.7,
                               alpha_true = 1.0, sd_pos = sd_pos_true,
                               noise_kind = "lognormal", seed = 60201)
-    adj <- .chain_adj_pg(sim$n_s)
+    adj <- .chain_csr(sim$n_s)
 
     expect_true(all(sim$y_pos > 0))  # lognormal data must be strictly positive
 
@@ -227,7 +215,7 @@ test_that("lognormal == gaussian(log y) at any (sigma, rho, alpha, phi)", {
                               sigma = 0.6, rho = 0.7,
                               alpha_true = 1.0, sd_pos = 0.35,
                               noise_kind = "lognormal", seed = 60301)
-    adj <- .chain_adj_pg(sim$n_s)
+    adj <- .chain_csr(sim$n_s)
 
     n_pos <- length(sim$y_pos)
     arm_occ <- list(
@@ -307,7 +295,7 @@ test_that("Laplace-at-mode SD lifts phi_pos SD above var-of-means on sharp peaks
                               sigma = 0.6, rho = 0.7,
                               alpha_true = 1.0, sd_pos = sd_pos_true,
                               noise_kind = "gaussian", seed = 50101)
-    adj <- .chain_adj_pg(sim$n_s)
+    adj <- .chain_csr(sim$n_s)
 
     arm_occ <- list(
         y = as.numeric(sim$occur), n_trials = rep(1L, sim$N),

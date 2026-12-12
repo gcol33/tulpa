@@ -9,16 +9,6 @@
 
 skip_on_cran()
 
-.chain_adj_reg <- function(n_s) {
-    nbr <- lapply(seq_len(n_s),
-                  function(s) setdiff(c(s - 1L, s + 1L), c(0L, n_s + 1L)))
-    nn <- vapply(nbr, length, integer(1))
-    list(adj_row_ptr = as.integer(c(0L, cumsum(nn))),
-         adj_col_idx = as.integer(unlist(nbr)) - 1L,
-         n_neighbors = as.integer(nn),
-         n_spatial_units = n_s)
-}
-
 test_that("icar auto-recenters a collapsed tau axis away from the fixed ceiling", {
     skip_on_cran()
     set.seed(11)
@@ -27,7 +17,7 @@ test_that("icar auto-recenters a collapsed tau axis away from the fixed ceiling"
     base_p <- rep(0.02, n_s); base_p[1:5] <- 0.95
     y <- rbinom(length(spatial_idx), 1, base_p[spatial_idx])
     X <- cbind(1, rnorm(length(y), 0, 0.05))
-    adj <- .chain_adj_reg(n_s)
+    adj <- .chain_csr(n_s)
     prior <- list(type = "icar", n_spatial_units = adj$n_spatial_units,
                   adj_row_ptr = adj$adj_row_ptr, adj_col_idx = adj$adj_col_idx,
                   n_neighbors = adj$n_neighbors, spatial_idx = spatial_idx)
@@ -68,7 +58,7 @@ test_that("a recentred fit reads its k-hat once, on the grid it reports", {
     base_p <- rep(0.02, n_s); base_p[1:5] <- 0.95
     y <- rbinom(length(spatial_idx), 1, base_p[spatial_idx])
     X <- cbind(1, rnorm(length(y), 0, 0.05))
-    adj <- .chain_adj_reg(n_s)
+    adj <- .chain_csr(n_s)
     prior <- list(type = "icar", n_spatial_units = adj$n_spatial_units,
                   adj_row_ptr = adj$adj_row_ptr, adj_col_idx = adj$adj_col_idx,
                   n_neighbors = adj$n_neighbors, spatial_idx = spatial_idx)
@@ -97,7 +87,7 @@ test_that("an explicit tau_grid on icar is never touched by the rescue", {
     base_p <- rep(0.02, n_s); base_p[1:5] <- 0.95
     y <- rbinom(length(spatial_idx), 1, base_p[spatial_idx])
     X <- cbind(1, rnorm(length(y), 0, 0.05))
-    adj <- .chain_adj_reg(n_s)
+    adj <- .chain_csr(n_s)
     prior <- list(type = "icar", n_spatial_units = adj$n_spatial_units,
                   adj_row_ptr = adj$adj_row_ptr, adj_col_idx = adj$adj_col_idx,
                   n_neighbors = adj$n_neighbors, spatial_idx = spatial_idx,
@@ -121,7 +111,7 @@ test_that("a well-identified icar fit is byte-stable across repeated calls", {
     X <- cbind(1, rnorm(length(spatial_idx)))
     eta <- as.numeric(X %*% c(-0.2, 0.4)) + phi_s[spatial_idx]
     y   <- rbinom(length(eta), 1, plogis(eta))
-    adj <- .chain_adj_reg(n_s)
+    adj <- .chain_csr(n_s)
     prior <- list(type = "icar", n_spatial_units = adj$n_spatial_units,
                   adj_row_ptr = adj$adj_row_ptr, adj_col_idx = adj$adj_col_idx,
                   n_neighbors = adj$n_neighbors, spatial_idx = spatial_idx)

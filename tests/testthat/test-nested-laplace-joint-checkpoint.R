@@ -9,22 +9,10 @@
 
 skip_on_cran()
 
-.ck_chain_adj <- function(n_s) {
-    nbr <- lapply(seq_len(n_s),
-                  function(s) setdiff(c(s - 1L, s + 1L), c(0L, n_s + 1L)))
-    n_neighbors <- vapply(nbr, length, integer(1))
-    list(
-        adj_row_ptr = as.integer(c(0L, cumsum(n_neighbors))),
-        adj_col_idx = as.integer(unlist(nbr)) - 1L,
-        n_neighbors = as.integer(n_neighbors),
-        n_spatial_units = n_s
-    )
-}
-
 .ck_sim_joint <- function(seed = 42L, N = 160L, n_s = 20L,
                           sigma = 0.6, alpha_true = 1.2) {
     set.seed(seed)
-    adj <- .ck_chain_adj(n_s)
+    adj <- .chain_csr(n_s)
     w <- as.numeric(arima.sim(n = n_s, list(ar = 0.6))) * sigma
     w <- w - mean(w)
 

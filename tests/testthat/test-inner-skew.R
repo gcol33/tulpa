@@ -91,14 +91,6 @@ test_that("an unscorable inner layer is not reported as a disabled knob", {
 #     combined verdict                                                       #
 # --------------------------------------------------------------------------- #
 
-.isk_chain_adj <- function(n_s) {
-  nbr <- lapply(seq_len(n_s), function(s) setdiff(c(s - 1L, s + 1L), c(0L, n_s + 1L)))
-  nn <- vapply(nbr, length, integer(1))
-  list(adj_row_ptr = as.integer(c(0L, cumsum(nn))),
-       adj_col_idx = as.integer(unlist(nbr)) - 1L,
-       n_neighbors = as.integer(nn), n_spatial_units = n_s)
-}
-
 # --------------------------------------------------------------------------- #
 # (6) Joint front door: tulpa_nested_laplace_joint() single-block backends    #
 #     (icar/bym2/car_proper), separable AND genuinely coupled arms           #
@@ -106,7 +98,7 @@ test_that("an unscorable inner layer is not reported as a disabled knob", {
 
 .isk_biv_data <- function(seed = 11L, n_s = 10L) {
   set.seed(seed)
-  adj <- .isk_chain_adj(n_s)
+  adj <- .chain_csr(n_s)
   spatial_idx <- seq_len(n_s)
   z_true <- rnorm(n_s, 0, 0.5)
   y0 <- 0.2 + z_true + rnorm(n_s, 0, 0.4)
@@ -574,7 +566,7 @@ test_that("the inner-skew decline reason reaches the fit and the diagnostics lay
 test_that("tulpa_nested_laplace() populates inner_skew by default (single- and multi-block)", {
   skip_on_cran()
   set.seed(14)
-  n_s <- 12L; adj <- .isk_chain_adj(n_s)
+  n_s <- 12L; adj <- .chain_csr(n_s)
   idx <- rep(seq_len(n_s), each = 10L); n <- length(idx)
   x <- rnorm(n)
   field <- as.numeric(scale(cumsum(rnorm(n_s, 0, 0.4))))
@@ -648,7 +640,7 @@ test_that("tulpa_nested_laplace_joint() scores real gamma_3 for a separable 2-ar
   spi_pos <- spatial_idx[is_pos]
   y_pos <- rnorm(sum(is_pos),
                  as.numeric(Xpos %*% c(0.2, -0.4)) + phi_s[spi_pos], 0.5)
-  adj <- .isk_chain_adj(n_s)
+  adj <- .chain_csr(n_s)
   prior <- list(type = "icar", n_spatial_units = adj$n_spatial_units,
                adj_row_ptr = adj$adj_row_ptr, adj_col_idx = adj$adj_col_idx,
                n_neighbors = adj$n_neighbors, sigma_grid = c(0.4, 0.9))
@@ -717,7 +709,7 @@ test_that("tulpa_nested_laplace_joint() wires gamma_3 through the multi-block di
   # rather than the single-block path the two tests above exercise.
   set.seed(37)
   n_s <- 8L
-  adjA <- .isk_chain_adj(n_s); adjB <- .isk_chain_adj(n_s)
+  adjA <- .chain_csr(n_s); adjB <- .chain_csr(n_s)
   N <- 80L
   iA <- sample.int(n_s, N, replace = TRUE)
   iB <- sample.int(n_s, N, replace = TRUE)

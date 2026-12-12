@@ -10,18 +10,6 @@
 
 skip_on_cran()
 
-.chain_adj <- function(n_s) {
-    nbr <- lapply(seq_len(n_s),
-                  function(s) setdiff(c(s - 1L, s + 1L), c(0L, n_s + 1L)))
-    n_neighbors <- vapply(nbr, length, integer(1))
-    list(
-        adj_row_ptr     = as.integer(c(0L, cumsum(n_neighbors))),
-        adj_col_idx    = as.integer(unlist(nbr)) - 1L,
-        n_neighbors    = as.integer(n_neighbors),
-        n_spatial_units = n_s
-    )
-}
-
 .sim_joint_bym2 <- function(seed) {
     set.seed(seed)
     N <- 400L; n_s <- 60L
@@ -45,7 +33,7 @@ skip_on_cran()
 # only the grid's own outputs (log-marginal, weights, moments, modes), all set
 # before the outer Pareto-k diagnostic runs, so the fit leaves it off.
 .fit_joint <- function(sim, n_threads_outer, tile_warm = TRUE) {
-    adj <- .chain_adj(sim$n_s)
+    adj <- .chain_csr(sim$n_s)
     arm_occ <- list(
         y = as.numeric(sim$occur), n_trials = rep(1L, sim$N),
         X = sim$Xocc, spatial_idx = sim$spatial_idx,

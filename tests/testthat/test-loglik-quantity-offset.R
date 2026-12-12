@@ -113,7 +113,7 @@ test_that("a constant offset shifts the intercept on every nested driver", {
   skip_on_cran()
   set.seed(2)
   S <- 12L; n <- 360L
-  adj <- .pgp_chain_adj(S)
+  adj <- .chain_csr(S)
   site <- sample.int(S, n, replace = TRUE)
   time <- sample.int(8L, n, replace = TRUE)
   x <- rnorm(n)

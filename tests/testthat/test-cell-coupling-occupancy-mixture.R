@@ -99,15 +99,6 @@ test_that("the coupled occupancy fixture registers under its own name", {
   expect_equal(r$arm_ids, c(0L, 1L))
 })
 
-.occ_chain_adj <- function(n_s) {
-  nbr <- lapply(seq_len(n_s),
-                function(s) setdiff(c(s - 1L, s + 1L), c(0L, n_s + 1L)))
-  nn <- vapply(nbr, length, integer(1))
-  list(adj_row_ptr = as.integer(c(0L, cumsum(nn))),
-       adj_col_idx = as.integer(unlist(nbr)) - 1L,
-       n_neighbors = as.integer(nn), n_spatial_units = n_s)
-}
-
 # An occupancy field over cells, entering the occupancy arm only -- the shape a
 # real single-season occupancy model has, and the one that forces the cross-arm
 # curvature to reach the field's latent dofs through the coupled scatter.
@@ -260,7 +251,7 @@ test_that("a coupled occupancy fit recovers both intercepts and stays non-separa
   w <- w - mean(w)
   d <- coupled_occ_data(seed = 92, n_cells = n_cells, n_visits = n_visits,
                         b_occ = b_occ, b_det = b_det, field = w)
-  adj <- .occ_chain_adj(n_cells)
+  adj <- .chain_csr(n_cells)
 
   fit <- .occ_spatial_fit(d, adj)
   best <- which.max(fit$log_marginal)
@@ -303,7 +294,7 @@ test_that("the coupled occupancy fit agrees between the dense and sparse scatter
   w <- w - mean(w)
   d <- coupled_occ_data(seed = 94, n_cells = n_cells, n_visits = n_visits,
                         b_occ = 0.2, b_det = -0.3, field = w)
-  adj <- .occ_chain_adj(n_cells)
+  adj <- .chain_csr(n_cells)
 
   dense  <- .occ_spatial_fit(d, adj, force_sparse = FALSE)
   sparse <- .occ_spatial_fit(d, adj, force_sparse = TRUE)

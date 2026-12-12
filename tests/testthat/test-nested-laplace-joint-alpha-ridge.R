@@ -27,18 +27,6 @@
 
 skip_on_cran()
 
-.chain_adj_ridge <- function(n_s) {
-    nbr <- lapply(seq_len(n_s),
-                  function(s) setdiff(c(s - 1L, s + 1L), c(0L, n_s + 1L)))
-    n_neighbors <- vapply(nbr, length, integer(1))
-    list(
-        adj_row_ptr = as.integer(c(0L, cumsum(n_neighbors))),
-        adj_col_idx = as.integer(unlist(nbr)) - 1L,
-        n_neighbors = as.integer(n_neighbors),
-        n_spatial_units = n_s
-    )
-}
-
 # d7-Cell-B-like simulator: small n_pos, beta cover, low occurrence
 # probability so psi (cover-arm sample fraction) is around 0.12.
 .simulate_d7_cellB <- function(seed,
@@ -77,7 +65,7 @@ skip_on_cran()
 
 test_that("(sigma, alpha) reparam removes the cover-arm ridge on small-n_pos BYM2 (gcol33/tulpa#22)", {
     skip_on_cran()
-    adj <- .chain_adj_ridge(25L)
+    adj <- .chain_csr(25L)
     # 10 seeds are sufficient for the two assertions this test makes:
     #   * sigma is well-identified (per-seed sigma SD is small because
     #     sigma is jointly identified by both arms),

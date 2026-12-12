@@ -21,18 +21,6 @@
 
 skip_on_cran()
 
-.screen_chain_adj <- function(n_s) {
-    nbr <- lapply(seq_len(n_s),
-                  function(s) setdiff(c(s - 1L, s + 1L), c(0L, n_s + 1L)))
-    n_neighbors <- vapply(nbr, length, integer(1))
-    list(
-        adj_row_ptr     = as.integer(c(0L, cumsum(n_neighbors))),
-        adj_col_idx     = as.integer(unlist(nbr)) - 1L,
-        n_neighbors     = as.integer(n_neighbors),
-        n_spatial_units = n_s
-    )
-}
-
 .screen_sim <- function(seed) {
     set.seed(seed)
     N <- 400L; n_s <- 60L
@@ -56,7 +44,7 @@ skip_on_cran()
 # the default is exercised as a default rather than as a restated value.
 .screen_fit <- function(sim, prune = TRUE, screen_iters = NULL,
                         prune_tol = 1e-3) {
-    adj <- .screen_chain_adj(sim$n_s)
+    adj <- .chain_csr(sim$n_s)
     arm_occ <- list(
         y = as.numeric(sim$occur), n_trials = rep(1L, sim$N),
         X = sim$Xocc, spatial_idx = sim$spatial_idx,

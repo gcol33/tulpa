@@ -28,18 +28,6 @@
 
 skip_on_cran()
 
-.fc_chain_adj <- function(n_s) {
-    nbr <- lapply(seq_len(n_s),
-                  function(s) setdiff(c(s - 1L, s + 1L), c(0L, n_s + 1L)))
-    n_neighbors <- vapply(nbr, length, integer(1))
-    list(
-        adj_row_ptr = as.integer(c(0L, cumsum(n_neighbors))),
-        adj_col_idx = as.integer(unlist(nbr)) - 1L,
-        n_neighbors = as.integer(n_neighbors),
-        n_spatial_units = n_s
-    )
-}
-
 .fc_simulate_joint_icar <- function(N = 300, n_s = 30, sigma = 0.6,
                                      alpha_true = 1.0,
                                      beta_occ = c(-0.3, 0.5),
@@ -85,7 +73,7 @@ test_that("field_coef = 0 on arm 2 matches a no-field independent fit", {
     skip_on_cran()
     sim <- .fc_simulate_joint_icar(N = 300, n_s = 30, alpha_true = 0.0,
                                     seed = 42)
-    adj <- .fc_chain_adj(sim$n_s)
+    adj <- .chain_csr(sim$n_s)
 
     arm_occ <- list(
         y = as.numeric(sim$occur), n_trials = rep(1L, sim$N),
@@ -159,7 +147,7 @@ test_that("field_coef = list(name='alpha', grid=) runs; single-block copy= error
     skip_on_cran()
     sim <- .fc_simulate_joint_icar(N = 400, n_s = 40, sigma = 0.6,
                                     alpha_true = 1.0, seed = 99)
-    adj <- .fc_chain_adj(sim$n_s)
+    adj <- .chain_csr(sim$n_s)
 
     alpha_grid <- c(0, 0.5, 1.0, 1.5)
 
@@ -241,7 +229,7 @@ test_that("3-arm (field_coef = 1, 0, 0.5) runs and recovers betas", {
     y2 <- rnorm(N, eta2, sd2)
     y3 <- rnorm(N, eta3, sd3)
 
-    adj <- .fc_chain_adj(n_s)
+    adj <- .chain_csr(n_s)
 
     arm_make <- function(y, X, sd, fc) {
         list(

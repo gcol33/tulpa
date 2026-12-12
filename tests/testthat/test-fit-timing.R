@@ -36,18 +36,6 @@ test_that(".timing_summary_line matches the issue's one-line format", {
 # Integration: real fits carry $timing                                         #
 # --------------------------------------------------------------------------- #
 
-.timing_chain_adj <- function(n_s) {
-  nbr <- lapply(seq_len(n_s),
-                function(s) setdiff(c(s - 1L, s + 1L), c(0L, n_s + 1L)))
-  n_neighbors <- vapply(nbr, length, integer(1))
-  list(
-    adj_row_ptr     = as.integer(c(0L, cumsum(n_neighbors))),
-    adj_col_idx     = as.integer(unlist(nbr)) - 1L,
-    n_neighbors     = as.integer(n_neighbors),
-    n_spatial_units = n_s
-  )
-}
-
 skip_on_cran_budget()
 
 test_that(".format_duration renders hour / minute / second bands", {
@@ -66,7 +54,7 @@ test_that("tulpa_nested_laplace attaches a wall-clock timing breakdown", {
   skip_on_cran()
   set.seed(11)
   n_s <- 20L
-  adj <- .timing_chain_adj(n_s)
+  adj <- .chain_csr(n_s)
   N <- 200L
   spatial_idx <- sample.int(n_s, N, replace = TRUE)
   X <- cbind(1, rnorm(N))
@@ -101,7 +89,7 @@ test_that("print.tulpa_nested_laplace surfaces the one-line timing summary", {
   skip_on_cran()
   set.seed(12)
   n_s <- 16L
-  adj <- .timing_chain_adj(n_s)
+  adj <- .chain_csr(n_s)
   N <- 150L
   spatial_idx <- sample.int(n_s, N, replace = TRUE)
   X <- cbind(1, rnorm(N))
@@ -127,7 +115,7 @@ test_that("joint nested-Laplace fit carries the timing breakdown", {
   skip_on_cran()
   set.seed(13)
   n_s <- 24L
-  adj <- .timing_chain_adj(n_s)
+  adj <- .chain_csr(n_s)
   N <- 250L
   spatial_idx <- sample.int(n_s, N, replace = TRUE)
   X <- cbind(1, rnorm(N))

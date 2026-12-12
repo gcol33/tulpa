@@ -12,20 +12,12 @@
 
 skip_on_cran()
 
-.ck_chain_adj <- function(n_s) {
-  nbr <- lapply(seq_len(n_s), function(s) setdiff(c(s - 1L, s + 1L), c(0L, n_s + 1L)))
-  nn <- vapply(nbr, length, integer(1))
-  list(adj_row_ptr = as.integer(c(0L, cumsum(nn))),
-       adj_col_idx = as.integer(unlist(nbr)) - 1L,
-       n_neighbors = as.integer(nn), n_spatial_units = n_s)
-}
-
 # --- single-block nested Laplace (ICAR) -------------------------------------
 
 test_that("single-block nested-Laplace checkpoint == un-checkpointed + resumes", {
   set.seed(11L)
   n_s <- 20L; N <- 160L
-  adj <- .ck_chain_adj(n_s)
+  adj <- .chain_csr(n_s)
   w <- as.numeric(arima.sim(n = n_s, list(ar = 0.6))) * 0.7; w <- w - mean(w)
   sidx <- sample(n_s, N, replace = TRUE); x <- rnorm(N)
   y <- rbinom(N, 1, plogis(0.3 + 0.5 * x + w[sidx]))
@@ -77,7 +69,7 @@ test_that("single-block nested-Laplace checkpoint == un-checkpointed + resumes",
 test_that("a resumed cell reports the predictive variance, not the buffer's 0", {
   set.seed(11L)
   n_s <- 20L; N <- 160L
-  adj <- .ck_chain_adj(n_s)
+  adj <- .chain_csr(n_s)
   w <- as.numeric(arima.sim(n = n_s, list(ar = 0.6))) * 0.7; w <- w - mean(w)
   sidx <- sample(n_s, N, replace = TRUE); x <- rnorm(N)
   y <- rbinom(N, 1, plogis(0.3 + 0.5 * x + w[sidx]))
@@ -254,7 +246,7 @@ test_that("control$checkpoint is refused on a non-NUTS sampler backend", {
 test_that("a resumed grid reproduces the diagnostics, not only the marginal", {
   set.seed(19L)
   n_s <- 14L; N <- 110L
-  adj <- .ck_chain_adj(n_s)
+  adj <- .chain_csr(n_s)
   w <- as.numeric(arima.sim(n = n_s, list(ar = 0.5))) * 0.7; w <- w - mean(w)
   sidx <- sample(n_s, N, replace = TRUE); x <- rnorm(N)
   y <- rbinom(N, 1, plogis(0.2 + 0.6 * x + w[sidx]))
@@ -287,7 +279,7 @@ test_that("the RE group assignment separates two fingerprints in its second half
   # replayed one run's cells under the other's data.
   set.seed(23L)
   n_s <- 10L; N <- 80L
-  adj <- .ck_chain_adj(n_s)
+  adj <- .chain_csr(n_s)
   sidx <- sample(n_s, N, replace = TRUE); x <- rnorm(N)
   y <- rbinom(N, 1, plogis(0.2 + 0.5 * x))
   X <- cbind(1, x)
@@ -396,7 +388,7 @@ test_that("a resume that asks for the per-row variance re-solves cells stored wi
   # back by a call that wants it reported that cell as having none.
   set.seed(19L)
   n_s <- 14L; N <- 110L
-  adj <- .ck_chain_adj(n_s)
+  adj <- .chain_csr(n_s)
   w <- as.numeric(arima.sim(n = n_s, list(ar = 0.5))) * 0.7; w <- w - mean(w)
   sidx <- sample(n_s, N, replace = TRUE); x <- rnorm(N)
   y <- rbinom(N, 1, plogis(0.2 + 0.6 * x + w[sidx]))

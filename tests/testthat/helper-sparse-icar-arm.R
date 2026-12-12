@@ -4,16 +4,6 @@
 # needs the SAME collapse to check what the reporting doors say about it, and a
 # second copy is how one of them stops collapsing and silently stops testing.
 
-.chain_adj_ag <- function(n_s) {
-    nbr <- lapply(seq_len(n_s),
-                  function(s) setdiff(c(s - 1L, s + 1L), c(0L, n_s + 1L)))
-    nn <- vapply(nbr, length, integer(1))
-    list(adj_row_ptr = as.integer(c(0L, cumsum(nn))),
-         adj_col_idx = as.integer(unlist(nbr)) - 1L,
-         n_neighbors = as.integer(nn),
-         n_spatial_units = n_s)
-}
-
 # A sparse, strongly separated occurrence pattern -- a few units almost
 # always positive, the rest almost always negative -- the "sparse,
 # weakly-identified species" regime gcol33/tulpa#289 targets: the field-SD
@@ -33,7 +23,7 @@
                   re_idx = rep(0, length(y)), n_re_groups = 0L, sigma_re = 1.0,
                   family = "binomial", phi = 1.0,
                   beta_prior_prec = rep(1 / 100^2, ncol(X))),
-        adj = .chain_adj_ag(n_s)
+        adj = .chain_csr(n_s)
     )
 }
 

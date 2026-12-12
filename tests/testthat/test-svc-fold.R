@@ -12,16 +12,6 @@
 # different models, and their log-marginals differ by exactly the difference of
 # the two Gaussian evidences.
 
-.chain_adj_svc <- function(n_s) {
-  nbr <- lapply(seq_len(n_s),
-                function(s) setdiff(c(s - 1L, s + 1L), c(0L, n_s + 1L)))
-  nn <- vapply(nbr, length, integer(1))
-  list(adj_row_ptr = as.integer(c(0L, cumsum(nn))),
-       adj_col_idx = as.integer(unlist(nbr)) - 1L,
-       n_neighbors = as.integer(nn),
-       n_spatial_units = n_s)
-}
-
 .svc_icar_block <- function(adj, s_idx, w, tau_grid, beta_offset = NULL) {
   b <- list(type = "icar",
             n_spatial_units = adj$n_spatial_units,
@@ -49,7 +39,7 @@
 test_that("areal SVC: a declared column that does not match the weight errors", {
   set.seed(2)
   n_s <- 20L
-  adj <- .chain_adj_svc(n_s)
+  adj <- .chain_csr(n_s)
   N <- 200L
   s <- sample.int(n_s, N, replace = TRUE)
   x <- rnorm(N)
@@ -70,7 +60,7 @@ test_that("areal SVC: the constant folds into the covariate coefficient, preserv
   skip_on_cran()
   set.seed(1)
   n_s <- 40L
-  adj <- .chain_adj_svc(n_s)
+  adj <- .chain_csr(n_s)
   f <- cumsum(rnorm(n_s)); f <- f - mean(f); f <- f / stats::sd(f)   # centered field
   level <- 1.5                                                       # x-slope level
   g <- f + level                                                     # the field the data sees
