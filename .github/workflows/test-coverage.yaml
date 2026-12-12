@@ -149,12 +149,9 @@ jobs:
           r-version: release
           use-public-rspm: true
 
-      - uses: r-lib/actions/setup-r-dependencies@v2
-        with:
-          dependencies: '"hard"'
-          packages: |
-            any::covr
-            any::xml2
+      - name: Install report dependencies
+        run: install.packages(c("covr", "xml2"))
+        shell: Rscript {0}
 
       - uses: actions/download-artifact@v4
         with:
