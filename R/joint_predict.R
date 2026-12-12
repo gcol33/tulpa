@@ -24,63 +24,202 @@
   responses <- object$responses
   arm_names <- names(responses) %||% paste0("arm", seq_along(responses))
   k <- .joint_predict_arm(arm, arm_names)
-  if (type == "response") .joint_check_builtin_response(responses[[k]], "predict()")
+  zi <- if (type == "response") .joint_zi_arm(object, k)
+  if (type == "response" && is.null(zi)) {
+    .joint_check_builtin_response(responses[[k]], "predict()")
+  }
   nd <- .joint_predict_newdata(newdata, as.matrix(responses[[k]]$X),
                                arm_names[k])
-  n_new <- nrow(nd$X)
-
-  inp <- .joint_eta_inputs(object)
-  inp <- .joint_eta_inputs_at_rows(inp, object, k, nd, arm_names[k])
-  args <- .joint_eta_kernel_args(inp)
-
-  w <- as.numeric(object$weights)
-  modes <- .nested_grid_latent_means(object)
-  on <- which(is.finite(w) & w > 0 & is.finite(rowSums(modes)))
-  ld <- cpp_joint_arm_loadings(
-    arms_list = args$arms_list, copy_arms = args$copy_arms,
-    copy_blocks = args$copy_blocks, blocks_spec = args$blocks_spec,
-    theta_grid = args$theta_grid, axis_offsets = args$axis_offsets,
-    arm = k - 1L, cells = as.integer(on - 1L))
-  n_x <- ncol(modes)
-  if (!identical(as.integer(ld$n_x), as.integer(n_x))) {
-    stop("The kernel's latent layout at the new rows (", ld$n_x, " ",
-         "coordinates) is not the fit's (", n_x, ").", call. = FALSE)
+  ks <- k
+  nds <- list(nd)
+  if (!is.null(zi)) {
+    ks <- c(k, zi)
+    nds <- list(nd, .joint_predict_zi_newdata(object, newdata, nd$n))
   }
-  new_group <- .joint_predict_new_groups(object, k, nd)
-  cov_src <- if (se.fit) .joint_predict_cov_source(object, n_x)
-
-  mu <- matrix(NA_real_, nrow(modes), n_new)
-  vv <- matrix(NA_real_, nrow(modes), n_new)
-  for (c in seq_along(on)) {
-    j <- on[c]
-    L <- ld$loadings[[c]]
-    A <- Matrix::sparseMatrix(i = L$i, j = L$j, x = L$x,
-                              dims = c(n_new, n_x))
-    mu[j, ] <- ld$offset + as.numeric(A %*% modes[j, ])
-    if (se.fit) {
-      vv[j, ] <- .joint_predict_cell_var(object, cov_src, j, A) +
-        new_group$var + (L$residual %||% 0)
-    }
-  }
+  mom <- .joint_arm_moments(object, ks, nds, cov = se.fit)
+  on <- mom$on
+  w <- mom$w
+  mu <- mom$mu[[1L]]
 
   family <- responses[[k]]$family %||% "gaussian"
   phi <- .joint_arm_phi(object, arm_names[k], responses[[k]]$phi) %||% 1.0
-  to_resp <- function(e) .response_mean(e, NULL, family, phi = phi)
+  zbar <- if (!is.null(zi)) {
+    as.numeric(crossprod(w[on] / sum(w[on]), mom$mu[[2L]][on, , drop = FALSE]))
+  }
+  to_resp <- function(e) .response_mean(e, zbar, family, phi = phi)
   if (!se.fit) {
     eta <- as.numeric(crossprod(w[on] / sum(w[on]), mu[on, , drop = FALSE]))
     return(if (type == "response") to_resp(eta) else eta)
   }
   a <- (1 - level) / 2
-  ms <- .nl_gauss_mixture_summary(mu, vv, w, probs = c(a, 1 - a))
+  ms <- .nl_gauss_mixture_summary(mu, mom$var[[1L]], w, probs = c(a, 1 - a))
   lo <- ms$quantiles[, 1L]
   hi <- ms$quantiles[, 2L]
   fit <- ms$mean
-  if (type == "response") {
+  if (type == "response" && !is.null(zi)) {
+    # The mixture mean moves with two predictors at once, so no endpoint map
+    # exists; its quantiles are read over pinned, RNG-neutral joint draws of
+    # the count predictor and the structural-zero logit.
+    .preserve_seed_in_frame()
+    set.seed(.PREDICT_DRAWS$seed)
+    dr <- .joint_zi_draws(mom, .PREDICT_DRAWS$ndraws)
+    m <- matrix(.response_mean(dr$eta, dr$logit_zi, family, phi = phi),
+                nrow(dr$eta))
+    lo <- apply(m, 2L, stats::quantile, probs = a, names = FALSE)
+    hi <- apply(m, 2L, stats::quantile, probs = 1 - a, names = FALSE)
+    fit <- to_resp(fit)
+  } else if (type == "response") {
     r_lo <- to_resp(lo); r_hi <- to_resp(hi)
     lo <- pmin(r_lo, r_hi); hi <- pmax(r_lo, r_hi)
     fit <- to_resp(fit)
   }
   data.frame(fit = fit, se.fit = ms$sd, lower = lo, upper = hi)
+}
+
+# The zero arm of a zero-inflated joint fit when arm `k` is its count arm, or
+# NULL. The "zero_inflated" cell coupling pairs arm 1 (the count predictor) with
+# arm 2 (the logit of the structural-zero probability) row by row
+# (src/cell_coupling_zero_inflated.h), so the pair is one response process.
+#' @keywords internal
+.joint_zi_arm <- function(object, k = 1L) {
+  if (!identical(object$cell_coupling, .JOINT_ZI_COUPLING) ||
+      !is.list(object$responses) || length(object$responses) != 2L ||
+      !identical(as.integer(k), 1L)) {
+    return(NULL)
+  }
+  2L
+}
+
+# The zero arm's rows at a prediction: `newdata$X_zi`, its design at the same
+# rows as the count arm's `X`.
+#' @keywords internal
+.joint_predict_zi_newdata <- function(object, newdata, n) {
+  arm_names <- names(object$responses) %||% c("arm1", "arm2")
+  if (is.null(newdata$X_zi)) {
+    stop("Arm '", arm_names[1L], "' is the count arm of a zero-inflated fit; ",
+         "its response-scale prediction needs `newdata$X_zi`, the design of the ",
+         "zero arm '", arm_names[2L], "' at the same rows.", call. = FALSE)
+  }
+  nz <- .joint_predict_newdata(list(X = newdata$X_zi),
+                               as.matrix(object$responses[[2L]]$X),
+                               arm_names[2L])
+  if (nz$n != n) {
+    stop("`newdata$X_zi` has ", nz$n, " rows; `newdata$X` has ", n, ".",
+         call. = FALSE)
+  }
+  nz
+}
+
+# The Gaussian moments of the linear predictors of arms `ks` in each cell of
+# the outer grid: `mu[[a]]` (cells x rows) is arm `ks[a]`'s predictor at the
+# cell's latent centre, and with `cov = TRUE` `var[[a]]` its variance (the
+# cell's latent covariance through the loadings, a new group's `sigma_re^2`,
+# a block's prediction residual) and, for two arms over the same rows,
+# `cross` the covariance of the two predictors row by row. `nds[[a]]` holds
+# the new rows of arm `ks[a]` (`.joint_predict_newdata()`), or NULL for the
+# arm's fitted rows. Rows of a cell carrying no weight are NA; `on` lists the
+# cells that carry it.
+#' @keywords internal
+.joint_arm_moments <- function(object, ks, nds, cov) {
+  arm_names <- names(object$responses) %||%
+    paste0("arm", seq_along(object$responses))
+  inp <- .joint_eta_inputs(object)
+  for (a in seq_along(ks)) {
+    if (!is.null(nds[[a]])) {
+      inp <- .joint_eta_inputs_at_rows(inp, object, ks[a], nds[[a]],
+                                       arm_names[ks[a]])
+    }
+  }
+  args <- .joint_eta_kernel_args(inp)
+  w <- as.numeric(object$weights)
+  modes <- .nested_grid_latent_means(object)
+  on <- which(is.finite(w) & w > 0 & is.finite(rowSums(modes)))
+  n_x <- ncol(modes)
+  ld <- lapply(ks, function(k) {
+    l <- cpp_joint_arm_loadings(
+      arms_list = args$arms_list, copy_arms = args$copy_arms,
+      copy_blocks = args$copy_blocks, blocks_spec = args$blocks_spec,
+      theta_grid = args$theta_grid, axis_offsets = args$axis_offsets,
+      arm = k - 1L, cells = as.integer(on - 1L))
+    if (!identical(as.integer(l$n_x), as.integer(n_x))) {
+      stop("The kernel's latent layout at the new rows (", l$n_x, " ",
+           "coordinates) is not the fit's (", n_x, ").", call. = FALSE)
+    }
+    l
+  })
+  n <- vapply(ld, function(l) length(l$offset), integer(1))
+  extra <- lapply(seq_along(ks), function(a) {
+    if (is.null(nds[[a]])) 0 else .joint_predict_new_groups(object, ks[a], nds[[a]])$var
+  })
+  cov_src <- if (cov) .joint_predict_cov_source(object, n_x)
+  mu <- lapply(n, function(m) matrix(NA_real_, nrow(modes), m))
+  vv <- if (cov) mu
+  pair <- cov && length(ks) == 2L && n[1L] == n[2L]
+  cross <- if (pair) mu[[1L]]
+  for (c in seq_along(on)) {
+    j <- on[c]
+    A <- lapply(seq_along(ks), function(a) {
+      L <- ld[[a]]$loadings[[c]]
+      Matrix::sparseMatrix(i = L$i, j = L$j, x = L$x, dims = c(n[a], n_x))
+    })
+    for (a in seq_along(ks)) {
+      mu[[a]][j, ] <- ld[[a]]$offset + as.numeric(A[[a]] %*% modes[j, ])
+    }
+    if (cov) {
+      cm <- .joint_predict_cell_moments(object, cov_src, j, A)
+      for (a in seq_along(ks)) {
+        vv[[a]][j, ] <- cm$var[[a]] + extra[[a]] +
+          (ld[[a]]$loadings[[c]]$residual %||% 0)
+      }
+      if (pair) cross[j, ] <- cm$cross
+    }
+  }
+  list(w = w, on = on, mu = mu, var = vv, cross = cross)
+}
+
+# Linear-predictor draws (S x n) of a zero-inflated pair fitted on the joint
+# door without a formula, at the fitted rows (`newdata = NULL`) or at new rows
+# (`newdata$X` / `index` / `re_idx` / `offset` for the count arm, `X_zi` for the
+# zero arm), with the structural-zero logit of the same draws as `"logit_zi"`
+# and each draw's outer cell as `"cells"`.
+#' @keywords internal
+.joint_zi_eta_draws <- function(object, newdata, S) {
+  nds <- list(NULL, NULL)
+  if (!is.null(newdata)) {
+    arm_names <- names(object$responses) %||% c("arm1", "arm2")
+    nd <- .joint_predict_newdata(newdata, as.matrix(object$responses[[1L]]$X),
+                                 arm_names[1L])
+    nds <- list(nd, .joint_predict_zi_newdata(object, newdata, nd$n))
+  }
+  dr <- .joint_zi_draws(.joint_arm_moments(object, c(1L, 2L), nds, cov = TRUE),
+                        S)
+  eta <- dr$eta
+  attr(eta, "logit_zi") <- dr$logit_zi
+  attr(eta, "cells") <- dr$cells
+  eta
+}
+
+# `S` joint draws of a zero-inflated pair's two predictors from its per-cell
+# moments (`.joint_arm_moments()` over the count and the zero arm): each draw
+# picks a cell by its outer weight, and each row's (count predictor,
+# structural-zero logit) is the bivariate Gaussian of that cell. Rows of one
+# draw are independent given the cell, as on every grid draw of a predictor.
+#' @keywords internal
+.joint_zi_draws <- function(mom, S) {
+  on <- mom$on
+  cells <- on[sample.int(length(on), S, replace = TRUE,
+                         prob = mom$w[on] / sum(mom$w[on]))]
+  m1 <- mom$mu[[1L]][cells, , drop = FALSE]
+  m2 <- mom$mu[[2L]][cells, , drop = FALSE]
+  n <- ncol(m1)
+  z1 <- matrix(stats::rnorm(S * n), S)
+  z2 <- matrix(stats::rnorm(S * n), S)
+  s1 <- sqrt(pmax(mom$var[[1L]][cells, , drop = FALSE], 0))
+  v2 <- pmax(mom$var[[2L]][cells, , drop = FALSE], 0)
+  r <- ifelse(s1 > 0, mom$cross[cells, , drop = FALSE] / s1, 0)
+  eta <- m1 + s1 * z1
+  logit <- m2 + r * z1 + sqrt(pmax(v2 - r^2, 0)) * z2
+  list(eta = eta, logit_zi = logit, cells = cells)
 }
 
 .joint_predict_arm <- function(arm, arm_names) {
@@ -437,20 +576,42 @@
                                     sum(object$arm_layout$p)))
 }
 
-# The variance of each new row's predictor in cell `j`, diag(A C_j A'), C_j
-# the cell's covariance over the coordinates A loads, read off its stored
-# precision under the cell's constraint (`cpp_joint_inner_vcov_blocks()`).
+# The variance of each row's predictor in cell `j` for each loading matrix in
+# `A` (one per arm, `diag(A C_j A')`), and for two loading matrices over the same
+# rows the covariance of the two predictors row by row (`cross`). C_j is the
+# cell's covariance over the coordinates the loadings reach
+# (`.joint_predict_cell_cov()`).
 #' @keywords internal
-.joint_predict_cell_var <- function(object, src, j, A) {
+.joint_predict_cell_moments <- function(object, src, j, A) {
+  used <- sort(unique(unlist(lapply(A, function(a) Matrix::summary(a)$j))))
+  if (!length(used)) {
+    return(list(var = lapply(A, function(a) rep(0, nrow(a))),
+                cross = if (length(A) == 2L) rep(0, nrow(A[[1L]]))))
+  }
+  C <- .joint_predict_cell_cov(object, src, j, ncol(A[[1L]]), used)
+  AC <- lapply(A, function(a) {
+    As <- as.matrix(a[, used, drop = FALSE])
+    list(As = As, ASC = As %*% C)
+  })
+  list(var = lapply(AC, function(x) pmax(rowSums(x$ASC * x$As), 0)),
+       cross = if (length(A) == 2L && nrow(A[[1L]]) == nrow(A[[2L]])) {
+         rowSums(AC[[1L]]$ASC * AC[[2L]]$As)
+       })
+}
+
+# Cell `j`'s latent covariance over the coordinates `used` of an `n_x`-vector:
+# read off its stored precision under the cell's constraint
+# (`cpp_joint_inner_vcov_blocks()`), or taken from the per-cell block over the
+# fixed effects and basis-builder coefficients a fit without it keeps.
+#' @keywords internal
+.joint_predict_cell_cov <- function(object, src, j, n_x, used) {
   if (identical(src$kind, "Q")) {
-    used <- sort(unique(Matrix::summary(A)$j))
-    if (!length(used)) return(rep(0, nrow(A)))
     ccpp <- .inner_constraint_cpp(.inner_constraint(object, j))
     C <- cpp_joint_inner_vcov_blocks(
       Q_p_per_grid = object$Q_csc_p_per_grid[j],
       Q_i_per_grid = object$Q_csc_i_per_grid[j],
       Q_x_per_grid = object$Q_csc_x_per_grid[j],
-      n_x = as.integer(ncol(A)), idx = as.integer(used),
+      n_x = as.integer(n_x), idx = as.integer(used),
       n_dense = length(used), A_cols_list = ccpp$A_cols_list,
       field_marginal = FALSE, n_threads = 1L,
       soft_cols_list = ccpp$soft_cols_list,
@@ -460,17 +621,15 @@
            "could not be factored, so the prediction has no uncertainty to ",
            "report.", call. = FALSE)
     }
-    As <- as.matrix(A[, used, drop = FALSE])
-    return(pmax(rowSums((As %*% C) * As), 0))
+    return(C)
   }
-  used <- unique(Matrix::summary(A)$j)
   if (!all(used %in% src$idx)) {
     stop("The new rows load on latent coordinates beyond the fixed effects ",
          "and basis-builder blocks, whose covariance this fit did not keep; ",
          "refit with `control$store_Q = TRUE` (the default for a fit with a ",
          "latent term) for the prediction's uncertainty.", call. = FALSE)
   }
-  Ck <- .joint_predict_cell_cov(object, j, length(src$idx))
+  Ck <- .joint_predict_block_cov(object, j, length(src$idx))
   if (is.null(Ck)) {
     stop("Cell ", j, " of the outer grid carries weight but no latent ",
          "covariance block, so the prediction has no uncertainty to ",
@@ -478,13 +637,13 @@
            object$grid_fixed_declined %||% "not retained", ").",
          call. = FALSE)
   }
-  As <- as.matrix(A[, src$idx, drop = FALSE])
-  pmax(rowSums((As %*% Ck) * As), 0)
+  at <- match(used, src$idx)
+  Ck[at, at, drop = FALSE]
 }
 
 # The per-cell latent covariance over `basis_block_cov$idx`, or the fixed-effect
 # block a fit with no builder block retains; NULL when neither is there.
-.joint_predict_cell_cov <- function(object, j, q) {
+.joint_predict_block_cov <- function(object, j, q) {
   rec <- object$basis_block_cov
   if (!is.null(rec)) {
     Ck <- rec$cov[[j]]

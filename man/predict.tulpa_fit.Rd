@@ -160,5 +160,9 @@ keeps by default when it carries a latent term, \code{control$store_Q}); the
 prediction is the weighted mixture of those Gaussians over the cells, so
 \code{lower} / \code{upper} are the mixture's quantiles. A fit with \code{store_Q = FALSE}
 reports the uncertainty only for rows that load on the fixed effects and
-basis-builder blocks alone.
+basis-builder blocks alone. On the count arm of a zero-inflated joint fit
+(\code{cell_coupling = "zero_inflated"}, the zero arm second) the \code{"response"}
+scale is the mixture mean \verb{(1 - pi) E[y | eta]}, with \code{newdata$X_zi} the
+zero arm's design at the same rows; its bounds are quantiles over pinned
+joint draws of the two predictors within each cell.
 }

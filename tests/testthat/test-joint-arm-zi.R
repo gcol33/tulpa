@@ -196,3 +196,47 @@ test_that("tulpa(): an uncorrelated slope term widens its row weight to the zero
   expect_true(all(is.finite(coef(fit))))
   expect_identical(length(coef(fit)), 4L)
 })
+
+test_that("a raw joint zi fit predicts and replicates with the zero mass, as tulpa() does", {
+  skip_if_fast()
+  d <- .jz_data()
+  dat <- data.frame(y = d$yp, x = d$x, w = d$w, g = factor(d$g))
+  ctl <- list(tol = 1e-10, max_iter = 200L, axis_refine = "none")
+  fj <- tulpa(y ~ x + (1 | g), dat, family = "poisson", ziformula = ~ w,
+              sigma_re = 0.7, mode = "nested_laplace_joint", control = ctl)
+  jt <- tulpa_nested_laplace_joint(
+    responses = .joint_arm_zi(list(y = list(y = d$yp, X = d$X,
+                                            family = "poisson")), d$Xz, 2.5),
+    prior = list(list(type = "iid", obs_idx = d$g, n_units = d$G,
+                      sigma_grid = 0.7)),
+    cell_coupling = "zero_inflated", hyperprior = "flat",
+    control = c(ctl, list(progress = FALSE)))
+  expect_equal(as.numeric(fitted(jt)), as.numeric(fitted(fj)), tolerance = 1e-8)
+  i <- c(1L, 15L, 40L, 77L, 120L)
+  nd <- list(X = d$X[i, ], index = list(d$g[i]), X_zi = d$Xz[i, ])
+  expect_equal(predict(jt, nd, arm = "y"), unname(predict(fj, dat[i, ])),
+               tolerance = 1e-8)
+  pr <- predict(jt, nd, arm = "y", type = "response")
+  expect_equal(pr, unname(predict(fj, dat[i, ], type = "response")),
+               tolerance = 1e-8)
+  # The zero mass: the mixture mean is (1 - pi) exp(eta).
+  eta <- predict(jt, nd, arm = "y")
+  z <- predict(jt, list(X = d$Xz[i, ]), arm = "zi")
+  expect_equal(pr, (1 - stats::plogis(z)) * exp(eta), tolerance = 1e-10)
+  ps <- predict(jt, nd, arm = "y", type = "response", se.fit = TRUE)
+  pf <- predict(fj, dat[i, ], type = "response", se.fit = TRUE)
+  expect_equal(ps$fit, pr, tolerance = 1e-10)
+  expect_equal(ps$se.fit, pf$se.fit, tolerance = 0.05)
+  expect_equal(ps$upper, pf$upper, tolerance = 0.1)
+  expect_true(all(ps$lower < pr & pr < ps$upper))
+  # Replicates carry the structural zeros: the zero share matches the formula
+  # fit's and the data's.
+  yr <- posterior_predict(jt, ndraws = 2000L, seed = 1L)
+  yf <- posterior_predict(fj, ndraws = 2000L, seed = 1L)
+  expect_identical(dim(yr), c(2000L, d$n))
+  expect_lt(abs(mean(yr == 0) - mean(yf == 0)), 0.01)
+  e <- .tulpa_eta_draws(jt, nd, ndraws = 4000L, synth_seed = 1L)
+  expect_identical(dim(attr(e, "logit_zi")), dim(e))
+  expect_error(predict(jt, nd[c("X", "index")], arm = "y", type = "response"),
+               "X_zi")
+})

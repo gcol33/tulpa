@@ -577,20 +577,28 @@
 # the response and the design are read off the same place rather than each
 # accessor deciding for itself what a one-arm fit is. `arm` is the name the arm
 # was given, which is what locates a `phi_<arm>` dispersion axis on the outer
-# grid (gcol33/tulpa#850).
+# grid (gcol33/tulpa#850). A zero-inflated pair (`.joint_zi_arm()`) is one
+# response process: its count arm, with `zi` the index of the zero arm.
 #' @keywords internal
 .tulpa_single_arm <- function(object) {
   arms <- object$responses
-  if (!is.list(arms) || length(arms) != 1L || !is.list(arms[[1L]])) return(NULL)
+  zi <- .joint_zi_arm(object)
+  if (!is.list(arms) || (length(arms) != 1L && is.null(zi)) ||
+      !is.list(arms[[1L]])) {
+    return(NULL)
+  }
   nm <- names(arms)[1L]
   list(spec = arms[[1L]],
-       arm  = if (is.character(nm) && nzchar(nm)) nm else NULL)
+       arm  = if (is.character(nm) && nzchar(nm)) nm else NULL,
+       zi   = zi)
 }
 
 # A consumer likelihood or a coupled cell defines the response distribution.
-# Its arm's family label alone cannot reconstruct that distribution.
-.joint_check_builtin_response <- function(arm, accessor) {
-  if (!is.null(arm$likelihood) || isTRUE(arm$coupled)) {
+# Its arm's family label alone cannot reconstruct that distribution, except on
+# the count arm of a zero-inflated pair (`zi = TRUE`), whose mixture is the
+# family's with the zero arm's structural-zero probability.
+.joint_check_builtin_response <- function(arm, accessor, zi = FALSE) {
+  if (!is.null(arm$likelihood) || (isTRUE(arm$coupled) && !isTRUE(zi))) {
     stop(accessor, " needs a model-specific method for this joint-arm likelihood.",
          call. = FALSE)
   }
@@ -618,7 +626,7 @@
   if (!is.null(one) && is.character(one$spec$family) &&
       length(one$spec$family) == 1L) {
     a <- one$spec
-    .joint_check_builtin_response(a, accessor)
+    .joint_check_builtin_response(a, accessor, zi = !is.null(one$zi))
     return(list(family = a$family, n_trials = a$n_trials,
                 phi = .joint_arm_phi(object, one$arm, a$phi), phi2 = a$phi2,
                 y = a$y, arm = one$arm,
@@ -679,12 +687,20 @@
 # `fitted_eta` (`.field_source()`). Its linear predictor is the field's latent
 # mixture mapped to the training rows (`.field_eta_draws()`).
 #
+# `"joint_zero_inflated"`: a zero-inflated pair fitted on the joint door
+# without a formula (`.joint_zi_arm()`), whose count predictor and
+# structural-zero logit are read off the cells' latent Gaussians through each
+# arm's loadings (`.joint_zi_eta_draws()`).
+#
 # `"coefficients"`: everything else. The fit carries its fixed effects (and at
 # most the formula random effects and an SPDE field) rather than its linear
 # predictor, so eta is assembled from those.
 #' @keywords internal
 .tulpa_linpred_source <- function(object) {
   if (.is_spde_chain(object)) return("field_mixture")
+  if (is.null(object$formula) && !is.null(.joint_zi_arm(object))) {
+    return("joint_zero_inflated")
+  }
   if (is.list(object$model_inputs) && is.matrix(object$draws) &&
       nrow(object$draws) > 0L) {
     return("sampler_model")
@@ -773,6 +789,9 @@
   if (!is.null(synth_seed)) {
     .preserve_seed_in_frame()
     set.seed(as.integer(synth_seed))
+  }
+  if (identical(.tulpa_linpred_source(object), "joint_zero_inflated")) {
+    return(.joint_zi_eta_draws(object, newdata, as.integer(ndraws %||% 400L)))
   }
   sel <- .re_form_select(object, re_form)
   src <- NULL
@@ -1061,6 +1080,12 @@
     return(list(eta = lp$eta, logit_zi = lp$logit_zi))
   }
   source <- .tulpa_linpred_source(object)
+  if (identical(source, "joint_zero_inflated")) {
+    mom <- .joint_arm_moments(object, c(1L, 2L), list(NULL, NULL), cov = FALSE)
+    w <- mom$w[mom$on] / sum(mom$w[mom$on])
+    return(lapply(stats::setNames(mom$mu, c("eta", "logit_zi")), function(M)
+      as.numeric(crossprod(w, M[mom$on, , drop = FALSE]))))
+  }
   if (identical(source, "sampler_model")) {
     eta <- .tulpa_eta_draws_sampler(object)
     lz <- attr(eta, "logit_zi")
@@ -1173,8 +1198,9 @@
 #' coefficient enters at the `newdata` coordinates / times, drawn per replicate
 #' from its conditional given that posterior draw.
 #'
-#' A zero-inflated fit (`ziformula`) draws the structural-zero logit from the
-#' same posterior draw as the count predictor; each replicate observation is a
+#' A zero-inflated fit (`ziformula`, or a [tulpa_nested_laplace_joint()] fit
+#' with `cell_coupling = "zero_inflated"`) draws the structural-zero logit from
+#' the same posterior draw as the count predictor; each replicate observation is a
 #' structural zero with probability `plogis(X_zi beta_zi)` and otherwise a draw
 #' from the family (a zero-truncated family gives the hurdle model).
 #'

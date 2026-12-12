@@ -86,8 +86,9 @@ conditioned value otherwise. Rows of one new group share its effect. \code{re_fo
 coefficient enters at the \code{newdata} coordinates / times, drawn per replicate
 from its conditional given that posterior draw.
 
-A zero-inflated fit (\code{ziformula}) draws the structural-zero logit from the
-same posterior draw as the count predictor; each replicate observation is a
+A zero-inflated fit (\code{ziformula}, or a \code{\link[=tulpa_nested_laplace_joint]{tulpa_nested_laplace_joint()}} fit
+with \code{cell_coupling = "zero_inflated"}) draws the structural-zero logit from
+the same posterior draw as the count predictor; each replicate observation is a
 structural zero with probability \verb{plogis(X_zi beta_zi)} and otherwise a draw
 from the family (a zero-truncated family gives the hurdle model).
 }

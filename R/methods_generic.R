@@ -2402,7 +2402,11 @@ nobs.tulpa_fit <- function(object, ...) {
 #' prediction is the weighted mixture of those Gaussians over the cells, so
 #' `lower` / `upper` are the mixture's quantiles. A fit with `store_Q = FALSE`
 #' reports the uncertainty only for rows that load on the fixed effects and
-#' basis-builder blocks alone.
+#' basis-builder blocks alone. On the count arm of a zero-inflated joint fit
+#' (`cell_coupling = "zero_inflated"`, the zero arm second) the `"response"`
+#' scale is the mixture mean `(1 - pi) E[y | eta]`, with `newdata$X_zi` the
+#' zero arm's design at the same rows; its bounds are quantiles over pinned
+#' joint draws of the two predictors within each cell.
 #'
 #' @param object A `tulpa_fit` object.
 #' @param newdata Data frame of covariates (and, for a field fit, the field's
