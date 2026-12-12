@@ -8,6 +8,9 @@ test_that("ABI mismatches are rejected on every attempt", {
   withr::with_envvar(c(PKG_CPPFLAGS = paste0('-I"', include, '"')),
     Rcpp::sourceCpp(test_path("cpp", "abi_guard.cpp"), env = env,
       cacheDir = file.path(tempdir(), "tulpa-abi-guard")))
-  for (attempt in 1:2)
+  for (attempt in 1:2) {
     expect_error(env$cpp_test_abi_guard_mismatch(), "ABI mismatch")
+    expect_error(env$cpp_test_abi_guard_cell_coupling(), "ABI mismatch")
+    expect_error(env$cpp_test_abi_guard_omp_threads(), "ABI mismatch")
+  }
 })

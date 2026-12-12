@@ -19,12 +19,7 @@ namespace {
 
 void register_coupling(const std::string& name,
                        std::shared_ptr<tulpa::CellCouplingSpec> spec) {
-    static tulpa::RegisterCellCouplingFn fn = nullptr;
-    if (fn == nullptr) {
-        fn = reinterpret_cast<tulpa::RegisterCellCouplingFn>(
-            R_GetCCallable("tulpa", "tulpa_register_cell_coupling"));
-    }
-    fn(name.c_str(), std::move(spec));
+    tulpa::get_register_cell_coupling_fn()(name.c_str(), std::move(spec));
 }
 
 }  // namespace

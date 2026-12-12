@@ -66,6 +66,7 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include "tulpa/nuts_api.h"
 
 namespace tulpa {
 
@@ -82,6 +83,20 @@ struct CellCouplingSpec;
 // duplicating the typedef. The wire format is locked here.
 using RegisterCellCouplingFn = void (*)(const char* name,
                                         std::shared_ptr<CellCouplingSpec> spec);
+
+// The registration callable, after the same ABI check every other getter
+// runs: the engine calls a registered spec through its vtable and reads the
+// CellEtas / CellResponse / CellDerivs views below, so a spec compiled against
+// another layout must be refused before it is registered.
+inline RegisterCellCouplingFn get_register_cell_coupling_fn() {
+    static RegisterCellCouplingFn fn = nullptr;
+    if (!fn) {
+        check_abi_version();
+        fn = (RegisterCellCouplingFn)R_GetCCallable(
+            "tulpa", "tulpa_register_cell_coupling");
+    }
+    return fn;
+}
 
 // Curvature the kernel asks a CellCouplingSpec to write into CellDerivs.
 //   Observed : -d^2 log p_cell / d eta d eta (the true Hessian). Default;

@@ -251,7 +251,10 @@ typedef int (*OmpMaxThreadsFn)(int n);
 
 inline int omp_max_threads(int n) {
     static OmpMaxThreadsFn fn = nullptr;
-    if (!fn) fn = (OmpMaxThreadsFn)R_GetCCallable("tulpa", "tulpa_omp_max_threads");
+    if (!fn) {
+        check_abi_version();
+        fn = (OmpMaxThreadsFn)R_GetCCallable("tulpa", "tulpa_omp_max_threads");
+    }
     return fn(n);
 }
 
