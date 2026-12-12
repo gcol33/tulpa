@@ -8,7 +8,7 @@ agq_fit(
   y,
   X,
   group,
-  n_groups = max(group),
+  n_groups = NULL,
   family = c("binomial", "poisson", "gaussian"),
   n_trials = NULL,
   sigma_eps = 1,
@@ -26,9 +26,11 @@ agq_fit(
 
 \item{X}{Fixed-effects design matrix (\verb{n_obs x p}).}
 
-\item{group}{Integer cluster labels (1-based, length \code{n_obs}).}
+\item{group}{Cluster labels, length \code{n_obs}: 1-based integers or a factor
+(its level codes).}
 
-\item{n_groups}{Number of clusters (default \code{max(group)}).}
+\item{n_groups}{Number of clusters (default \code{nlevels(group)} for a factor,
+\code{max(group)} otherwise).}
 
 \item{family}{One of \code{"binomial"}, \code{"poisson"}, \code{"gaussian"}.}
 

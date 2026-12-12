@@ -35,6 +35,19 @@ test_that("agq_fit errors on bad inputs", {
                "nrow")
 })
 
+test_that("agq_fit takes a factor group with the default n_groups", {
+  skip_on_cran_budget()
+  # The default n_groups = max(group) failed on a factor ("'max' not
+  # meaningful for factors") although the group index itself accepts one.
+  set.seed(2); g <- rep(1:6, each = 5); x <- rnorm(30)
+  y <- rbinom(30, 1, plogis(0.2 + 0.5 * x + rnorm(6, 0, 0.8)[g]))
+  gf <- factor(letters[g])
+  f_int <- agq_fit(y, cbind(1, x), g, family = "binomial", n_quad = 3L)
+  f_fac <- agq_fit(y, cbind(1, x), gf, family = "binomial", n_quad = 3L)
+  expect_equal(f_fac$mode, f_int$mode)
+  expect_equal(f_fac$log_marginal, f_int$log_marginal)
+})
+
 skip_on_cran()
 
 

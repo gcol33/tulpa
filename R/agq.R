@@ -26,8 +26,10 @@
 #'
 #' @param y Response vector.
 #' @param X Fixed-effects design matrix (`n_obs x p`).
-#' @param group Integer cluster labels (1-based, length `n_obs`).
-#' @param n_groups Number of clusters (default `max(group)`).
+#' @param group Cluster labels, length `n_obs`: 1-based integers or a factor
+#'   (its level codes).
+#' @param n_groups Number of clusters (default `nlevels(group)` for a factor,
+#'   `max(group)` otherwise).
 #' @param family One of `"binomial"`, `"poisson"`, `"gaussian"`.
 #' @param n_trials Trial sizes (binomial only; default `rep(1, n_obs)`).
 #' @param sigma_eps Residual SD (gaussian only; default `1`). Held **fixed** at
@@ -88,7 +90,7 @@
 #'
 #' @export
 agq_fit <- function(y, X, group,
-                    n_groups = max(group),
+                    n_groups = NULL,
                     family = c("binomial", "poisson", "gaussian"),
                     n_trials = NULL,
                     sigma_eps = 1.0,
@@ -112,6 +114,9 @@ agq_fit <- function(y, X, group,
   }
   if (anyNA(group)) stop("`group` has missing value(s) (first at row ",
                          which(is.na(group))[1L], ").", call. = FALSE)
+  if (is.null(n_groups)) {
+    n_groups <- if (is.factor(group)) nlevels(group) else max(group)
+  }
   n_groups <- .check_count(n_groups, "n_groups")
   group <- .re_group_indices(group, n_obs, n_groups, "group")
   n_quad <- .check_n_quad(n_quad)
