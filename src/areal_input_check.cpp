@@ -62,6 +62,14 @@ void check_areal_adjacency(
                    n_spatial_units});
     }
     check_adjacency_structure(adj_row_ptr, adj_col_idx, n_spatial_units, who);
+    // The diagonal of D - rho W counts the edges in the same row of W.
+    for (int s = 0; s < n_spatial_units; ++s) {
+        const int degree = adj_row_ptr[s + 1] - adj_row_ptr[s];
+        if (n_neighbors[s] != degree) {
+            tulpa::stop("%s: n_neighbors[%d] must equal the CSR row length (%d).",
+                        {who, s + 1, degree});
+        }
+    }
 }
 
 } // namespace tulpa
