@@ -200,11 +200,11 @@ test_that("resume onto a changed adjacency is rejected (fingerprint)", {
         "fingerprint"
     )
     # The two fields really are different models, so a resume that was accepted
-    # would have returned the wrong answer rather than a harmless one.
+    # would have returned the wrong answer rather than a harmless one. Each fit
+    # refines its own grid, so the models are compared by their evidence.
     fit_chain <- .ck_fit(sim, prior_chain)
     fit_ring  <- .ck_fit(sim, prior_ring)
-    expect_gt(max(abs(as.numeric(fit_ring$log_marginal) -
-                      as.numeric(fit_chain$log_marginal))), 1e-6)
+    expect_gt(abs(fit_ring$log_evidence - fit_chain$log_evidence), 1e-6)
 })
 
 test_that("resume onto a changed offset, prior or dispersion is rejected (fingerprint)", {
@@ -241,9 +241,8 @@ test_that("resume onto a changed offset, prior or dispersion is rejected (finger
             "fingerprint", info = what
         )
         unlink(path)
-        expect_gt(max(abs(as.numeric(.ck_fit(other, prior)$log_marginal) -
-                          as.numeric(.ck_fit(base, prior)$log_marginal))), 1e-6,
-                  label = what)
+        expect_gt(abs(.ck_fit(other, prior)$log_evidence -
+                      .ck_fit(base, prior)$log_evidence), 1e-6, label = what)
     }
 })
 

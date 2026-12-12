@@ -61,8 +61,11 @@ test_that("mode = 'gibbs' carries its chain to the chain accessors", {
   set.seed(1); N <- 300
   d <- data.frame(x = rnorm(N), g = factor(rep(1:30, each = 10)))
   d$yb <- rbinom(N, 1, plogis(0.2 + 0.5 * d$x + rnorm(30, 0, 0.6)[d$g]))
-  fg <- tulpa(yb ~ x + (1 | g), d, family = "binomial", mode = "gibbs",
-              control = list(n_iter = 300L, warmup = 150L, seed = 1L))
+  # A short chain for the accessors; its convergence check reports it as one.
+  expect_warning(
+    fg <- tulpa(yb ~ x + (1 | g), d, family = "binomial", mode = "gibbs",
+                control = list(n_iter = 300L, warmup = 150L, seed = 1L)),
+    "chain has not converged")
 
   expect_identical(fg$draws_kind, "chain")
   expect_equal(dim(fg$draws), c(150L, 33L))
