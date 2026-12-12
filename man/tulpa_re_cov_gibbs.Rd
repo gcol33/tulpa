@@ -38,7 +38,8 @@ leave each block's prior proper -- unlike \code{\link[=tulpa_re_cov_nested]{tulp
 sample from, so an improper flat prior is not an option; the minimal-\code{df}
 default is the closest analogue this sampler can offer.}
 
-\item{prior_scale}{Inverse-Wishart prior scale matrix. Used for a block when
+\item{prior_scale}{Inverse-Wishart prior scale matrix, symmetric positive
+definite. Used for a block when
 its dimension matches (default \code{diag(n_coefs)}); otherwise the per-block
 default is used.}
 

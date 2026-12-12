@@ -171,7 +171,8 @@
 #'   `Sigma_m | b_m` conjugate draw here needs a proper Inverse-Wishart to
 #'   sample from, so an improper flat prior is not an option; the minimal-`df`
 #'   default is the closest analogue this sampler can offer.
-#' @param prior_scale Inverse-Wishart prior scale matrix. Used for a block when
+#' @param prior_scale Inverse-Wishart prior scale matrix, symmetric positive
+#'   definite. Used for a block when
 #'   its dimension matches (default `diag(n_coefs)`); otherwise the per-block
 #'   default is used.
 #' @param beta_prior Gaussian fixed-effect prior as `list(mean, sd)` (default
@@ -281,12 +282,27 @@ tulpa_re_cov_gibbs <- function(y, n_trials = NULL, X, re_terms,
   }
   M      <- length(layout)
 
-  # A user-supplied `prior_scale` applies to the block(s) whose covariance
-  # dimension it matches (the documented single-covariance case); other blocks
-  # keep the weakly-informative default. If it matches NO block it was silently
-  # ignored -- reject that rather than fit an unintended default.
+  # Both reach the conjugate draw, which factors `prior_scale + sum_g b b'`
+  # and draws chi-squares on `prior_df + G - i`: a scale that is not positive
+  # definite has no factor there, and a df that is not one number has no
+  # chi-square.
+  if (!is.null(prior_df) && !.is_scalar_num(prior_df)) {
+    stop("`prior_df` must be NULL or a single finite number; got ",
+         .arg_repr(prior_df), ".", call. = FALSE)
+  }
   if (!is.null(prior_scale)) {
-    ps_dim  <- dim(as.matrix(prior_scale))
+    S <- as.matrix(prior_scale)
+    if (!is.numeric(S) || nrow(S) != ncol(S) || !all(is.finite(S)) ||
+        !isSymmetric(unname(S)) ||
+        min(eigen(S, symmetric = TRUE, only.values = TRUE)$values) <= 0) {
+      stop("`prior_scale` must be a finite symmetric positive-definite matrix.",
+           call. = FALSE)
+    }
+    # A user-supplied `prior_scale` applies to the block(s) whose covariance
+    # dimension it matches (the documented single-covariance case); other
+    # blocks keep the weakly-informative default. If it matches NO block it was
+    # silently ignored -- reject that rather than fit an unintended default.
+    ps_dim  <- dim(S)
     ncoefs  <- vapply(layout, function(bl) as.integer(bl$nc), integer(1))
     if (!any(ps_dim[1L] == ncoefs & ps_dim[2L] == ncoefs)) {
       stop(sprintf(paste0(

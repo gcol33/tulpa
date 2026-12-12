@@ -35,6 +35,27 @@ test_that("tulpa_re_cov_gibbs() refuses a model with no random-effect term", {
     "no random-effect terms")
 })
 
+test_that("tulpa_re_cov_gibbs() checks the inverse-Wishart prior before sampling", {
+  # The conjugate draw factors prior_scale + sum_g b b' and draws chi-squares
+  # on prior_df + G - i, so an indefinite scale or a df that is not a number
+  # has nothing to draw from; both are refused before the pilot solve.
+  set.seed(1); G <- 6L; n <- 4L * G
+  grp <- rep(seq_len(G), each = 4L); x <- rnorm(n); y <- rbinom(n, 1, 0.5)
+  full <- list(idx = grp, n_groups = G, n_coefs = 2L, Z = cbind(1, x))
+  diag_t <- list(idx = grp, n_groups = G, n_coefs = 2L, Z = cbind(1, x),
+                 correlated = FALSE)
+  fit_with <- function(term, ...) tulpa_re_cov_gibbs(
+    y, NULL, cbind(1, x), term, family = "binomial",
+    control = list(n_iter = 10L, warmup = 10L), ...)
+  expect_error(fit_with(full, prior_scale = matrix(c(1, 2, 2, 1), 2)),
+               "positive-definite")
+  expect_error(fit_with(diag_t, prior_scale = diag(c(-5, 1))), "positive-definite")
+  expect_error(fit_with(full, prior_scale = matrix(c(1, 0.2, 0, 1), 2)),
+               "symmetric")
+  expect_error(fit_with(full, prior_df = NA), "`prior_df` must be NULL or a single")
+  expect_error(fit_with(full, prior_df = c(3, 4)), "`prior_df` must be NULL or a single")
+})
+
 skip_on_cran_budget()
 
 # gcol33/tulpa#875: where a block's design column repeats a fixed-effect column,
