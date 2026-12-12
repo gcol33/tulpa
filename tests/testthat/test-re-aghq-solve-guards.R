@@ -33,6 +33,22 @@ test_that("a non-finite par declines through the per-group solve", {
   expect_true(all(is.na(bl$bvar)))
 })
 
+test_that("a par whose length is not the oracle's layout is refused, not read past", {
+  # One fixed parameter and one scalar covariance coordinate: par has length 2.
+  # Shorter, the covariance coordinate was read past the end of the vector (a
+  # segfault on a native oracle); longer, the extra entries were taken as the
+  # covariance. The node count and the oracle are otherwise valid.
+  orc <- .aghq_flat_oracle(2L)
+  expect_error(cpp_aghq_objective(0, orc, 1L, FALSE, 3L, 1), "length\\(par\\) \\(1\\)")
+  expect_error(cpp_aghq_objective(c(0, 0, 0), orc, 1L, FALSE, 3L, 1),
+               "length\\(par\\) \\(3\\)")
+  expect_error(cpp_aghq_objective_grad(0, orc, 1L, FALSE, 3L, 1), "length\\(par\\)")
+  expect_error(cpp_aghq_blups(0, orc, 1L, FALSE), "length\\(par\\)")
+  expect_error(cpp_aghq_objective(c(0, 0), orc, 1L, c(FALSE, FALSE), 3L, 1),
+               "length\\(full\\)")
+  expect_true(is.finite(cpp_aghq_objective(c(0, 0), orc, 1L, FALSE, 3L, 1)))
+})
+
 test_that("the AGHQ tensor grid refuses a node count past the cap", {
   # 9 nodes on 7 axes is 4782969 nodes, past the 1048576 cap; the message names
   # the per-axis counts that produced it. The grid is built before the oracle is

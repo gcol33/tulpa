@@ -48,20 +48,6 @@ inline std::vector<double> as_obs_vec(
     return std::vector<double>(x.begin(), x.end());
 }
 
-// One length check for an R argument an entry point then indexes by some OTHER
-// argument's length. `Rcpp::Vector::operator[]`, `Matrix::operator()` and
-// `List::operator[]` are all unchecked, so a short argument is read past the
-// end of its allocation and the solve returns a converged answer built on
-// whatever the R heap held there -- no warning, and nothing on the result to
-// say which numbers came from the data.
-inline void check_arg_length(R_xlen_t actual, R_xlen_t expected,
-                             const char* what, const char* against) {
-    if (actual != expected) {
-        tulpa::stop("%s (%d) must equal %s (%d).",
-                   {what, (int)actual, against, (int)expected});
-    }
-}
-
 // Copy the R-facing per-observation RE group index into the int vector the
 // spec marshalling takes. Empty when the model carries no RE term, so the
 // caller's `n_re_groups > 0` test alone decides whether the term is fitted.

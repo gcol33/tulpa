@@ -60,6 +60,20 @@ std::string format_message(const char* fmt, std::initializer_list<StopArg> args)
 [[noreturn]] void stop(const char* message);
 [[noreturn]] void stop(const char* fmt, std::initializer_list<StopArg> args);
 
+// One length check for an R argument an entry point then indexes by some OTHER
+// argument's length. `Rcpp::Vector::operator[]`, `Matrix::operator()` and
+// `List::operator[]` are all unchecked, so a short argument is read past the
+// end of its allocation and the solve returns a converged answer built on
+// whatever the R heap held there -- no warning, and nothing on the result to
+// say which numbers came from the data.
+inline void check_arg_length(long long actual, long long expected,
+                             const char* what, const char* against) {
+    if (actual != expected) {
+        tulpa::stop("%s (%d) must equal %s (%d).",
+                   {what, actual, against, expected});
+    }
+}
+
 }  // namespace tulpa
 
 #endif  // TULPA_STOP_H

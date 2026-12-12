@@ -78,7 +78,7 @@ debias, or outer integration), not as standalone alternatives.
    `cpp_nested_laplace_*` entry beside the joint driver's), hands its shared
    response and control arguments to its driver as one `tulpa::NlEntryInputs`,
    collected by the argument-free `TULPA_NL_ENTRY_INPUTS` macro
-   (`src/nl_entry_inputs.h`); and `check_arg_length` (`laplace_spec_fit.h`)
+   (`src/nl_entry_inputs.h`); and `check_arg_length` (`tulpa_stop.h`)
    is the one place an entry refuses an R argument whose length does not match
    the one it will be indexed by; and every Polya-Gamma areal kernel (binomial
    ICAR / BYM2 / restricted ICAR, negative-binomial ICAR) reads its intrinsic

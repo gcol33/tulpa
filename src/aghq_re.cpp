@@ -27,6 +27,7 @@ using namespace tulpa;
 
 static std::vector<ReCovBlock> parse_blocks(const IntegerVector& nc,
                                             const LogicalVector& full, int& d) {
+    check_arg_length(full.size(), nc.size(), "length(full)", "length(nc)");
     std::vector<ReCovBlock> blocks;
     d = 0;
     for (int m = 0; m < nc.size(); ++m) {
@@ -34,6 +35,17 @@ static std::vector<ReCovBlock> parse_blocks(const IntegerVector& nc,
         d += (int)nc[m];
     }
     return blocks;
+}
+
+// `par` = [theta ; covariance coordinates] as the engine reads it: the oracle's
+// n_theta fixed parameters, then every block's coordinates. The engine slices it
+// by those two counts, so a vector of any other length is read past its end.
+static Eigen::VectorXd aghq_par(const NumericVector& par, const REGroupOracle& orc,
+                                const std::vector<ReCovBlock>& blocks) {
+    check_arg_length(par.size(), (long long)orc.n_theta + recov_total_k(blocks),
+                     "length(par)",
+                     "the oracle's fixed parameters plus the covariance coordinates");
+    return as<Eigen::VectorXd>(par);
 }
 
 // Build an R-closure-backed oracle (the bridge for arbitrary make_site/make_group
@@ -60,8 +72,7 @@ double cpp_aghq_objective(NumericVector par, SEXP oracle, IntegerVector nc,
     int d; std::vector<ReCovBlock> blocks = parse_blocks(nc, full, d);
     std::vector<int> nqb(n_quad.begin(), n_quad.end());
     AghqGrid grid = aghq_build_grid(aghq_nq_per_axis(blocks, nqb));
-    Eigen::VectorXd pe(par.size());
-    for (int i = 0; i < par.size(); ++i) pe(i) = par(i);
+    const Eigen::VectorXd pe = aghq_par(par, *orc, blocks);
     AghqValueGrad r = aghq_objective_grad(*orc, pe, blocks, grid, lkj_eta, /*want_grad=*/false);
     return r.ok ? r.f : kAghqFailPenalty;
 }
@@ -82,8 +93,7 @@ List cpp_aghq_objective_grad(NumericVector par, SEXP oracle, IntegerVector nc,
     int d; std::vector<ReCovBlock> blocks = parse_blocks(nc, full, d);
     std::vector<int> nqb(n_quad.begin(), n_quad.end());
     AghqGrid grid = aghq_build_grid(aghq_nq_per_axis(blocks, nqb));
-    Eigen::VectorXd pe(par.size());
-    for (int i = 0; i < par.size(); ++i) pe(i) = par(i);
+    const Eigen::VectorXd pe = aghq_par(par, *orc, blocks);
     AghqValueGrad r = aghq_objective_grad(*orc, pe, blocks, grid, lkj_eta, /*want_grad=*/true);
     NumericVector grad(r.grad.size());
     for (int i = 0; i < (int)r.grad.size(); ++i) grad(i) = r.grad(i);
@@ -123,8 +133,7 @@ List cpp_aghq_blups(NumericVector par, SEXP oracle, IntegerVector nc, LogicalVec
     XPtr<REGroupOracle> orc(oracle);
     int d; std::vector<ReCovBlock> blocks = parse_blocks(nc, full, d);
     const int nth = orc->n_theta, ng = orc->n_groups;
-    Eigen::VectorXd pe(par.size());
-    for (int i = 0; i < par.size(); ++i) pe(i) = par(i);
+    const Eigen::VectorXd pe = aghq_par(par, *orc, blocks);
     const Eigen::VectorXd theta = pe.head(nth);
     const Eigen::VectorXd eta   = pe.tail(pe.size() - nth);
 
