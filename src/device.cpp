@@ -34,8 +34,10 @@ Host* register_backend(Backend* candidate, const BackendLayout* layout, char* re
     const BackendLayout expected = backend_layout();
     if (!candidate || !layout || std::memcmp(layout, &expected, sizeof(expected)) != 0) {
         if (reason && reason_size > 0) {
-            const std::string message = "the device backend was built against device interface " +
-                std::to_string(layout ? layout->abi : -1) + "; tulpa provides " +
+            const std::string message = !candidate ? std::string("no device backend was supplied") :
+                !layout ? std::string("the device backend supplied no interface layout") :
+                "the device backend was built against device interface " +
+                std::to_string(layout->abi) + "; tulpa provides " +
                 std::to_string(expected.abi) + " with these standard-library layouts. Reinstall it against this tulpa.";
             std::strncpy(reason, message.c_str(), static_cast<std::size_t>(reason_size) - 1);
             reason[reason_size - 1] = '\0';
@@ -55,12 +57,17 @@ using namespace detail;
 
 Backend* backend() { return registered.load(); }
 
-Status backend_status() {
-    Backend* b = backend();
+namespace {
+// The status of one loaded backend pointer, so a caller that goes on to use
+// the backend checks the same pointer it calls.
+Status status_of(Backend* b) {
     if (!b) return Status::read("tulpa", -1, "device",
         "CUDA routes are provided by the tulpaGPU package, which is not loaded");
     return b->initialize();
 }
+}
+
+Status backend_status() { return status_of(backend()); }
 
 Choice parse_choice(const std::string& value) {
     if (value == "auto") return Choice::Auto;
@@ -119,7 +126,7 @@ bool Policy::select(const std::string& name, std::size_t size, int variant, Stat
         if (threshold == thresholds_.end() || size < threshold->size || !std::isfinite(threshold->size)) return false;
     }
     Backend* b = backend();
-    Status available = backend_status();
+    Status available = status_of(b);
     for (auto capability : operation->capabilities) {
         if (!available) break;
         available = b->supports(capability);
@@ -258,7 +265,7 @@ Status axpy(const std::vector<double>& x, std::vector<double>& y, double a,
     if (!s) return s;
     if (cuda) {
         Backend* b = backend();
-        s = b ? b->axpy(x.data(), y.data(), a, static_cast<int>(x.size())) : backend_status();
+        s = b ? b->axpy(x.data(), y.data(), a, static_cast<int>(x.size())) : status_of(b);
         if (!s) return s;
         used_cuda = true;
     } else {
