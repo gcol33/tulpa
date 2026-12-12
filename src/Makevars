@@ -160,6 +160,7 @@ unity_core.o: \
   hmc_sampler_funcs.h \
   hmc_sampler_config.h \
   ../inst/include/tulpa/device_likelihood.h \
+  ../inst/include/tulpa/ccallable.h \
   ../inst/include/tulpa/walnuts_config.h \
   ../inst/include/tulpa/sampling_target.h \
   laplace_core.h \
@@ -315,6 +316,7 @@ unity_exports.o: \
   ../inst/include/tulpa/walnuts_config.h \
   device.h \
   device_dense.h \
+  ../inst/include/tulpa/ccallable.h \
   ../inst/include/tulpa/sampling_target.h \
   ../inst/include/tulpa/likelihood.h \
   laplace_cholesky.h \
@@ -725,6 +727,7 @@ unity_hmc.o: \
   intrinsic_log_pdet.h \
   icar_kernel.h \
   ../inst/include/tulpa/gp_conditioning.h \
+  ../inst/include/tulpa/ccallable.h \
   ../inst/include/tulpa/aghq_oracle.h \
   glmm_family_elt.h \
   ../inst/include/tulpa/precision_coefficients.h \
@@ -908,6 +911,7 @@ unity_laplace.o: \
   tulpa_priors_zioi.h \
   log_post_device_impl.h \
   sobol_direction_numbers.h \
+  ../inst/include/tulpa/ccallable.h \
   ../inst/include/tulpa/sampling_target.h \
   coordinate_linalg.h \
   ../inst/include/tulpa/dense_covariance.h \
@@ -1077,6 +1081,7 @@ unity_nl.o: \
   ../inst/include/tulpa/ad_scalar_math.h \
   ../inst/include/tulpa/precision_math.h \
   sobol_direction_numbers.h \
+  ../inst/include/tulpa/ccallable.h \
   ../inst/include/tulpa/walnuts_config.h \
   ../inst/include/tulpa/sampling_target.h \
   ../inst/include/tulpa/precision_coefficients.h
@@ -1195,6 +1200,7 @@ unity_nl_joint.o: \
   sobol.h \
   fastmath.h \
   ../inst/include/tulpa/count_math.h \
+  ../inst/include/tulpa/ccallable.h \
   ../inst/include/tulpa/walnuts_config.h \
   ../inst/include/tulpa/sampling_target.h \
   spde_zero_mass.h \
@@ -1250,6 +1256,8 @@ unity_pg.o: \
   pg_negbin.h \
   ../inst/include/tulpa/count_math.h \
   elementwise_map.h \
+  sparse_hessian.h \
+  small_dense_sym.h \
   draw_schedule.h \
   device_dense.h \
   omp_threads.h \
@@ -1269,6 +1277,10 @@ unity_pg.o: \
   autodiff_utils.h \
   ../inst/include/tulpa/device_math.h \
   ../inst/include/tulpa/precision_math.h \
+  cholmod_view.h \
+  hessian_pattern_guard.h \
+  sparse_cholesky.h \
+  inv_block_extract.h \
   device.h \
   laplace_likelihoods.h \
   ../inst/include/tulpa/range_prior.h \
@@ -1286,6 +1298,8 @@ unity_pg.o: \
   ../inst/include/tulpa/autodiff_arena.h \
   ../inst/include/tulpa/ad_scalar_math.h \
   ../inst/include/tulpa/precision_coefficients.h \
+  device_batch.h \
+  linear_constraint_rows.h \
   ../inst/include/tulpa/device_backend.h \
   fastmath.h \
   ../inst/include/tulpa/family_density.h \
@@ -1378,6 +1392,7 @@ unity_samplers.o: \
   svc_nc_apply.h \
   msgp_nc_apply.h \
   log_post_generic_impl.h \
+  ../inst/include/tulpa/ccallable.h \
   ../inst/include/tulpa/walnuts_config.h \
   ../inst/include/tulpa/sampling_target.h \
   ../inst/include/tulpa/field_range.h \
@@ -1611,6 +1626,7 @@ unity_spatial.o: \
   inner_laplace_probe.h \
   rwmh.h \
   curvature3_contract.h \
+  ../inst/include/tulpa/ccallable.h \
   ../inst/include/tulpa/sampling_target.h \
   coordinate_linalg.h \
   ../inst/include/tulpa/dense_covariance.h \
