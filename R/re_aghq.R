@@ -241,6 +241,7 @@ tulpa_re_aghq <- function(theta0, re_terms, Sigma0,
          "theta-score. Use gradient = \"fd\".", call. = FALSE)
   }
   layout <- .aghq_layout(re_terms, n_obs)
+  Sigma0 <- .aghq_check_start(theta0, Sigma0, layout, "tulpa_re_aghq()")
   ng   <- layout[[1L]]$n_groups
 
   nc_terms <- vapply(layout, function(b) b$nc, integer(1))
@@ -642,6 +643,37 @@ tulpa_re_aghq <- function(theta0, re_terms, Sigma0,
          "or tulpa_re_cov_gibbs().", call. = FALSE)
   }
   layout
+}
+
+# The starting point of an oracle-driven fit, checked against its layout:
+# `theta0` a finite numeric vector, `Sigma0` one finite symmetric
+# `n_coefs x n_coefs` matrix per RE term (a bare matrix is the one-term list).
+# Returns `Sigma0` as that list. An entry of the wrong size was packed into a
+# coordinate vector of the wrong length, and a surplus entry was dropped.
+.aghq_check_start <- function(theta0, Sigma0, layout, where) {
+  if (!is.numeric(theta0) || !is.null(dim(theta0)) || !all(is.finite(theta0))) {
+    stop(where, ": `theta0` must be a vector of finite numbers.", call. = FALSE)
+  }
+  if (is.matrix(Sigma0) || (is.numeric(Sigma0) && length(Sigma0) == 1L)) {
+    Sigma0 <- list(Sigma0)
+  }
+  if (!is.list(Sigma0) || length(Sigma0) != length(layout)) {
+    stop(sprintf("%s: `Sigma0` must hold one covariance matrix per RE term (%d); got %s.",
+                 where, length(layout),
+                 if (is.list(Sigma0)) length(Sigma0) else class(Sigma0)[1L]),
+         call. = FALSE)
+  }
+  lapply(seq_along(layout), function(m) {
+    S <- as.matrix(Sigma0[[m]])
+    nc <- layout[[m]]$nc
+    if (!is.numeric(S) || !identical(dim(S), c(nc, nc)) || !all(is.finite(S)) ||
+        !isSymmetric(unname(S))) {
+      stop(sprintf(paste0("%s: `Sigma0[[%d]]` must be a finite symmetric %d x %d ",
+                          "matrix (that term's n_coefs)."), where, m, nc, nc),
+           call. = FALSE)
+    }
+    S
+  })
 }
 
 # The per-group conditional-likelihood oracle an oracle-driven fit evaluates:

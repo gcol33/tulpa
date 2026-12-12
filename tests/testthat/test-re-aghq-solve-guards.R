@@ -104,6 +104,25 @@ test_that("a tensor grid inside the cap still builds", {
     make_site = fx$site, n_obs = fx$n, n_quad = 3L)
 }
 
+test_that("tulpa_re_aghq checks theta0 and Sigma0 against the RE layout", {
+  # Refused before the optimizer starts: a second Sigma0 entry for a one-term
+  # model was dropped, a 2 x 2 entry for a scalar term was packed into two
+  # coordinates where the engine reads one, and an NA start reached optim.
+  fx <- .aghq_group_ok_fixture()
+  term <- list(idx = fx$idx, n_groups = fx$ng, n_coefs = 1L)
+  call_with <- function(theta0 = c(0, 0), Sigma0 = list(matrix(0.25)))
+    tulpa_re_aghq(theta0 = theta0, re_terms = list(term), Sigma0 = Sigma0,
+                  make_site = fx$site, n_obs = fx$n, n_quad = 3L)
+  expect_error(call_with(Sigma0 = list(matrix(0.25), matrix(0.25))),
+               "one covariance matrix per RE term \\(1\\); got 2")
+  expect_error(call_with(Sigma0 = list(diag(2))), "finite symmetric 1 x 1")
+  expect_error(call_with(Sigma0 = list(matrix(NA_real_))), "finite symmetric 1 x 1")
+  expect_error(call_with(theta0 = c(NA, 0)), "`theta0` must be a vector of finite")
+  expect_error(tulpa_re_em(theta0 = c(0, 0), re_terms = list(term),
+                           Sigma0 = list(diag(2)), make_site = fx$site,
+                           n_obs = fx$n), "tulpa_re_em\\(\\): `Sigma0\\[\\[1\\]\\]`")
+})
+
 skip_on_cran_budget()
 
 test_that("cpp_aghq_blups reports a group whose penalized precision does not factor", {

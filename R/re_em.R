@@ -102,6 +102,7 @@ tulpa_re_em <- function(theta0, re_terms, Sigma0,
     stop("`sigma_floor` must be a single positive number.", call. = FALSE)
   }
   layout   <- .aghq_layout(re_terms, n_obs)
+  Sigma0   <- .aghq_check_start(theta0, Sigma0, layout, "tulpa_re_em()")
   ng       <- layout[[1L]]$n_groups
   nc_terms <- vapply(layout, function(b) b$nc, integer(1))
   coef_off <- cumsum(c(0L, nc_terms))
