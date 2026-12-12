@@ -787,7 +787,7 @@ recov_posterior_sbc <- function(model, n_seed, quantities = NULL,
 #   seeds reports a non-uniform PIT that reads as an engine defect. What is
 #   observable from outside is exactly that: a scored quantity whose truth does
 #   not move across simulations was not drawn from a proper prior.
-#   `.sbc_check_proper_prior()` probes the simulator (no fits) and errors,
+#   `.sbc_check_proper_prior()` probes the simulator and errors,
 #   naming `experiment = "posterior"`, which needs no proper prior. A location
 #   parameter whose flat prior leaves the PIT uniform by a structural argument
 #   is admitted through `flat_prior =`, which is itself checked -- a name that
@@ -808,7 +808,8 @@ recov_posterior_sbc <- function(model, n_seed, quantities = NULL,
 # "did this quantity move at all": on the coarsest prior support a fixture
 # actually uses -- a seven-cell discrete sigma grid -- ten independent draws
 # coincide with probability 7^-9, so a proper prior is not mistaken for a fixed
-# one. The probe calls the simulator only, never the fitter.
+# one. Beyond the first simulation, whose fit tells which quantities are
+# scored and which the driver reuses, the probe calls the simulator only.
 .SBC_PROBE_SEEDS <- 10L
 
 # The quantities one `fitter()` return scores, and the kinds each is reported
@@ -832,6 +833,26 @@ recov_posterior_sbc <- function(model, n_seed, quantities = NULL,
 .sbc_premise_proper_prior <- function(guard) {
   if (isTRUE((guard$n_probe %||% 0L) > 0L)) "verified"
   else "not applicable (no non-rank quantity to probe)"
+}
+
+# The guard reads the scored kinds off the fit of simulation 1, and the driver
+# then fits simulation 1 itself. A simulator is a pure function of its seed, so
+# the driver's data set is the guard's: the first fit is handed back once, on
+# the first call whose data is identical to it, instead of being spent twice.
+.sbc_reuse_first_fit <- function(fitter) {
+  held <- NULL
+  used <- FALSE
+  function(d) {
+    if (!used && !is.null(held) && identical(held$d, d)) {
+      used <<- TRUE
+      out <- held$arms
+      held <<- NULL
+      return(out)
+    }
+    arms <- fitter(d)
+    if (!used && is.null(held)) held <<- list(d = d, arms = arms)
+    arms
+  }
 }
 
 .sbc_check_proper_prior <- function(simulator, fitter, seed_off, n_sim,
@@ -1188,8 +1209,8 @@ sbc.character <- function(object = c("prior_predictive", "posterior"),
            "prior-predictive experiment takes simulator = and fitter =.",
            call. = FALSE)
     }
-    fit_fn <- if (is.null(n_ref)) fitter else
-      function(d) fitter(d, n_ref = n_ref)
+    fit_fn <- .sbc_reuse_first_fit(if (is.null(n_ref)) fitter else
+      function(d) fitter(d, n_ref = n_ref))
     guard <- .sbc_check_proper_prior(simulator, fit_fn, as.integer(seed), n_sim,
                                      quantities, flat_prior)
     args$truth <- "prior_draw"

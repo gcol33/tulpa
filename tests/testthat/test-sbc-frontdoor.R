@@ -75,6 +75,19 @@ test_that("a replicate re-observing the same groups is refused", {
   expect_error(sbc("posterior", model = m, n_sim = 5L), "FRESH groups")
 })
 
+test_that("the proper-prior guard spends no fit of its own", {
+  n_fit <- 0L
+  counting <- function(d) {
+    n_fit <<- n_fit + 1L
+    fd_fitter(d)
+  }
+  res <- sbc("prior_predictive", simulator = fd_sim, fitter = counting,
+             n_sim = 5L, seed = 3L)
+  expect_identical(n_fit, 5L)
+  expect_identical(res$pit, recov_sbc(fd_sim, fd_fitter, n_seed = 5L,
+                                      seed_off = 3L, truth = "prior_draw"))
+})
+
 skip_on_cran_budget()
 
 test_that("the declaration is checked in both directions", {
