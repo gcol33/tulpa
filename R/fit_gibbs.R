@@ -401,7 +401,11 @@ dispatch_gibbs_spatial <- function(y, n_trials, X, re_group, n_re_groups,
       nn             = nn_in$nn,
       sigma2_gp_init = spatial$sigma2_gp %||% 1.0,
       phi_gp_init    = spatial$phi_gp %||% 1.0,
-      cov_type       = gp_cov_type(spatial)
+      cov_type       = gp_cov_type(spatial),
+      # The PC anchors spatial_gp() states, P(sigma > U) = alpha, the same
+      # pair the ModelData samplers read off the spec.
+      prior_sigma_gp_U     = as.numeric(spatial$sigma2_prior_U %||% 1),
+      prior_sigma_gp_alpha = as.numeric(spatial$sigma2_prior_alpha %||% 0.01)
     ))
     if (spatial_type == "gp_rsr") {
       # Restricted continuous field. The projector is at the field's own
