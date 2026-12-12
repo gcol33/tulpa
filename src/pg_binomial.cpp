@@ -90,7 +90,7 @@ NumericVector update_re(
   const int n = kappa.size();
   NumericVector re(n_groups);
 
-  const double prior_prec = 1.0 / (sigma_re * sigma_re + 1e-10);
+  const double prior_prec = 1.0 / (sigma_re * sigma_re);
 
   std::vector<double> sum_omega(n_groups, 0.0), sum_resid(n_groups, 0.0);
   pg_accumulate_stats(n, group.begin(), n_groups, omega.begin(), kappa.begin(),
