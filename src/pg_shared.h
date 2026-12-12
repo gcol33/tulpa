@@ -1063,12 +1063,13 @@ inline void pg_draw_gaussian_precision(double* M_flat, int n, const double* b,
   pg_draw_from_factor(factor, n, b, out, what);
 }
 
-inline void pg_draw_projected_gaussian(const double* projector, int n, const double* weights,
+inline void pg_draw_projected_gaussian(const double* projector,
+    device::BufferIdentity projector_identity, int n, const double* weights,
     const double* residual, const double* prior, double prior_scale, double constant,
     double* out, const char* operation) {
   auto& factor = device::dense_factor(operation);
   std::vector<double> linear(n);
-  if (!factor.projected(projector, n, weights, residual, prior, true,
+  if (!factor.projected(projector, projector_identity, n, weights, residual, prior, true,
                          prior_scale, constant, linear.data(), operation)) {
     const auto status = device::current_policy()->failure();
     if (!status) tulpa::stop(status.message);

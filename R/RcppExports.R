@@ -109,6 +109,10 @@ cpp_device_dense_threads <- function(n, threads, choice) {
     .Call(`_tulpa_cpp_device_dense_threads`, n, threads, choice)
 }
 
+cpp_device_basis_owner_reuse <- function(choice) {
+    .Call(`_tulpa_cpp_device_basis_owner_reuse`, choice)
+}
+
 cpp_device_scatter_batch <- function(design, scores, weights, scales, choice, workers = 4L, batched = TRUE) {
     .Call(`_tulpa_cpp_device_scatter_batch`, design, scores, weights, scales, choice, workers, batched)
 }

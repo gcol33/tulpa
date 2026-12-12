@@ -35,7 +35,7 @@ inline void dense_basis_field(const LatentBlock& block, int rows, int arm, int c
     std::vector<double> scaled(b.m_per_arm);
     for (int j = 0; j < b.m_per_arm; ++j)
         scaled[j] = coefficients[b.m_offset_in_block + j] * (b.sqrt_S ? b.sqrt_S[j] : 1.0);
-    if (b.N_k != rows || !b.data || !device::dense_basis(b.data, false).apply(
+    if (b.N_k != rows || !b.data || !device::dense_basis(b.data).apply(
             b.data, rows, b.m_per_arm, true, scaled.data(), field.data()))
         std::fill(field.begin(), field.end(), std::numeric_limits<double>::quiet_NaN());
 }

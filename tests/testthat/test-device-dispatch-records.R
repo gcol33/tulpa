@@ -15,3 +15,8 @@ test_that("a failed device scatter is not recorded as a device call", {
   expect_identical(scatter$cuda_calls, 0)
   expect_identical(scatter$cpu_calls, 3)
 })
+
+test_that("a basis retained for one owner is not read for another at its address", {
+  out <- tulpa:::cpp_device_basis_owner_reuse("cpu")
+  expect_identical(out, c(3, 7, 30, 70))
+})

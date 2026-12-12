@@ -51,10 +51,11 @@ T temporal(const std::vector<T>& q, const std::vector<double>& times, int kind,
 }
 
 template<class T>
-T hsgp(const tulpa::HSGPData& basis, const std::vector<T>& params) {
+T hsgp(const tulpa::HSGPData& basis, tulpa::device::BufferIdentity identity,
+       const std::vector<T>& params) {
     std::vector<T> field;
     tulpa::priors::evaluate_hsgp_field(params.data(), tulpa::math::safe_exp(params[basis.m_total]),
-        tulpa::math::safe_exp(params[basis.m_total + 1]), basis, field);
+        tulpa::math::safe_exp(params[basis.m_total + 1]), basis, identity, field);
     T value(0.0);
     for (int j = 0; j < basis.m_total; ++j) value = value - T(0.5) * params[j] * params[j];
     for (int i = 0; i < basis.n_obs; ++i) {
@@ -207,6 +208,7 @@ Rcpp::List cpp_device_projected_dense(const Eigen::MatrixXd& projector, const Ei
         weights.size() != n || residual.size() != n || repetitions < 1) tulpa::stop("invalid projected fixture dimensions");
     tulpa_dense_fixture::Scope scope(choice);
     const tulpa_coordinate_linalg::Matrix p = projector;
+    const tulpa::device::BufferIdentity p_identity = tulpa::device::fresh_identity();
     Eigen::MatrixXd precision(n, n);
     Eigen::VectorXd linear(n), mean(n), perturbation(n), z(n);
     for (int i = 0; i < n; ++i) z[i] = std::sin(0.31 * i);
@@ -215,7 +217,7 @@ Rcpp::List cpp_device_projected_dense(const Eigen::MatrixXd& projector, const Ei
     int evaluation = 0;
     const auto evaluate = [&]() {
         if (changing_prior) current_prior = (1.0 + 0.01 * std::sin(evaluation++)) * prior;
-        if (!factor.projected(p.data(), n, weights.data(), residual.data(), current_prior.data(), false,
+        if (!factor.projected(p.data(), p_identity, n, weights.data(), residual.data(), current_prior.data(), false,
                 1.0, 0.0, linear.data(), operation) ||
             !factor.solve(linear.data(), mean.data()) ||
             !factor.solve(z.data(), perturbation.data(), 1, tulpa::device::DenseSystem::LowerTranspose)) {
@@ -225,7 +227,7 @@ Rcpp::List cpp_device_projected_dense(const Eigen::MatrixXd& projector, const Ei
     const double first_seconds = tulpa_dense_fixture::mean_seconds(1, evaluate);
     const double seconds = tulpa_dense_fixture::mean_seconds(repetitions, evaluate);
     scope.check();
-    if (!tulpa::device::projected_precision(p.data(), n, weights.data(), residual.data(),
+    if (!tulpa::device::projected_precision(p.data(), p_identity, n, weights.data(), residual.data(),
             precision.data(), linear.data(), operation)) { scope.check(); tulpa::stop("projected precision read failed"); }
     precision += current_prior;
     const Eigen::VectorXd draw = mean + perturbation;
@@ -249,12 +251,13 @@ Rcpp::List cpp_device_hsgp_sampler(const Eigen::MatrixXd& basis, Rcpp::NumericVe
     const tulpa_coordinate_linalg::Matrix row_basis = basis;
     data.phi_flat.assign(row_basis.data(), row_basis.data() + row_basis.size());
     data.eigenvalues.assign(eigenvalues.begin(), eigenvalues.end());
+    const tulpa::device::BufferIdentity identity = tulpa::device::fresh_identity();
     const std::vector<double> q(parameters.begin(), parameters.end());
-    const double value = tulpa_dense_fixture::hsgp(data, q);
+    const double value = tulpa_dense_fixture::hsgp(data, identity, q);
     tulpa::arena::ArenaScope arena;
     std::vector<tulpa::arena::Var> variables;
     for (double v : q) variables.emplace_back(v);
-    auto result = tulpa_dense_fixture::hsgp(data, variables);
+    auto result = tulpa_dense_fixture::hsgp(data, identity, variables);
     result.backward();
     std::vector<double> gradient(q.size());
     for (std::size_t j = 0; j < q.size(); ++j) gradient[j] = variables[j].adj();
@@ -316,7 +319,7 @@ Rcpp::NumericMatrix cpp_device_dense_threads(int n, int threads, std::string cho
         }
         auto& factor = tulpa::device::dense_factor("dense_gp");
         if (!factor.factorize(matrix.data(), n, false, "dense_gp") || !factor.solve(rhs.data(), solved.data())) return;
-        if (!tulpa::device::dense_basis(matrix.data(), false).apply(matrix.data(), n, n, false, rhs.data(), field.data())) return;
+        if (!tulpa::device::dense_basis(matrix.data()).apply(matrix.data(), n, n, false, rhs.data(), field.data())) return;
         tulpa_coordinate_linalg::Matrix lower(n, n), gradient = tulpa_coordinate_linalg::Matrix::Ones(n, n), result(n, n);
         if (!factor.lower(lower.data(), true) || !tulpa::device::cholesky_adjoint(lower.data(), gradient.data(), result.data(), n)) return;
         output[t] = -0.5 * (factor.log_determinant() + rhs.dot(solved));
@@ -328,4 +331,25 @@ Rcpp::NumericMatrix cpp_device_dense_threads(int n, int threads, std::string cho
     scope.check();
     if (std::find(ok.begin(), ok.end(), 0) != ok.end()) tulpa::stop("threaded dense operation failed");
     return Rcpp::NumericMatrix(threads, 3, output.begin());
+}
+
+// Two owners whose bases occupy the same address in turn within one fit: the
+// second owner's basis is written over the first one's buffer, as a buffer
+// freed and handed to a new allocation is, and each owner names its basis by
+// its own identity. Returns both products of the basis with a vector of ones.
+// [[Rcpp::export]]
+Rcpp::NumericVector cpp_device_basis_owner_reuse(std::string choice) {
+    tulpa_dense_fixture::Scope scope(choice);
+    std::vector<double> buffer = {1, 2, 3, 4};
+    const std::vector<double> ones = {1, 1};
+    std::vector<double> first(2), second(2);
+    const auto first_owner = tulpa::device::fresh_identity();
+    if (!tulpa::device::dense_basis(buffer.data(), first_owner).apply(buffer.data(), 2, 2, true, ones.data(), first.data()))
+        tulpa::stop("first basis product failed");
+    buffer = {10, 20, 30, 40};
+    const auto second_owner = tulpa::device::fresh_identity();
+    if (!tulpa::device::dense_basis(buffer.data(), second_owner).apply(buffer.data(), 2, 2, true, ones.data(), second.data()))
+        tulpa::stop("second basis product failed");
+    scope.check();
+    return Rcpp::NumericVector::create(first[0], first[1], second[0], second[1]);
 }

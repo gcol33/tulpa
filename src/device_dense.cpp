@@ -4,8 +4,10 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <atomic>
 #include <map>
 #include <thread>
+#include <tuple>
 #include "tulpa/portable_math.h"
 #include "tulpa/dense_covariance.h"
 
@@ -16,7 +18,7 @@ using RowMatrix = Eigen::Matrix<double, Eigen::Dynamic, Eigen::Dynamic, Eigen::R
 
 struct ThreadWork {
     std::map<std::string, std::unique_ptr<DenseFactor>> factors;
-    std::map<std::pair<const double*, bool>, std::unique_ptr<DenseBasis>> bases;
+    std::map<std::tuple<const double*, std::uint64_t, const void*>, std::unique_ptr<DenseBasis>> bases;
     std::weak_ptr<Policy> basis_policy;
 };
 
@@ -70,18 +72,18 @@ struct DenseBasis::Impl {
     std::shared_ptr<Policy> policy;
     std::unique_ptr<DenseBasisRoute> route;
     bool cuda = false, uploaded = false;
-    bool immutable;
+    const BufferIdentity identity;
     const double* source = nullptr;
     bool source_row_major = false;
     std::weak_ptr<Policy> source_policy;
-    explicit Impl(bool immutable_) : immutable(immutable_) {}
+    explicit Impl(BufferIdentity identity_) : identity(identity_) {}
     bool begin(const double* data, int rows, int columns, bool row_major, const std::string& operation,
                std::size_t dispatch_size, int dispatch_variant) {
         policy = current_policy();
         if (rows <= 0 || columns <= 0 || !dense_detail::select(operation,
             dispatch_size ? dispatch_size : static_cast<std::size_t>(rows) * columns,
             dispatch_variant < 0 ? columns : dispatch_variant, policy, cuda)) return false;
-        if (immutable && source == data && basis.rows() == rows && basis.cols() == columns &&
+        if (identity.named() && source == data && basis.rows() == rows && basis.cols() == columns &&
             source_row_major == row_major && source_policy.lock() == policy) return true;
         const auto bind = [&](const auto& input) {
             if (basis.rows() != rows || basis.cols() != columns || !(basis.array() == input.array()).all()) {
@@ -104,7 +106,12 @@ struct DenseBasis::Impl {
         return status;
     }
 };
-DenseBasis::DenseBasis(bool immutable) : impl_(new Impl(immutable)) {}
+BufferIdentity fresh_identity() {
+    static std::atomic<std::uint64_t> counter{0};
+    return {++counter, &counter};
+}
+
+DenseBasis::DenseBasis(BufferIdentity identity) : impl_(new Impl(identity)) {}
 DenseBasis::~DenseBasis() = default;
 bool DenseBasis::apply(const double* basis, int rows, int columns, bool row_major,
                        const double* coefficients, double* out, bool transpose,
@@ -153,6 +160,7 @@ struct DenseFactor::Impl {
     Eigen::LLT<Eigen::MatrixXd> cpu;
     Eigen::MatrixXd lower_cache;
     std::unique_ptr<DenseBasis> projection;
+    BufferIdentity projection_identity;
     int n = 0;
     bool cuda = false, valid = false, laplace = false;
     std::string operation;
@@ -273,12 +281,15 @@ bool DenseFactor::lower(double* out, bool row_major) {
 double DenseFactor::log_determinant() const { return impl_->determinant; }
 bool DenseFactor::used_cuda() const { return impl_->cuda; }
 
-bool DenseFactor::projected(const double* projector, int n, const double* weights,
-    const double* residual, const double* prior, bool prior_row_major, double prior_scale,
-    double constant_augmentation, double* linear, const std::string& operation) {
+bool DenseFactor::projected(const double* projector, BufferIdentity projector_identity, int n,
+    const double* weights, const double* residual, const double* prior, bool prior_row_major,
+    double prior_scale, double constant_augmentation, double* linear, const std::string& operation) {
     auto& p = *impl_;
     if (!p.begin(n, operation)) return false;
-    if (!p.projection) p.projection.reset(new DenseBasis(true));
+    if (!p.projection || p.projection_identity != projector_identity) {
+        p.projection.reset(new DenseBasis(projector_identity));
+        p.projection_identity = projector_identity;
+    }
     auto& projection = *p.projection;
     if (!projection.apply(projector, n, n, true, residual, linear, true, operation, n, 0)) return false;
     Eigen::MatrixXd matrix;
@@ -306,19 +317,20 @@ DenseFactor& dense_factor(const std::string& operation) {
     if (!factor) factor.reset(new DenseFactor);
     return *factor;
 }
-DenseBasis& dense_basis(const double* identity, bool immutable) {
+DenseBasis& dense_basis(const double* data, BufferIdentity identity) {
     auto& work = dense_detail::thread_work();
     const auto policy = current_policy();
     if (work.basis_policy.lock() != policy) { work.bases.clear(); work.basis_policy = policy; }
-    auto& basis = work.bases[{identity, immutable}];
-    if (!basis) basis.reset(new DenseBasis(immutable));
+    auto& basis = work.bases[std::make_tuple(data, identity.generation, identity.domain)];
+    if (!basis) basis.reset(new DenseBasis(identity));
     return *basis;
 }
 
-bool projected_precision(const double* projector, int n, const double* weights,
+bool projected_precision(const double* projector, BufferIdentity projector_identity,
+                          int n, const double* weights,
                           const double* residual, double* matrix, double* linear,
                           const std::string& operation) {
-    auto& workspace = dense_basis(projector);
+    auto& workspace = dense_basis(projector, projector_identity);
     return workspace.gram(projector, n, n, true, weights, nullptr, matrix, operation, n, 0) &&
         workspace.apply(projector, n, n, true, residual, linear, true, operation, n, 0);
 }

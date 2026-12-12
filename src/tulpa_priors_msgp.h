@@ -90,9 +90,9 @@ T compute_multiscale_gp_prior(const std::vector<T>& params, const ModelData& dat
         if (data.msgp_is_hsgp) {
             std::vector<T> local, regional;
             evaluate_hsgp_field(&params[layout.gp_local_start], sigma2_local_n,
-                phi_local, data.msgp_hsgp_data, local);
+                phi_local, data.msgp_hsgp_data, device::owner_identity(data), local);
             evaluate_hsgp_field(&params[layout.gp_regional_start], sigma2_regional_n,
-                phi_regional, data.msgp_hsgp_data, regional);
+                phi_regional, data.msgp_hsgp_data, device::owner_identity(data), regional);
             ms_gp_effect.resize(data.N);
             for (int i = 0; i < data.N; ++i) ms_gp_effect[i] = local[i] + regional[i];
             for (int j = layout.gp_local_start; j < layout.gp_local_end; ++j)

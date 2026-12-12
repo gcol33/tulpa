@@ -407,6 +407,17 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// cpp_device_basis_owner_reuse
+Rcpp::NumericVector cpp_device_basis_owner_reuse(std::string choice);
+RcppExport SEXP _tulpa_cpp_device_basis_owner_reuse(SEXP choiceSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< std::string >::type choice(choiceSEXP);
+    rcpp_result_gen = Rcpp::wrap(cpp_device_basis_owner_reuse(choice));
+    return rcpp_result_gen;
+END_RCPP
+}
 // cpp_device_scatter_batch
 Rcpp::List cpp_device_scatter_batch(Rcpp::NumericMatrix design, Rcpp::NumericMatrix scores, Rcpp::NumericMatrix weights, Rcpp::NumericMatrix scales, std::string choice, int workers, bool batched);
 RcppExport SEXP _tulpa_cpp_device_scatter_batch(SEXP designSEXP, SEXP scoresSEXP, SEXP weightsSEXP, SEXP scalesSEXP, SEXP choiceSEXP, SEXP workersSEXP, SEXP batchedSEXP) {
@@ -3184,6 +3195,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_tulpa_cpp_device_hsgp_cross", (DL_FUNC) &_tulpa_cpp_device_hsgp_cross, 4},
     {"_tulpa_cpp_device_basis_moments", (DL_FUNC) &_tulpa_cpp_device_basis_moments, 6},
     {"_tulpa_cpp_device_dense_threads", (DL_FUNC) &_tulpa_cpp_device_dense_threads, 3},
+    {"_tulpa_cpp_device_basis_owner_reuse", (DL_FUNC) &_tulpa_cpp_device_basis_owner_reuse, 1},
     {"_tulpa_cpp_device_scatter_batch", (DL_FUNC) &_tulpa_cpp_device_scatter_batch, 7},
     {"_tulpa_cpp_device_laplace_batch", (DL_FUNC) &_tulpa_cpp_device_laplace_batch, 7},
     {"_tulpa_cpp_device_sparse_state", (DL_FUNC) &_tulpa_cpp_device_sparse_state, 3},

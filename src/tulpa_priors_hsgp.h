@@ -65,7 +65,7 @@ T compute_hsgp_spatial_prior(const std::vector<T>& params, const ModelData& data
         // Evaluate HSGP spatial effect: f = Phi * (sqrt(S) .* beta)
         // Phi and eigenvalues are double (precomputed data), but sigma2/lengthscale/beta are T
         evaluate_hsgp_field(hsgp_beta.data(), sigma2_hsgp, lengthscale_hsgp,
-                            data.hsgp_data, hsgp_f);
+                            data.hsgp_data, device::owner_identity(data), hsgp_f);
     }
 
     return log_post;

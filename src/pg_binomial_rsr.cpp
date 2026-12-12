@@ -93,6 +93,7 @@ Rcpp::List cpp_pg_binomial_gibbs_rsr(
   Rcpp::NumericVector spatial_contrib(N, 0.0);
 
   const double* P = rsr_projection.begin();
+  const tulpa::device::BufferIdentity P_identity = tulpa::device::fresh_identity();
   std::vector<double> sum_omega_s(J), sum_resid_s(J);
   std::vector<double> prior(static_cast<size_t>(J) * J, 0.0);
   icar.add_dense(prior.data(), 1.0);
@@ -115,7 +116,7 @@ Rcpp::List cpp_pg_binomial_gibbs_rsr(
                                C.kappa.begin(), C.offset.begin(),
                                sum_omega_s.data(), sum_resid_s.data());
 
-    tulpa::pg_draw_projected_gaussian(P, J, sum_omega_s.data(), sum_resid_s.data(),
+    tulpa::pg_draw_projected_gaussian(P, P_identity, J, sum_omega_s.data(), sum_resid_s.data(),
         prior.data(), tau, 1.0 / J, phi.begin(), "rsr_gibbs");
 
     double mean_phi = 0.0;
