@@ -42,29 +42,7 @@ NULL
 #' nobars(y ~ x + (1 | g) + (1 + x | h))
 #' @export
 findbars <- function(term) {
-  if (is.name(term) || !is.language(term)) return(NULL)
-
-  if (term[[1]] == as.name("(")) {
-    inner <- term[[2]]
-    if (is.call(inner) && (inner[[1]] == as.name("|") || inner[[1]] == as.name("||"))) {
-      return(list(inner))
-    }
-    return(findbars(inner))
-  }
-
-  if (term[[1]] == as.name("|") || term[[1]] == as.name("||")) {
-    return(list(term))
-  }
-
-  if (!is.call(term)) return(NULL)
-  op <- term[[1]]
-  if (!is.name(op) || !(as.character(op) %in% .FORMULA_OPS)) return(NULL)
-
-  if (length(term) == 2) {
-    return(findbars(term[[2]]))
-  }
-
-  c(findbars(term[[2]]), findbars(term[[3]]))
+  find_special_terms(term, c("|", "||"))
 }
 
 # ----------------------------------------------------------------------------
@@ -178,15 +156,13 @@ no_latent_terms <- function(term) {
 # meanings of `spatial(...)` -- the inline field constructor and the bare
 # `spatial(col)` naming term -- share one walker.
 find_special_terms <- function(term, fname, pred = NULL) {
-  if (is.name(term) || !is.language(term)) return(NULL)
-  if (is.call(term) && identical(term[[1]], as.name(fname))) {
+  if (!is.call(term) || !is.name(term[[1L]])) return(NULL)
+  op <- as.character(term[[1L]])
+  if (op %in% fname) {
     if (is.null(pred) || isTRUE(pred(term))) return(list(term))
     return(NULL)
   }
-  if (identical(term[[1]], as.name("("))) return(find_special_terms(term[[2]], fname, pred))
-  if (!is.call(term)) return(NULL)
-  op <- term[[1]]
-  if (!is.name(op) || !(as.character(op) %in% .FORMULA_OPS)) return(NULL)
+  if (!op %in% .FORMULA_OPS) return(NULL)
   if (length(term) == 2L) return(find_special_terms(term[[2]], fname, pred))
   c(find_special_terms(term[[2]], fname, pred),
     find_special_terms(term[[3]], fname, pred))
@@ -249,7 +225,7 @@ no_special_terms <- function(term, fname, pred = NULL) {
     stop(sprintf("%s(...) takes exactly one bare column name, e.g. %s(region).",
                  fname, fname), call. = FALSE)
   }
-  deparse(cl[[2]])
+  as.character(cl[[2]])
 }
 
 # ============================================================================
@@ -428,9 +404,8 @@ decompose_bar_lhs <- function(lhs) {
            "columns.", call. = FALSE)
     }
     if (is.numeric(term)) {
-      # 0 drops the intercept; -1 does too (the binary `x - 1` form, flattened
-      # to a numeric -1 by collect_additive_terms); 1 is the intercept, skipped.
-      if (term == 0 || term == -1) has_intercept <- FALSE
+      # The last explicit intercept instruction determines the design.
+      if (term %in% c(-1, 0, 1)) has_intercept <- term == 1
     } else if (is.call(term) && identical(term[[1]], as.name("-")) &&
                length(term) == 2 && is.numeric(term[[2]]) && term[[2]] == 1) {
       has_intercept <- FALSE
@@ -457,6 +432,7 @@ decompose_bar_lhs <- function(lhs) {
 #' @noRd
 collect_additive_terms <- function(expr) {
   if (is.call(expr) && identical(expr[[1]], as.name("+"))) {
+    if (length(expr) == 2L) return(collect_additive_terms(expr[[2]]))
     c(collect_additive_terms(expr[[2]]), collect_additive_terms(expr[[3]]))
   } else if (is.call(expr) && identical(expr[[1]], as.name("-")) &&
              length(expr) == 3L) {
@@ -704,7 +680,9 @@ tulpa_parse_formula <- function(formula, data = NULL) {
 # the level it is stuck at, so a model fitted over many subsets says which
 # subset and which column collapsed.
 .check_contrast_levels <- function(mf, where) {
-  for (v in names(mf)) {
+  predictors <- names(mf)
+  if (attr(stats::terms(mf), "response") == 1L) predictors <- predictors[-1L]
+  for (v in predictors) {
     col <- mf[[v]]
     n_levels <- if (is.factor(col)) {
       nlevels(col)
@@ -780,7 +758,7 @@ tulpa_parse_formula <- function(formula, data = NULL) {
     stop("offset() is unsupported in the zero-inflation predictor (`ziformula`).",
          call. = FALSE)
   }
-  .check_contrast_levels(mf, "`ziformula`")
+  if (is.null(spec)) .check_contrast_levels(mf, "`ziformula`")
   X_zi <- stats::model.matrix(tt, mf, contrasts.arg = spec$contrasts)
   if (ncol(X_zi) == 0L) return(NULL)
   if (nrow(X_zi) != n_obs) {
@@ -952,28 +930,11 @@ tulpa_build_model_data <- function(parsed, data) {
 
   formula_env <- environment(parsed$original) %||% parent.frame()
 
-  # Response: evaluate the language object directly. Handles bare names,
-  # cbind(succ, fail), backtick-quoted identifiers, all in one path.
-  y <- NULL
-  if (!is.null(parsed$response_expr)) {
-    y <- tryCatch(
-      eval(parsed$response_expr, envir = data, enclos = formula_env),
-      error = function(e) NULL
-    )
-    if (is.null(y)) {
-      stop("Response '", parsed$response, "' not found in data", call. = FALSE)
-    }
-  }
-
-  resp <- .decode_response(y)
-  y <- resp$y
-  n_trials <- resp$n_trials
-
-  # Fixed-effects design matrix + offset extraction.
-  # model.frame parses offset() terms and exposes them via model.offset();
-  # model.matrix excludes them from the design.
   .check_formula_vars(parsed$fixed_formula, data, formula_env)
   mf <- model.frame(parsed$fixed_formula, data, na.action = na.pass)
+  resp <- .decode_response(if (!is.null(parsed$response_expr)) mf[[1L]])
+  y <- resp$y
+  n_trials <- resp$n_trials
   .check_contrast_levels(mf, "the fixed-effects formula")
   X <- model.matrix(parsed$fixed_formula, mf)
   off <- stats::model.offset(mf)
@@ -1102,7 +1063,7 @@ tulpa_build_model_data <- function(parsed, data) {
 #'
 #' Three paths, mirroring `resolve_group_rhs`:
 #'   - single column name: take `data[[name]]`.
-#'   - multiple column names (nested `a/b`): `interaction(data[names])`.
+#'   - multiple column names (nested `a/b`): `interaction(data[names], sep = ":")`.
 #'   - language expression: evaluate against `data` (e.g., `factor(g)`).
 #'
 #' @noRd
@@ -1194,7 +1155,16 @@ resolve_group_factor <- function(re_spec, data, env) {
       stop("Grouping variable(s) ", paste(shQuote(missing), collapse = ", "),
            " not found in data", call. = FALSE)
     }
-    return(interaction(data[gvars], drop = TRUE))
+    # Components are joined by ":". One inside a level is escaped, so distinct
+    # tuples keep distinct labels even when prediction sees only a subset of the
+    # groups.
+    parts <- lapply(data[gvars], function(x) {
+      f <- as.factor(x)
+      levels(f) <- gsub(":", "\\:", gsub("\\", "\\\\", levels(f), fixed = TRUE),
+                        fixed = TRUE)
+      f
+    })
+    return(interaction(parts, drop = TRUE, sep = ":"))
   }
   if (!gvars %in% names(data)) {
     stop("Grouping variable '", gvars, "' not found in data", call. = FALSE)

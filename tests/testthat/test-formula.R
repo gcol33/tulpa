@@ -1,4 +1,50 @@
 
+test_that("crossed groups retain tuple identity at training and prediction", {
+  d <- data.frame(y = 1:6, a = factor(rep(c("a:b", "a", "a\\:b"), 2)),
+                  b = rep(c("c", "b:c", "c"), 2))
+  for (f in list(y ~ (1 | a:b), y ~ (1 | a/b))) {
+    pf <- tulpa_parse_formula(f)
+    md <- tulpa_build_model_data(pf, d)
+    k <- md$n_re_terms
+    rt <- md$re_terms[[k]]
+    expect_equal(rt$n_groups, 3L)
+    expect_identical(rt$group_idx[1:3], rt$group_idx[4:6])
+    new <- droplevels(d[c(3, 1), ])
+    at <- tulpa:::.tulpa_re_design_at(list(formula = f, re_design = md$re_terms), new)
+    expect_identical(at[[k]]$group_idx, rt$group_idx[c(3, 1)])
+  }
+  g <- data.frame(y = 1:2, s = c(0.5, 1.5), p = c("a", "b"))
+  md <- tulpa_build_model_data(tulpa_parse_formula(y ~ (1 | s:p)), g)
+  expect_setequal(md$re_terms[[1L]]$levels, c("0.5:a", "1.5:b"))
+})
+
+test_that("the response is evaluated once and never needs predictor contrasts", {
+  n <- 0L
+  response <- function(x) { n <<- n + 1L; x }
+  md <- tulpa_build_model_data(tulpa_parse_formula(response(y) ~ 1),
+                               data.frame(y = rep(FALSE, 3)))
+  expect_identical(n, 1L)
+  expect_identical(md$y, rep(FALSE, 3))
+})
+
+test_that("slope intercepts and unary plus follow the formula design", {
+  d <- data.frame(y = 1:4, x = 1:4, g = rep(1:2, 2))
+  for (f in list(y ~ (0 + x + 1 | g), y ~ (+x | g))) {
+    rt <- tulpa_build_model_data(tulpa_parse_formula(f), d)$re_terms[[1L]]
+    expect_equal(tulpa:::.re_term_Z(rt, 4L), unname(model.matrix(~ x, d)),
+                 ignore_attr = TRUE)
+  }
+})
+
+test_that("a field term retains the column name and a logical design predicts one row", {
+  expect_identical(tulpa:::.special_term_var(list(quote(spatial(`area id`))), "spatial"),
+                   "area id")
+  d <- data.frame(z = c(TRUE, FALSE))
+  X <- tulpa:::.zi_design(~ z, d, 2, record = TRUE)
+  new <- tulpa:::.zi_design(~ z, d[1, , drop = FALSE], 1, spec = attr(X, "design_spec"))
+  expect_equal(new[1, ], X[1, ])
+})
+
 test_that("findbars handles multiple RE terms", {
   f <- y ~ x + (1 | group) + (x || site)
   bars <- findbars(f[[3]])
