@@ -94,6 +94,15 @@ test_that("max_iter and tol are checked before the first E-step", {
   expect_error(em(max_iter = 2.5), "`max_iter` must be a single whole number")
   expect_error(em(tol = NA), "`tol` must be a single positive number")
   expect_error(em(tol = -1), "`tol` must be a single positive number")
+  # A fractional count was truncated by as.integer(): 2.5 imputations ran 2,
+  # and n_louis = 2.5 ran 2 draws.
+  expect_error(em(correction = "mi", n_imputations = 2.5),
+               "`n_imputations` must be a single whole number >= 2")
+  expect_error(em(correction = "mi", n_imputations = 1L),
+               "`n_imputations` must be a single whole number >= 2")
+  expect_error(em(n_louis = 2.5), "`n_louis` must be 0")
+  expect_error(em(n_louis = 1L), "`n_louis` must be 0")
+  expect_error(em(n_louis = NA), "`n_louis` must be 0")
 })
 
 

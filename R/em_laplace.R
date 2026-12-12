@@ -702,14 +702,9 @@ tulpa_em_laplace <- function(e_step, m_step_encode,
   if (!is.null(draw_z) && !is.function(draw_z)) {
     stop("`draw_z` must be NULL or a function(weights).", call. = FALSE)
   }
+  # Rubin's rules need at least 2 draws for the between-draw variance.
   if (correction == "mi") {
-    n_imputations <- as.integer(n_imputations)
-    if (length(n_imputations) != 1L || is.na(n_imputations) ||
-        n_imputations < 2L) {
-      stop("`n_imputations` must be an integer >= 2 ",
-           "(Rubin's rules need at least 2 draws to estimate ",
-           "between-imputation variance).", call. = FALSE)
-    }
+    n_imputations <- .check_count(n_imputations, "n_imputations", min = 2L)
   }
   if (correction == "gibbs") {
     .em_gibbs_control(n_gibbs, correction_control)
@@ -719,12 +714,12 @@ tulpa_em_laplace <- function(e_step, m_step_encode,
          call. = FALSE)
   }
   draw_z_fn <- if (is.null(draw_z)) .draw_z_default else draw_z
-  n_louis <- as.integer(n_louis)
-  if (length(n_louis) != 1L || is.na(n_louis) || n_louis == 1L ||
-      n_louis < 0L) {
+  if (!.is_scalar_num(n_louis) || n_louis != round(n_louis) || n_louis < 0 ||
+      n_louis == 1) {
     stop("`n_louis` must be 0 (no observed-information standard errors) or ",
-         "an integer >= 2.", call. = FALSE)
+         "a whole number >= 2; got ", .arg_repr(n_louis), ".", call. = FALSE)
   }
+  n_louis <- as.integer(n_louis)
 
   if (!is.function(e_step)) {
     stop("`e_step` must be a function", call. = FALSE)
