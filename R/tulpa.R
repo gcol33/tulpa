@@ -2121,7 +2121,8 @@
 #'   integrated out unit by unit by a Laplace approximation; the loading prior
 #'   is `factors$prior` (`prior_normal(0, sd)`, default `sd = 1`). The formula
 #'   carries fixed effects only (no offset), the dispersion of each level is
-#'   held at `phi`, and `mode` is `"auto"`, `"laplace"` or `"nested_laplace"`.
+#'   held at `phi` (a family with a dispersion warns when `phi` is left at its
+#'   default), and `mode` is `"auto"`, `"laplace"` or `"nested_laplace"`.
 #'   The fit (class `tulpa_factor_fit`) carries `$loadings` (posterior mean,
 #'   levels x factors, also read by [stats::loadings()]), `$loadings_draws`,
 #'   `$factor_cov` (posterior mean of \eqn{\Lambda \Lambda^\top}), and the
@@ -2462,7 +2463,8 @@ tulpa <- function(formula, data,
       spatial = spatial, temporal = temporal,
       spatiotemporal = spatiotemporal))
     return(.tulpa_fit_factors(factors, parsed, bundle, data, family, phi,
-                              n_trials, control, formula, sys.call()))
+                              n_trials, control, formula, sys.call(),
+                              phi_supplied = phi_supplied))
   }
 
   has_latent <- (parsed$n_latent_blocks %||% 0L) > 0L

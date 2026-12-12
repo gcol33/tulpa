@@ -321,7 +321,8 @@ joint nested Laplace with one arm per response level and the scores
 integrated out unit by unit by a Laplace approximation; the loading prior
 is \code{factors$prior} (\code{prior_normal(0, sd)}, default \code{sd = 1}). The formula
 carries fixed effects only (no offset), the dispersion of each level is
-held at \code{phi}, and \code{mode} is \code{"auto"}, \code{"laplace"} or \code{"nested_laplace"}.
+held at \code{phi} (a family with a dispersion warns when \code{phi} is left at its
+default), and \code{mode} is \code{"auto"}, \code{"laplace"} or \code{"nested_laplace"}.
 The fit (class \code{tulpa_factor_fit}) carries \verb{$loadings} (posterior mean,
 levels x factors, also read by \code{\link[stats:loadings]{stats::loadings()}}), \verb{$loadings_draws},
 \verb{$factor_cov} (posterior mean of \eqn{\Lambda \Lambda^\top}), and the

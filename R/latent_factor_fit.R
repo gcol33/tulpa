@@ -124,7 +124,8 @@
 
 # Front-door fit for `tulpa(..., factors = latent_factor(...))`.
 .tulpa_fit_factors <- function(factors, parsed, bundle, data, family, phi,
-                               n_trials, control, formula, call) {
+                               n_trials, control, formula, call,
+                               phi_supplied = TRUE) {
   if (!inherits(factors, "tulpa_latent")) {
     stop("`factors` must be a latent_factor() specification.", call. = FALSE)
   }
@@ -160,6 +161,15 @@
          factors$unit, "' has ", S, ").", call. = FALSE)
   }
   sigma_lambda <- .lf_sigma_lambda(factors$prior)
+  # Each level's dispersion is held at `phi`: one outer axis per level would
+  # be a tensor over the levels, so the door conditions, and says so when the
+  # value is the default rather than the caller's.
+  if (!isTRUE(phi_supplied) && .family_base(family) %in% .PHI_FAMILIES) {
+    warning("tulpa(): `phi` not supplied; conditioning on phi = ", format(phi),
+            " for family = '", family, "' in every response level of the ",
+            "`factors =` model. Pass `phi` to state the dispersion.",
+            call. = FALSE)
+  }
 
   N <- bundle$n_obs
   X <- bundle$X

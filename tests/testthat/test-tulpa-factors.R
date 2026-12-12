@@ -184,3 +184,22 @@ test_that("tulpa(factors =): Lambda Lambda' recovery and coverage over seeds", {
   expect_lt(mean(out[, "slope"]), 1.05)
   expect_gt(mean(out[, "cover"]), 0.88)
 })
+
+test_that("tulpa(factors =) says so when it conditions an unsupplied dispersion", {
+  skip_if_fast()
+  set.seed(3)
+  S <- 40L
+  u <- rnorm(S)
+  d <- expand.grid(site = factor(seq_len(S)), species = factor(c("a", "b")))
+  d$x <- rnorm(S)[d$site]
+  d$y <- 0.3 * d$x + c(0.8, 0.5)[d$species] * u[d$site] +
+    rnorm(nrow(d), sd = 0.5)
+  spec <- latent_factor(unit = "site", response = "species")
+  expect_warning(
+    tulpa(y ~ x, data = d, family = "gaussian", factors = spec,
+          control = list(n_threads = 1L)),
+    "`phi` not supplied; conditioning on phi = 1")
+  expect_no_warning(
+    tulpa(y ~ x, data = d, family = "gaussian", phi = 0.25, factors = spec,
+          control = list(n_threads = 1L)))
+})
