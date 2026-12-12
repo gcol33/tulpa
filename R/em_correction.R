@@ -136,7 +136,7 @@
     }
     draws[[m]] <- fits
     if (verbose) {
-      cat(sprintf("  MI draw %d / %d\n", m, n_imputations))
+      message(sprintf("  MI draw %d / %d", m, n_imputations))
     }
   }
   list(pooled = rubins_pool(draws), draws = draws,

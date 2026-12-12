@@ -97,6 +97,21 @@ test_that("max_iter and tol are checked before the first E-step", {
 })
 
 
+test_that("MI progress goes through message() like the EM iterations", {
+  # The per-draw line was written with cat(), so suppressMessages() silenced
+  # the EM iterations around it and left the MI lines on stdout.
+  stub <- make_recording_stub(new.env())
+  local_mocked_bindings(tulpa_laplace = stub, .package = "tulpa")
+  out <- capture.output(res <- suppressMessages(tulpa_em_laplace(
+    e_step = function(fits, ...) list(weights = rep(0.5, 4)),
+    m_step_encode = function(weights, ...)
+      list(only = make_block("binomial", n = 4L, p = 2L)),
+    correction = "mi", n_imputations = 2L, n_louis = 0L, max_iter = 1L,
+    verbose = TRUE)))
+  expect_length(out, 0L)
+})
+
+
 test_that("draw_z = NULL with non-numeric weights gives a clear error", {
   stub <- make_recording_stub(new.env())
 
