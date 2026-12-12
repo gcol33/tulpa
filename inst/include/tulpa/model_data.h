@@ -212,6 +212,12 @@ namespace tulpa {
 // keyed on (address, unique_id) then read one model's state for the other.
 // The pair (unique_id, id_domain) names one construction across DLLs, and the
 // counter is atomic.
+//
+// ModelData lost `latent_shared` and `latent_scale`, which no engine path
+// read: which processes carry the latent factors is `sharing.latent`, and the
+// loading count is `latent_loading_processes`. REGroupOracle (aghq_oracle.h)
+// gained a leading `abi_version`, which the engine checks before it uses an
+// oracle a consumer package built.
 // ============================================================================
 constexpr int TULPA_ABI_VERSION = 66;
 
@@ -652,8 +658,6 @@ struct ModelData {
     // ================================================================
     bool has_latent = false;
     int latent_n_factors = 0;
-    bool latent_shared = true;
-    bool latent_scale = true;
     int latent_constraint = 0;          // 0 = sum_to_zero, 1 = first_zero
     double latent_sigma_prior_rate = 1.0;
 
