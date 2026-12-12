@@ -150,7 +150,6 @@ unity_core.o: \
   hmc_svc.h \
   hmc_gp.h \
   hmc_temporal_multiscale.h \
-  hmc_latent.h \
   hmc_tvc.h \
   hmc_sampler_decls.h \
   hmc_sampler_nuts_infra.h \
@@ -204,7 +203,6 @@ unity_core.o: \
   ../inst/include/tulpa/temporal_nc.h \
   svc_range.h \
   hmc_svc_autodiff.h \
-  hmc_latent_autodiff.h \
   ../inst/include/tulpa/bilinear_factor.h \
   ../inst/include/tulpa/st_margins.h \
   ../inst/include/tulpa/field_range.h \
@@ -259,7 +257,6 @@ unity_exports.o: \
   hmc_svc.h \
   hmc_gp.h \
   hmc_temporal_multiscale.h \
-  hmc_latent.h \
   hmc_hsgp.h \
   hmc_tvc.h \
   hmc_sampler_decls.h \
@@ -412,7 +409,6 @@ unity_glmm.o: \
   rwmh.h \
   ../inst/include/tulpa/model_data.h \
   hmc_temporal_multiscale.h \
-  hmc_latent.h \
   hmc_tvc.h \
   hmc_sampler_decls.h \
   hmc_sampler_nuts_infra.h \
@@ -546,7 +542,6 @@ unity_glmm.o: \
   hmc_gp_autodiff.h \
   hsgp_field.h \
   spde_matern_map.h \
-  hmc_latent_autodiff.h \
   ../inst/include/tulpa/bilinear_factor.h \
   ../inst/include/tulpa/device_backend.h \
   ../inst/include/tulpa/gp_conditioning.h \
@@ -629,7 +624,6 @@ unity_hmc.o: \
   hmc_temporal.h \
   hmc_svc.h \
   hmc_temporal_multiscale.h \
-  hmc_latent.h \
   hmc_hsgp.h \
   hmc_tvc.h \
   hmc_sampler_decls.h \
@@ -738,7 +732,6 @@ unity_hmc.o: \
   hsgp_field.h \
   spde_matern_map.h \
   svc_range.h \
-  hmc_latent_autodiff.h \
   fastmath.h \
   dense_basis_apply.h
 unity_laplace.o: \
@@ -859,7 +852,6 @@ unity_laplace.o: \
   hmc_svc.h \
   hmc_gp.h \
   hmc_temporal_multiscale.h \
-  hmc_latent.h \
   hmc_hsgp.h \
   hmc_tvc.h \
   hmc_sampler_decls.h \
@@ -926,7 +918,6 @@ unity_laplace.o: \
   ../inst/include/tulpa/temporal_nc.h \
   svc_range.h \
   hmc_svc_autodiff.h \
-  hmc_latent_autodiff.h \
   ../inst/include/tulpa/bilinear_factor.h \
   ../inst/include/tulpa/st_margins.h \
   ../inst/include/tulpa/field_range.h \
@@ -1358,7 +1349,6 @@ unity_samplers.o: \
   hmc_temporal.h \
   hmc_svc.h \
   hmc_temporal_multiscale.h \
-  hmc_latent.h \
   hmc_tvc.h \
   hmc_sampler_nuts_infra.h \
   hmc_sampler_mass_blocks.h \
@@ -1447,7 +1437,6 @@ unity_samplers.o: \
   hsgp_field.h \
   spde_matern_map.h \
   svc_range.h \
-  hmc_latent_autodiff.h \
   ../inst/include/tulpa/bilinear_factor.h \
   ../inst/include/tulpa/gp_conditioning.h \
   dense_basis_apply.h
@@ -1566,7 +1555,6 @@ unity_spatial.o: \
   ../inst/include/tulpa/field_range.h \
   hmc_temporal.h \
   hmc_temporal_multiscale.h \
-  hmc_latent.h \
   hmc_tvc.h \
   hmc_sampler_decls.h \
   hmc_sampler_nuts_infra.h \

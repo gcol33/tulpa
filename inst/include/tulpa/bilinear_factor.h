@@ -27,6 +27,13 @@ inline void loadings(const T* theta, int P, int K, std::vector<T>& lam) {
 
 
 
+// Exponential(rate) prior on a scale s = exp(theta), carried on theta with its
+// Jacobian: log(rate) + theta - rate * exp(theta).
+template <typename T>
+inline T exponential_log_scale_log_prior(const T& theta, double rate) {
+  return T(std::log(rate)) + theta - T(rate) * tulpa::math::safe_exp(theta);
+}
+
 template <typename T>
 inline T loadings_log_prior(const T* theta, int P, int K, double rate,
                             double sd_off) {
@@ -35,26 +42,13 @@ inline T loadings_log_prior(const T* theta, int P, int K, double rate,
   for (int k = 0; k < K; k++) {
     for (int p = k; p < P; p++, j++) {
       if (p == k) {
-        lp = lp + T(std::log(rate)) + theta[j]
-                - T(rate) * tulpa::math::safe_exp(theta[j]);
+        lp = lp + exponential_log_scale_log_prior(theta[j], rate);
       } else {
         lp = lp - T(0.5 / (sd_off * sd_off)) * theta[j] * theta[j];
       }
     }
   }
   return lp;
-}
-
-
-inline void loadings_log_prior_grad(const double* theta, int P, int K,
-                                    double rate, double sd_off, double* g) {
-  int j = 0;
-  for (int k = 0; k < K; k++) {
-    for (int p = k; p < P; p++, j++) {
-      g[j] += (p == k) ? 1.0 - rate * std::exp(theta[j])
-                       : -theta[j] / (sd_off * sd_off);
-    }
-  }
 }
 
 
@@ -79,6 +73,27 @@ template <typename T>
 inline T scores_log_prior(const T* raw, int n) {
   T q = T(0.0);
   for (int j = 0; j < n; j++) q = q + raw[j] * raw[j];
+  return T(-0.5) * q;
+}
+
+
+// Standard normal prior on the constrained scores `f` (constrain_scores of
+// `raw`), with the column level the constraint removes carried by its own
+// proper prior. The likelihood reads the scores only through `f`, so the level
+// is free of the data and an improper prior on it leaves the posterior
+// improper along it. Under SUM_TO_ZERO the level is the column mean m with
+// prior N(0, 1 / N), and sum f^2 + N m^2 = sum raw^2; under FIRST_ZERO it is
+// the first unit's raw score with prior N(0, 1). Either way the level is a
+// priori independent of f, so the posterior of f is the one the N(0, 1) prior
+// on the free scores alone defines.
+template <typename T>
+inline T pinned_scores_log_prior(const T* raw, const std::vector<T>& f, int N,
+                                 int K, LatentConstraint constraint) {
+  if (constraint == LatentConstraint::SUM_TO_ZERO)
+    return scores_log_prior(raw, N * K);
+  T q = T(0.0);
+  for (size_t j = 0; j < f.size(); j++) q = q + f[j] * f[j];
+  for (int k = 0; k < K; k++) q = q + raw[k] * raw[k];
   return T(-0.5) * q;
 }
 

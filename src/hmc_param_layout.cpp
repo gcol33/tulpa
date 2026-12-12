@@ -550,6 +550,9 @@ ParamLayout compute_param_layout(const ModelData& data) {
   // Latent factors for unmeasured confounders
   layout.has_latent = data.has_latent;
   if (layout.has_latent && data.latent_n_factors > 0) {
+    if (data.latent_constraint != 0 && data.latent_constraint != 1)
+      tulpa::stop("Latent factor constraint must be 0 (sum_to_zero) or 1 "
+                  "(first_zero)");
     // Log sigma for each factor
     if (data.latent_bilinear) {
       const int P = data.latent_loading_processes;
@@ -561,6 +564,8 @@ ParamLayout compute_param_layout(const ModelData& data) {
       idx += tulpa::bilinear::n_loadings(P, K);
       layout.latent_loading_end = idx;
     } else {
+      if (!(data.latent_sigma_prior_rate > 0))
+        tulpa::stop("Latent factor sigma prior rate must be positive");
       layout.log_sigma_latent_start = idx;
       idx += data.latent_n_factors;
       layout.log_sigma_latent_end = idx;

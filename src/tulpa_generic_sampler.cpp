@@ -87,7 +87,8 @@ Rcpp::List cpp_test_field_coordinates(
     if (latent_spec.isNotNull()) {
         const Rcpp::List latent(latent_spec);
         data.has_latent = true;
-        data.latent_bilinear = true;
+        data.latent_bilinear = !latent.containsElementNamed("bilinear") ||
+            Rcpp::as<bool>(latent["bilinear"]);
         data.latent_loading_processes = 1;
         data.latent_n_factors = Rcpp::as<int>(latent["n_factors"]);
         if (latent.containsElementNamed("constraint"))

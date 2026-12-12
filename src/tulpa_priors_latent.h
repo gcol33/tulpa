@@ -10,7 +10,6 @@
 #include <vector>
 #include <cmath>
 #include "autodiff_utils.h"
-#include "hmc_latent_autodiff.h"
 #include <tulpa/bilinear_factor.h>
 
 namespace tulpa {
@@ -51,46 +50,26 @@ T compute_latent_prior(const std::vector<T>& params, const ModelData& data,
             return log_post;
         }
 
-        // Extract log_sigma parameters
-        std::vector<T> log_sigma_latent(K);
+        // Sigma-scale factors: eta_i += sum_k sigma_k f_ik, the scores pinned
+        // by the constraint and each sigma_k ~ Exponential(rate) (PC prior).
+        const auto constraint =
+            static_cast<bilinear::LatentConstraint>(data.latent_constraint);
+        const T* raw = params.data() + layout.latent_factor_start;
+        std::vector<T> scores;
+        bilinear::constrain_scores(raw, N, K, constraint, scores);
+        std::vector<T> sigma(K);
         for (int k = 0; k < K; k++) {
-            log_sigma_latent[k] = params[layout.log_sigma_latent_start + k];
+            const T log_sigma = params[layout.log_sigma_latent_start + k];
+            sigma[k] = safe_exp(log_sigma);
+            log_post = log_post + bilinear::exponential_log_scale_log_prior(
+                log_sigma, data.latent_sigma_prior_rate);
         }
-
-        // Compute sigma from log_sigma
-        std::vector<T> latent_sigma(K);
-        tulpa_latent_ad::extract_sigma(latent_sigma, log_sigma_latent);
-
-        // Extract factors and apply constraint
-        int n_factor_params = N * K;
-        std::vector<T> latent_factors(n_factor_params);
-        for (int j = 0; j < n_factor_params; j++) {
-            latent_factors[j] = params[layout.latent_factor_start + j];
-        }
-
-        // Apply identifiability constraint
-        if (data.latent_constraint == 0) {  // SUM_TO_ZERO
-            tulpa_latent_ad::apply_sum_to_zero(latent_factors, N, K);
-        } else {  // FIRST_ZERO
-            tulpa_latent_ad::apply_first_zero(latent_factors, N, K);
-        }
-
-        // Sigma prior: Exponential on sigma (PC prior)
-        log_post = log_post + tulpa_latent_ad::latent_sigma_log_prior(
-            log_sigma_latent, data.latent_sigma_prior_rate
-        );
-
-        // Factor prior: N(0, 1) on each factor score
-        tulpa_latent::LatentConstraint constraint =
-            (data.latent_constraint == 0) ? tulpa_latent::LatentConstraint::SUM_TO_ZERO
-                                          : tulpa_latent::LatentConstraint::FIRST_ZERO;
-        log_post = log_post + tulpa_latent_ad::latent_factor_log_prior(
-            latent_factors, N, K, constraint
-        );
-
-        // Precompute latent factor contribution to linear predictor
-        latent_eta.resize(N, T(0.0));
-        tulpa_latent_ad::latent_contributions_all(latent_eta, latent_factors, latent_sigma, N, K);
+        log_post = log_post +
+            bilinear::pinned_scores_log_prior(raw, scores, N, K, constraint);
+        latent_eta.assign(N, T(0.0));
+        for (int i = 0; i < N; i++)
+            for (int k = 0; k < K; k++)
+                latent_eta[i] = latent_eta[i] + scores[i * K + k] * sigma[k];
     }
 
     return log_post;
