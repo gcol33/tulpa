@@ -172,6 +172,22 @@ test_that("pp_check falls back to posterior_predict when no y_rep is stored", {
   expect_s3_class(p, "ggplot")
 })
 
+test_that("pp_check reads a one-arm joint fit's response off its arm", {
+  skip_on_cran()
+  skip_if_not_installed("bayesplot")
+  skip_if_not_installed("ggplot2")
+  set.seed(9)
+  d <- data.frame(x = rnorm(60))
+  d$y <- rpois(60, exp(0.2 + 0.4 * d$x))
+  fit <- suppressMessages(tulpa_nested_laplace_joint(
+    responses = list(y = list(y = d$y, X = model.matrix(~ x, d),
+                              family = "poisson")),
+    prior = list()))
+  p <- pp_check(fit, type = "dens_overlay")
+  expect_s3_class(p, "ggplot")
+  expect_equal(as.numeric(p$data$value[p$data$is_y]), as.numeric(d$y))
+})
+
 test_that("the in-sample eta carries the spatial field on conditional-Laplace, Gibbs and inline-field icar fits (gcol33/tulpa#795)", {
   skip_on_cran()
   set.seed(1)

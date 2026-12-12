@@ -67,12 +67,17 @@ pp_check.tulpa_fit <- function(object, type = c("dens_overlay", "scatter", "inte
          "  install.packages('bayesplot')", call. = FALSE)
   }
 
-  # Stored replicates (model packages put y_rep in a list-shaped $draws);
-  # otherwise generate them from the fit's own family via posterior_predict().
+  # Stored replicates (model packages put y_rep in a list-shaped $draws, beside
+  # the response in $y); otherwise replicates from the fit's own response
+  # process, checked against that process's response -- a one-arm joint fit
+  # carries it on its arm (`.tulpa_response_process()`).
   yrep <- if (is.list(object$draws) && !is.matrix(object$draws)) {
     object$draws$y_rep
   } else NULL
-  if (is.null(yrep)) {
+  if (!is.null(yrep)) {
+    y <- object$y
+  } else {
+    y <- .tulpa_response_process(object, "pp_check")$y
     yrep <- tryCatch(
       posterior_predict(object, ndraws = max(ndraws, 100L)),
       error = function(e) {
@@ -81,9 +86,6 @@ pp_check.tulpa_fit <- function(object, type = c("dens_overlay", "scatter", "inte
       }
     )
   }
-
-  # Observed data
-  y <- object$.internal$hmc_data$y %||% object$y
   if (is.null(y)) {
     stop("pp_check() needs the observed response; this fit stores no $y.",
          call. = FALSE)
