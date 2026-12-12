@@ -368,22 +368,7 @@ List pg_negbin_gibbs(
     draw_nb_pg_weights(y, eta, r, omega, kappa);
 
     // 4. Update beta | omega, re, y
-    NumericVector beta_new = update_beta_negbin(kappa, omega, X, re_contrib, prior_beta_sd, r);
-
-    // Keep the previous value if the solve returned a non-finite draw. The
-    // guard is finiteness only: discarding a finite draw on a magnitude bound
-    // would sample the posterior restricted to that box instead, and the
-    // centring below can carry beta[0] out of any such box afterwards.
-    bool beta_valid = true;
-    for (int j = 0; j < p; j++) {
-      if (!std::isfinite(beta_new[j])) {
-        beta_valid = false;
-        break;
-      }
-    }
-    if (beta_valid) {
-      beta = beta_new;
-    }
+    beta = update_beta_negbin(kappa, omega, X, re_contrib, prior_beta_sd, r);
 
     // 5. Recompute X_beta
     tulpa_parallel_for(team, N, [&](int i) {
@@ -397,19 +382,7 @@ List pg_negbin_gibbs(
     if (n_groups > 0) {
       NumericVector offset_re(N);
       for (int i = 0; i < N; i++) offset_re[i] = X_beta[i] - std::log(r);
-      NumericVector re_new = update_re(kappa, omega, offset_re, group, n_groups,
-                                       sigma_re.sigma);
-
-      bool re_valid = true;
-      for (int g = 0; g < n_groups; g++) {
-        if (!std::isfinite(re_new[g])) {
-          re_valid = false;
-          break;
-        }
-      }
-      if (re_valid) {
-        re = re_new;
-      }
+      re = update_re(kappa, omega, offset_re, group, n_groups, sigma_re.sigma);
 
       // The block's level shared with the intercept, drawn from its
       // conditional (the iid prior is proper, so it is not removed).

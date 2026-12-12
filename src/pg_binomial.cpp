@@ -100,6 +100,10 @@ NumericVector update_re(
     const double post_var = 1.0 / (sum_omega[g] + prior_prec);
     const double post_mean = post_var * sum_resid[g];
     re[g] = R::rnorm(post_mean, std::sqrt(post_var));
+    if (!std::isfinite(re[g])) {
+      tulpa::stop("The random-effect draw is not finite (group %d of %d): its "
+                  "Polya-Gamma conditional is degenerate.", {g + 1, n_groups});
+    }
   }
 
   return re;

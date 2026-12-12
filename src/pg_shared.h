@@ -1038,7 +1038,15 @@ inline void pg_draw_from_factor(device::DenseFactor& factor, int n, const double
   for (int i = 0; i < n; i++) z[i] = R::rnorm(0.0, 1.0);
   if (!factor.solve(z.data(), z_star.data(), 1, device::DenseSystem::LowerTranspose))
     tulpa::stop("The %s conditional draw solve failed.", {what});
-  for (int i = 0; i < n; i++) out[i] = mean[i] + z_star[i];
+  for (int i = 0; i < n; i++) {
+    out[i] = mean[i] + z_star[i];
+    // A non-finite draw is not a state of the chain: keeping the previous
+    // value instead would change the kernel's target without saying so.
+    if (!std::isfinite(out[i])) {
+      tulpa::stop("The %s draw is not finite (element %d of %d): the Polya-Gamma "
+                  "conditional it was drawn from is degenerate.", {what, i + 1, n});
+    }
+  }
 }
 
 // Draw from N(M^{-1} b, M^{-1}) for row-major SPD precision M.
