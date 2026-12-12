@@ -181,6 +181,23 @@ adjacency_to_list_tulpa <- function(adj) {
   out
 }
 
+# The PC prior on a single-scale NNGP field's range phi, on the field's own
+# (possibly standardized) coordinates: the anchor `.hp_range_anchor()` gives
+# the nested-Laplace block over those coordinates, P(range < U) = alpha with
+# range = `.SPATIAL_RANGE_FACTOR` * phi, in the dimension the locations span.
+# The exact sampler (`.gp_sampler_spec()`) reads the same anchor. `median` is
+# the prior median of phi, the chain's starting range.
+.gp_gibbs_range_prior <- function(coords) {
+  ra <- .hp_range_anchor(list(coords = as.matrix(coords)))
+  if (is.null(ra)) {
+    stop("Spatial Gibbs (gp): the locations span no distance, so the range ",
+         "prior has no extent to be anchored on.", call. = FALSE)
+  }
+  U <- ra$anchor[1L] / .SPATIAL_RANGE_FACTOR
+  list(U = U, alpha = ra$anchor[2L], dim = ra$dim,
+       median = .pc_range_quantile(0.5, U, ra$anchor[2L], ra$dim))
+}
+
 # Pull the (nn_idx, nn_dist, nn_order, nn) tuple a Polya-Gamma NNGP Gibbs
 # sampler consumes out of a validated GP spec's `neighbor_info`. nn_order is
 # stored 1-based (ordered-position -> original location index); the C++ kernels
@@ -392,6 +409,7 @@ dispatch_gibbs_spatial <- function(y, n_trials, X, re_group, n_re_groups,
     }
     n_spatial <- .gp_gibbs_require_one_obs_per_loc(spatial, length(y), spatial_type)
     nn_in     <- .gp_gibbs_nn_inputs(spatial$neighbor_info, n_spatial)
+    rp        <- .gp_gibbs_range_prior(spatial$unique_coords)
     gp_args <- c(common, list(
       coords         = as.matrix(spatial$unique_coords),
       nn_idx         = nn_in$nn_idx,
@@ -400,8 +418,11 @@ dispatch_gibbs_spatial <- function(y, n_trials, X, re_group, n_re_groups,
       n_spatial      = n_spatial,
       nn             = nn_in$nn,
       sigma2_gp_init = spatial$sigma2_gp %||% 1.0,
-      phi_gp_init    = spatial$phi_gp %||% 1.0,
+      phi_gp_init    = spatial$phi_gp %||% rp$median,
       cov_type       = gp_cov_type(spatial),
+      prior_phi_U     = rp$U,
+      prior_phi_alpha = rp$alpha,
+      prior_range_dim = rp$dim,
       # The PC anchors spatial_gp() states, P(sigma > U) = alpha, the same
       # pair the ModelData samplers read off the spec.
       prior_sigma_gp_U     = as.numeric(spatial$sigma2_prior_U %||% 1),
@@ -447,6 +468,12 @@ dispatch_gibbs_spatial <- function(y, n_trials, X, re_group, n_re_groups,
     reg <- .gp_gibbs_nn_inputs(spatial$neighbor_info_regional, n_spatial)
     rl  <- spatial$range_local / .SPATIAL_RANGE_FACTOR
     rr  <- (spatial$range_regional %||% c(1, 10)) / .SPATIAL_RANGE_FACTOR
+    # Each scale's range and SD carry the priors `.msgp_sampler_spec()` and
+    # `.multiscale_nl_blocks()` place on the same field: a PC prior on the
+    # range anchored at the scale's own lower bound, P(range < lower) =
+    # `.MSGP_RANGE_ALPHA`, in the two dimensions those routes read it in, and
+    # the PC prior `.MSGP_SIGMA_PRIOR` on each SD. The interval's midpoint is
+    # the starting range.
     .pg_as_chain(do.call(cpp_pg_binomial_gibbs_multiscale_gp, c(common, list(
       coords               = as.matrix(spatial$unique_coords),
       nn_idx_local         = loc$nn_idx,
@@ -463,8 +490,15 @@ dispatch_gibbs_spatial <- function(y, n_trials, X, re_group, n_re_groups,
       sigma2_regional_init = 1.0,
       phi_regional_init    = mean(rr),
       cov_type             = gp_cov_type(spatial),
-      prior_phi_local_lower    = rl[1], prior_phi_local_upper    = rl[2],
-      prior_phi_regional_lower = rr[1], prior_phi_regional_upper = rr[2]
+      prior_sigma_local_U        = .MSGP_SIGMA_PRIOR[["U"]],
+      prior_sigma_local_alpha    = .MSGP_SIGMA_PRIOR[["alpha"]],
+      prior_phi_local_U          = rl[1],
+      prior_phi_local_alpha      = .MSGP_RANGE_ALPHA,
+      prior_sigma_regional_U     = .MSGP_SIGMA_PRIOR[["U"]],
+      prior_sigma_regional_alpha = .MSGP_SIGMA_PRIOR[["alpha"]],
+      prior_phi_regional_U       = rr[1],
+      prior_phi_regional_alpha   = .MSGP_RANGE_ALPHA,
+      prior_range_dim            = 2
     ))), "multiscale_gp", X)
   } else {
     stop("Spatial Gibbs not wired for type '", spatial_type, "'. Supported: ",

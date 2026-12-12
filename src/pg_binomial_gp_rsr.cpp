@@ -70,6 +70,9 @@ Rcpp::List cpp_pg_binomial_gibbs_gp_rsr(
     double sigma2_gp_init,
     double phi_gp_init,
     int cov_type,
+    double prior_phi_U,
+    double prior_phi_alpha,
+    double prior_range_dim,
     int n_iter = 2000,
     int n_warmup = 1000,
     int thin = 1,
@@ -77,8 +80,6 @@ Rcpp::List cpp_pg_binomial_gibbs_gp_rsr(
     double prior_sigma_re_scale = 2.5,
     double prior_sigma_gp_U = 1.0,
     double prior_sigma_gp_alpha = 0.01,
-    double prior_phi_lower = 0.01,
-    double prior_phi_upper = 10.0,
     bool store_eta = false,
     bool verbose = true,
     int n_threads = 1
@@ -96,8 +97,10 @@ Rcpp::List cpp_pg_binomial_gibbs_gp_rsr(
     tulpa::stop("`rsr_n` is %d but `n_spatial` is %d.", {rsr_n, n_spatial});
   }
   tulpa::pg_check_pc_prior(prior_sigma_gp_U, prior_sigma_gp_alpha, "gp");
+  const tulpa::PgRangePrior range_prior =
+      tulpa::pg_range_prior(prior_phi_U, prior_phi_alpha, prior_range_dim, "gp");
   const Rcpp::List range_tail = Rcpp::List::create(Rcpp::Named("phi_gp") =
-    tulpa::pg_range_moment_model(prior_phi_lower, prior_phi_upper));
+    tulpa::pg_range_moment_model(range_prior));
   const int J = n_spatial;
   tulpa::pg_check_rsr_projector(rsr_projection, J, /*require_constant=*/false);
 
@@ -153,7 +156,7 @@ Rcpp::List cpp_pg_binomial_gibbs_gp_rsr(
     //    tau from the raw ICAR field rather than from the projected one.
     tulpa::pg_nngp_hyper_update(gp, cov_type, coords, nn_dist,
                                 prior_sigma_gp_U, prior_sigma_gp_alpha,
-                                prior_phi_lower, prior_phi_upper);
+                                range_prior);
 
     // Save draws
     if (const int save_idx = schedule.row(iter); save_idx >= 0) {
@@ -169,7 +172,7 @@ Rcpp::List cpp_pg_binomial_gibbs_gp_rsr(
           C.log_joint_common(y, n, gp_contrib.begin(), prior_beta_sd_value,
                              prior_sigma_re_scale) +
           tulpa::pg_log_nngp_scale(gp, prior_sigma_gp_U, prior_sigma_gp_alpha,
-                                   prior_phi_lower, prior_phi_upper);
+                                   range_prior);
     }
 
     if ((iter + 1) % 100 == 0) Rcpp::checkUserInterrupt();

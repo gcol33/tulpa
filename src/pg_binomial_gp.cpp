@@ -40,6 +40,9 @@ Rcpp::List cpp_pg_binomial_gibbs_gp(
     double sigma2_gp_init,
     double phi_gp_init,
     int cov_type,
+    double prior_phi_U,
+    double prior_phi_alpha,
+    double prior_range_dim,
     int n_iter = 2000,
     int n_warmup = 1000,
     int thin = 1,
@@ -47,8 +50,6 @@ Rcpp::List cpp_pg_binomial_gibbs_gp(
     double prior_sigma_re_scale = 2.5,
     double prior_sigma_gp_U = 1.0,
     double prior_sigma_gp_alpha = 0.01,
-    double prior_phi_lower = 0.01,
-    double prior_phi_upper = 10.0,
     bool store_eta = false,
     bool verbose = true,
     int n_threads = 1
@@ -64,8 +65,10 @@ Rcpp::List cpp_pg_binomial_gibbs_gp(
 
   tulpa::pg_check_nngp_locations(N, n_spatial, coords);
   tulpa::pg_check_pc_prior(prior_sigma_gp_U, prior_sigma_gp_alpha, "gp");
+  const tulpa::PgRangePrior range_prior =
+      tulpa::pg_range_prior(prior_phi_U, prior_phi_alpha, prior_range_dim, "gp");
   const Rcpp::List range_tail = Rcpp::List::create(Rcpp::Named("phi_gp") =
-    tulpa::pg_range_moment_model(prior_phi_lower, prior_phi_upper));
+    tulpa::pg_range_moment_model(range_prior));
 
   // Per-variant storage
   Rcpp::NumericMatrix gp_draws(n_save, n_spatial);
@@ -90,8 +93,8 @@ Rcpp::List cpp_pg_binomial_gibbs_gp(
     // 5. Update the GP scale (field, marginal variance, range, level)
     tulpa::pg_nngp_scale_step(
         C, gp, nullptr, cov_type, coords, nn_dist, sum_omega_gp, sum_resid_gp,
-        prior_sigma_gp_U, prior_sigma_gp_alpha,
-        prior_phi_lower, prior_phi_upper, prior_beta_sd_value,
+        prior_sigma_gp_U, prior_sigma_gp_alpha, range_prior,
+        prior_beta_sd_value,
         gp_contrib.begin());
 
     // Save draws
@@ -106,7 +109,7 @@ Rcpp::List cpp_pg_binomial_gibbs_gp(
           C.log_joint_common(y, n, gp_contrib.begin(), prior_beta_sd_value,
                              prior_sigma_re_scale) +
           tulpa::pg_log_nngp_scale(gp, prior_sigma_gp_U, prior_sigma_gp_alpha,
-                                   prior_phi_lower, prior_phi_upper);
+                                   range_prior);
     }
 
     if ((iter + 1) % 100 == 0) Rcpp::checkUserInterrupt();

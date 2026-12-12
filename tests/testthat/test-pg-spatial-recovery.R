@@ -15,7 +15,8 @@ test_that("NNGP Gibbs refuses duplicate locations and non-preceding parents", {
   ni <- compute_nngp_neighbors(coords, 1)
   run <- function(order, idx = ni$nn_idx) cpp_pg_binomial_gibbs_gp(
     0:2, rep(2L, 3), matrix(1, 3), integer(3), 0L, coords,
-    idx, ni$nn_dist, order, 3L, 1L, 1, 1, 0L, n_iter = 2L, n_warmup = 1L)
+    idx, ni$nn_dist, order, 3L, 1L, 1, 1, 0L, 1, 0.5, 2, n_iter = 2L,
+    n_warmup = 1L)
   expect_error(run(c(0L, 0L, 2L)), "permutation")
   ni$nn_idx[2, 1] <- 2L
   expect_error(run(0:2), "preceding")
@@ -70,6 +71,7 @@ test_that("binomial NNGP GP Gibbs recovers intercept, field, and sigma2", {
     nn_order = as.integer((ni$nn_order %||% seq_len(N)) - 1L),
     n_spatial = N, nn = nn,
     sigma2_gp_init = 0.5, phi_gp_init = 0.5, cov_type = 0L,
+    prior_phi_U = 0.05, prior_phi_alpha = 0.5, prior_range_dim = 2,
     n_iter = 2500L, n_warmup = 1250L, thin = 1L, verbose = FALSE)
 
   # Before the fix the kernel diverged (sigma2 railed as w was treated iid, phi
@@ -107,6 +109,11 @@ test_that("binomial multiscale NNGP GP Gibbs recovers the total field", {
     nn_order_regional = as.integer(ir$nn_order - 1L), nn_regional = nr,
     n_spatial = N, sigma2_local_init = 0.5, phi_local_init = 0.15,
     sigma2_regional_init = 0.5, phi_regional_init = 0.6, cov_type = 0L,
+    prior_sigma_local_U = 2, prior_sigma_local_alpha = 0.05,
+    prior_phi_local_U = 0.05, prior_phi_local_alpha = 0.05,
+    prior_sigma_regional_U = 2, prior_sigma_regional_alpha = 0.05,
+    prior_phi_regional_U = 0.25, prior_phi_regional_alpha = 0.05,
+    prior_range_dim = 2,
     n_iter = 2000L, n_warmup = 1000L, thin = 1L, verbose = FALSE)
 
   # The local + regional split is only weakly identified, but their sum (the
@@ -196,4 +203,25 @@ test_that("binomial RSR Gibbs recovers the projected field, intercept, and tau",
   expect_lt(abs(mean(fit$beta[, 1]) - b0), 0.2)
   expect_gt(mean(fit$tau), 3)
   expect_lt(mean(fit$tau), 40)
+})
+
+test_that("NNGP Gibbs leaves the PC range prior invariant when no trial informs it", {
+  skip_if_not_slow()
+  set.seed(3)
+  N <- 15L
+  coords <- cbind(runif(N), runif(N))
+  ni <- compute_nngp_neighbors(coords, 4L)
+  # Zero trials: the likelihood is flat, so the chain's stationary law for the
+  # range is its prior, P(phi < 0.3) = 0.3 in two dimensions.
+  res <- cpp_pg_binomial_gibbs_gp(
+    y = integer(N), n = integer(N), X = matrix(1, N, 1), re_group = integer(N),
+    n_re_groups = 0L, coords = coords, nn_idx = ni$nn_idx,
+    nn_dist = ni$nn_dist, nn_order = as.integer(ni$nn_order - 1L),
+    n_spatial = N, nn = 4L, sigma2_gp_init = 1, phi_gp_init = 0.3,
+    cov_type = 0L, prior_phi_U = 0.3, prior_phi_alpha = 0.3,
+    prior_range_dim = 2, n_iter = 400000L, n_warmup = 5000L, thin = 50L,
+    verbose = FALSE)
+  p <- c(0.25, 0.5, 0.75)
+  q <- tulpa:::.pc_range_quantile(p, 0.3, 0.3, 2)
+  expect_lt(max(abs(vapply(q, function(v) mean(res$phi_gp < v), 0) - p)), 0.06)
 })

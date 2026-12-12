@@ -47,19 +47,20 @@ Rcpp::List cpp_pg_binomial_gibbs_multiscale_gp(
     double sigma2_regional_init,
     double phi_regional_init,
     int cov_type,
+    double prior_sigma_local_U,
+    double prior_sigma_local_alpha,
+    double prior_phi_local_U,
+    double prior_phi_local_alpha,
+    double prior_sigma_regional_U,
+    double prior_sigma_regional_alpha,
+    double prior_phi_regional_U,
+    double prior_phi_regional_alpha,
+    double prior_range_dim,
     int n_iter = 2000,
     int n_warmup = 1000,
     int thin = 1,
     Rcpp::Nullable<Rcpp::NumericVector> prior_beta_sd = R_NilValue,
     double prior_sigma_re_scale = 2.5,
-    double prior_sigma_local_U = 1.0,
-    double prior_sigma_local_alpha = 0.01,
-    double prior_phi_local_lower = 0.01,
-    double prior_phi_local_upper = 5.0,
-    double prior_sigma_regional_U = 1.0,
-    double prior_sigma_regional_alpha = 0.01,
-    double prior_phi_regional_lower = 0.1,
-    double prior_phi_regional_upper = 20.0,
     bool store_eta = false,
     bool verbose = true,
     int n_threads = 1
@@ -78,11 +79,13 @@ Rcpp::List cpp_pg_binomial_gibbs_multiscale_gp(
   tulpa::pg_check_pc_prior(prior_sigma_local_U, prior_sigma_local_alpha, "local");
   tulpa::pg_check_pc_prior(prior_sigma_regional_U, prior_sigma_regional_alpha,
                            "regional");
+  const tulpa::PgRangePrior range_local = tulpa::pg_range_prior(
+      prior_phi_local_U, prior_phi_local_alpha, prior_range_dim, "local");
+  const tulpa::PgRangePrior range_regional = tulpa::pg_range_prior(
+      prior_phi_regional_U, prior_phi_regional_alpha, prior_range_dim, "regional");
   const Rcpp::List range_tail = Rcpp::List::create(
-    Rcpp::Named("phi_local") = tulpa::pg_range_moment_model(
-      prior_phi_local_lower, prior_phi_local_upper),
-    Rcpp::Named("phi_regional") = tulpa::pg_range_moment_model(
-      prior_phi_regional_lower, prior_phi_regional_upper));
+    Rcpp::Named("phi_local") = tulpa::pg_range_moment_model(range_local),
+    Rcpp::Named("phi_regional") = tulpa::pg_range_moment_model(range_regional));
 
   if (verbose) {
     Rcpp::Rcout << "PG Binomial Gibbs sampler with multiscale GP spatial\n";
@@ -133,7 +136,7 @@ Rcpp::List cpp_pg_binomial_gibbs_multiscale_gp(
     tulpa::pg_nngp_scale_step(
         C, local, regional_contrib.begin(), cov_type, coords, nn_dist_local,
         sum_omega_sc, sum_resid_sc, prior_sigma_local_U,
-        prior_sigma_local_alpha, prior_phi_local_lower, prior_phi_local_upper,
+        prior_sigma_local_alpha, range_local,
         prior_beta_sd_value, local_contrib.begin());
 
     // 6. Update the regional scale, conditioning on the just-updated local
@@ -141,8 +144,7 @@ Rcpp::List cpp_pg_binomial_gibbs_multiscale_gp(
     tulpa::pg_nngp_scale_step(
         C, regional, local_contrib.begin(), cov_type, coords, nn_dist_regional,
         sum_omega_sc, sum_resid_sc, prior_sigma_regional_U,
-        prior_sigma_regional_alpha, prior_phi_regional_lower,
-        prior_phi_regional_upper, prior_beta_sd_value,
+        prior_sigma_regional_alpha, range_regional, prior_beta_sd_value,
         regional_contrib.begin());
 
     // Store draws after warmup
@@ -163,12 +165,9 @@ Rcpp::List cpp_pg_binomial_gibbs_multiscale_gp(
           C.log_joint_common(y, n, combined_contrib.begin(), prior_beta_sd_value,
                              prior_sigma_re_scale) +
           tulpa::pg_log_nngp_scale(local, prior_sigma_local_U,
-                                   prior_sigma_local_alpha,
-                                   prior_phi_local_lower, prior_phi_local_upper) +
+                                   prior_sigma_local_alpha, range_local) +
           tulpa::pg_log_nngp_scale(regional, prior_sigma_regional_U,
-                                   prior_sigma_regional_alpha,
-                                   prior_phi_regional_lower,
-                                   prior_phi_regional_upper);
+                                   prior_sigma_regional_alpha, range_regional);
     }
 
     if ((iter + 1) % 100 == 0) Rcpp::checkUserInterrupt();

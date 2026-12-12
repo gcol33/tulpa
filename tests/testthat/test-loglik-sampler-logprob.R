@@ -183,7 +183,7 @@ pg_nngp_chain <- function(seed, n) {
 # The sequential NNGP density at unit-variance kriging weights, with the
 # engine's diagonal nugget in the neighbour correlation, times the PC prior on
 # sigma2 and the uniform prior on phi.
-ref_log_nngp_chain <- function(w, s2, phi, g, U, alpha, lo, hi) {
+ref_log_nngp_chain <- function(w, s2, phi, g, U, alpha, rU, ralpha, d = 2) {
   nug <- 1e-8
   o <- g$ord
   # The nugget sits on every diagonal entry of the unit correlation, the
@@ -197,7 +197,11 @@ ref_log_nngp_chain <- function(w, s2, phi, g, U, alpha, lo, hi) {
   }
   lam <- -log(alpha) / U
   s <- sqrt(s2)
-  lp + log(lam) - lam * s - log(2 * s) - log(hi - lo)
+  # PC prior on the range (Fuglstad et al. 2019): Exp(lam_r) on phi^(-d/2),
+  # P(phi < rU) = ralpha.
+  lam_r <- -log(ralpha) * rU^(d / 2)
+  lp + log(lam) - lam * s - log(2 * s) +
+    log(d / 2) + log(lam_r) - (1 + d / 2) * log(phi) - lam_r * phi^(-d / 2)
 }
 
 skip_on_cran_budget()
@@ -304,16 +308,17 @@ test_that("PG NNGP route records its joint density, and logLik() reads it", {
   y <- as.integer(rbinom(n, 5L, 0.4))
   res <- cpp_pg_binomial_gibbs_gp(
     y, rep(5L, n), X, rep(1L, n), 0L, g$coords, g$nn_idx, g$nn_dist,
-    as.integer(g$ord - 1L), n, 1L, 1.0, 0.5, 0L, PG_ITER, PG_WARM, 1L,
+    as.integer(g$ord - 1L), n, 1L, 1.0, 0.5, 0L, 0.3, 0.1, 1,
+    PG_ITER, PG_WARM, 1L,
     prior_beta_sd = 3, prior_sigma_gp_U = 1.5, prior_sigma_gp_alpha = 0.05,
-    prior_phi_lower = 0.02, prior_phi_upper = 4, store_eta = TRUE,
+    store_eta = TRUE,
     verbose = FALSE)
   k <- nrow(res$beta)
   beta <- res$beta[k, ]; w <- res$gp[k, ]
   eta <- as.numeric(X %*% beta) + w
   ref <- sum(dbinom(y, 5L, plogis(eta), log = TRUE)) +
     sum(dnorm(beta, 0, 3, log = TRUE)) +
-    ref_log_nngp_chain(w, res$sigma2_gp[k], res$phi_gp[k], g, 1.5, 0.05, 0.02, 4)
+    ref_log_nngp_chain(w, res$sigma2_gp[k], res$phi_gp[k], g, 1.5, 0.05, 0.3, 0.1, 1)
   expect_lt(abs(res$log_prob[k] - ref), 1e-8)
   expect_lt(max(abs(res$eta[k, ] - eta)), 1e-8)
   expect_gt(max(abs(rowMeans(res$gp))), 1e-6)
@@ -335,7 +340,8 @@ test_that("PG multiscale NNGP route records its joint density", {
     y, rep(5L, n), X, rep(1L, n), 0L, g$coords,
     g$nn_idx, g$nn_dist, as.integer(g$ord - 1L), 1L,
     g$nn_idx, g$nn_dist, as.integer(g$ord - 1L), 1L,
-    n, 0.5, 0.2, 0.8, 2.0, 0L, PG_ITER, PG_WARM, 1L,
+    n, 0.5, 0.2, 0.8, 2.0, 0L, 2, 0.05, 0.1, 0.05, 2, 0.05, 0.5, 0.05, 2,
+    PG_ITER, PG_WARM, 1L,
     prior_beta_sd = 3, store_eta = TRUE, verbose = FALSE)
   k <- nrow(res$beta)
   beta <- res$beta[k, ]; wl <- res$w_local[k, ]; wr <- res$w_regional[k, ]
@@ -344,9 +350,9 @@ test_that("PG multiscale NNGP route records its joint density", {
   ref <- sum(dbinom(y, 5L, plogis(eta), log = TRUE)) +
     sum(dnorm(beta, 0, 3, log = TRUE)) +
     ref_log_nngp_chain(wl, res$sigma2_local[k], res$phi_local[k], g,
-                       1, 0.01, 0.01, 5) +
+                       2, 0.05, 0.1, 0.05) +
     ref_log_nngp_chain(wr, res$sigma2_regional[k], res$phi_regional[k], g,
-                       1, 0.01, 0.1, 20)
+                       2, 0.05, 0.5, 0.05)
   expect_lt(abs(res$log_prob[k] - ref), 1e-8)
 })
 

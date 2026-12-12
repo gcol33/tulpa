@@ -834,37 +834,67 @@ inline double pg_log_icar(const double* phi, const PgIcarPrior& prior,
   return pg_log_gmrf(prior.quad(phi), prior.rank(), s);
 }
 
-inline Rcpp::List pg_range_moment_model(double lower, double upper) {
-  if (!std::isfinite(lower) || !std::isfinite(upper) ||
-      !(lower > 0.0) || !(upper > lower)) {
-    tulpa::stop("The range prior needs finite 0 < lower < upper; got [%g, %g].",
-               {lower, upper});
+// The PC prior on an NNGP scale's range phi (Fuglstad et al. 2019, pc_prior.h):
+// P(phi < U) = alpha in the dimension `dim` the locations span. Every kernel
+// reads distance as exp(-d / phi), so the density applies to phi itself. It is
+// the prior the exact sampler and the nested-Laplace blocks place on the same
+// field, anchored by the R dispatch on the same coordinates.
+struct PgRangePrior {
+  double U = 1.0;
+  double alpha = 0.5;
+  double dim = 2.0;
+
+  double log_density(double phi) const {
+    if (!(phi > 0.0) || !std::isfinite(phi)) return R_NegInf;
+    return log_prior_range_pc_d_at_log(std::log(phi), U, alpha, dim);
   }
+};
+
+inline PgRangePrior pg_range_prior(double U, double alpha, double dim,
+                                   const char* name) {
+  if (!std::isfinite(U) || !(U > 0.0)) {
+    tulpa::stop("`prior_phi_%s_U` must be > 0; got %g.", {name, U});
+  }
+  if (!(alpha > 0.0 && alpha < 1.0)) {
+    tulpa::stop("`prior_phi_%s_alpha` is the tail probability P(phi < U) and "
+                "must lie in (0, 1); got %g.", {name, alpha});
+  }
+  if (!std::isfinite(dim) || !(dim >= 1.0)) {
+    tulpa::stop("`prior_range_dim` must be a finite dimension >= 1; got %g.",
+                {dim});
+  }
+  PgRangePrior p;
+  p.U = U;
+  p.alpha = alpha;
+  p.dim = dim;
+  return p;
+}
+
+// The range's prior tail for the moment-existence rule: the PC density falls
+// as phi^(-1 - dim/2), on an unbounded support.
+inline Rcpp::List pg_range_moment_model(const PgRangePrior& prior) {
   return Rcpp::List::create(
-    Rcpp::Named("prior_power") = NA_REAL,
+    Rcpp::Named("prior_power") = 0.5 * prior.dim,
     Rcpp::Named("field") = "nngp",
     Rcpp::Named("fixed") = false,
-    Rcpp::Named("bounded") = true,
-    Rcpp::Named("bounds") = Rcpp::NumericVector::create(lower, upper));
+    Rcpp::Named("bounded") = false);
 }
 
 // The NNGP joint density of a scale's field at its (sigma2, phi), the PC prior
-// on sigma2 (on the variance, the scale it is sampled on) and the uniform prior
-// on phi over [lower, upper]. Reads `sc.fac`, which pg_nngp_scale_update leaves
-// at the current phi.
+// on sigma2 (on the variance, the scale it is sampled on) and the PC prior on
+// phi. Reads `sc.fac`, which pg_nngp_scale_update leaves at the current phi.
 inline double pg_log_nngp_scale(const PgNngpScale& sc, double prior_sigma_U,
                                 double prior_sigma_alpha,
-                                double prior_phi_lower, double prior_phi_upper) {
+                                const PgRangePrior& range_prior) {
   if (!(sc.sigma2 > 0.0)) return R_NegInf;
-  if (!(sc.phi >= prior_phi_lower && sc.phi <= prior_phi_upper)) return R_NegInf;
   double lp = 0.0;
   for (int i = 0; i < sc.top.n; i++) {
     const double v = sc.sigma2 * sc.fac.F[i];
     const double r = sc.w[sc.top.orig[i]] - pg_nngp_parent_mean(sc.top, sc.fac, sc.w, i);
     lp += -0.5 * (PG_LOG_2PI + std::log(v)) - 0.5 * r * r / v;
   }
-  return lp + pg_log_prior_sigma2_pc(sc.sigma2, prior_sigma_U, prior_sigma_alpha) -
-         std::log(prior_phi_upper - prior_phi_lower);
+  return lp + pg_log_prior_sigma2_pc(sc.sigma2, prior_sigma_U, prior_sigma_alpha) +
+         range_prior.log_density(sc.phi);
 }
 
 // ============================================================================
@@ -1258,8 +1288,8 @@ struct PgGibbsCommon {
 // likelihood aggregates for this scale.
 //
 // sigma2 carries a PC prior (P(sigma > U) = alpha) and is drawn by a
-// random-walk Metropolis step on log sigma2; phi carries a uniform prior on
-// [lower, upper] and a log-random-walk Metropolis step on the NNGP density.
+// random-walk Metropolis step on log sigma2; phi carries the PC range prior
+// (PgRangePrior) and a log-random-walk Metropolis step on the NNGP density.
 // Both read the same factor pass, since B is scale-free and F scales linearly.
 // ============================================================================
 // One single-site Gibbs sweep over the field, at the current factors: each
@@ -1338,7 +1368,7 @@ inline void pg_nngp_hyper_update(
     PgNngpScale& sc, int cov_type,
     const Rcpp::NumericMatrix& coords, const Rcpp::NumericMatrix& nn_dist,
     double prior_sigma_U, double prior_sigma_alpha,
-    double prior_phi_lower, double prior_phi_upper
+    const PgRangePrior& range_prior
 ) {
   const PgNngpTopology& top = sc.top;
   const int n = top.n;
@@ -1361,10 +1391,12 @@ inline void pg_nngp_hyper_update(
     }
   }
 
-  // phi | w, sigma2: log-random-walk Metropolis on the NNGP density.
+  // phi | w, sigma2: random-walk Metropolis on u = log phi. The target in u is
+  // the NNGP density times the PC prior on phi times the Jacobian
+  // |d phi / d u| = phi; the proposal is symmetric in u.
   const double phi_prop = sc.phi * tulpa_linalg::safe_exp(R::rnorm(0, 0.1));
-  if (std::isfinite(phi_prop) &&
-      phi_prop >= prior_phi_lower && phi_prop <= prior_phi_upper) {
+  const double lp_prop = range_prior.log_density(phi_prop);
+  if (std::isfinite(lp_prop)) {
     pg_nngp_factors(phi_prop, cov_type, coords, nn_dist, top, sc.fac_prop);
     double ll_curr = 0.0, ll_prop = 0.0;
     for (int i = 0; i < n; i++) {
@@ -1375,7 +1407,9 @@ inline void pg_nngp_hyper_update(
       ll_curr += -0.5 * std::log(vc) - 0.5 * rc * rc / vc;
       ll_prop += -0.5 * std::log(vp) - 0.5 * rp * rp / vp;
     }
-    const double log_ratio = ll_prop - ll_curr + std::log(phi_prop / sc.phi);
+    const double log_ratio = ll_prop - ll_curr +
+                             lp_prop - range_prior.log_density(sc.phi) +
+                             std::log(phi_prop / sc.phi);
     if (std::isfinite(log_ratio) && std::log(R::runif(0, 1)) < log_ratio) {
       sc.phi = phi_prop;
       // The factors of the accepted phi, so `sc.fac` is always the current one.
@@ -1391,13 +1425,12 @@ inline void pg_nngp_scale_update(
     const Rcpp::NumericMatrix& coords, const Rcpp::NumericMatrix& nn_dist,
     const std::vector<double>& sum_omega, const std::vector<double>& sum_resid,
     double prior_sigma_U, double prior_sigma_alpha,
-    double prior_phi_lower, double prior_phi_upper
+    const PgRangePrior& range_prior
 ) {
   pg_nngp_factors(sc.phi, cov_type, coords, nn_dist, sc.top, sc.fac);
   pg_nngp_field_sweep(sc, sum_omega, sum_resid);
   pg_nngp_hyper_update(sc, cov_type, coords, nn_dist,
-                       prior_sigma_U, prior_sigma_alpha,
-                       prior_phi_lower, prior_phi_upper);
+                       prior_sigma_U, prior_sigma_alpha, range_prior);
 }
 
 // A scale at its starting (sigma2, phi), its field at zero.
@@ -1440,7 +1473,7 @@ inline void pg_nngp_scale_step(
     const Rcpp::NumericMatrix& coords, const Rcpp::NumericMatrix& nn_dist,
     std::vector<double>& sum_omega, std::vector<double>& sum_resid,
     double prior_sigma_U, double prior_sigma_alpha,
-    double prior_phi_lower, double prior_phi_upper,
+    const PgRangePrior& range_prior,
     double prior_beta_sd, double* contrib
 ) {
   const int n_spatial = static_cast<int>(sc.w.size());
@@ -1457,8 +1490,7 @@ inline void pg_nngp_scale_step(
                       C.kappa.begin(), C.offset.begin(),
                       sum_omega.data(), sum_resid.data());
   pg_nngp_scale_update(sc, cov_type, coords, nn_dist, sum_omega, sum_resid,
-                       prior_sigma_U, prior_sigma_alpha,
-                       prior_phi_lower, prior_phi_upper);
+                       prior_sigma_U, prior_sigma_alpha, range_prior);
   double prec_field = 0.0, lin_field = 0.0;
   pg_nngp_level_terms(sc, prec_field, lin_field);
   const double c = pg_draw_intercept_level(C.beta[0], prior_beta_sd,
