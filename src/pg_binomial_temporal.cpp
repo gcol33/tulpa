@@ -123,6 +123,25 @@ Rcpp::List cpp_pg_binomial_gibbs_temporal(
 
   // Per-arm working offset: everything in eta except the arm being updated.
   std::vector<double> arm_offset(N);
+
+  // The temporal contribution of observation i, leaving out the arm `skip`
+  // (ARM_NONE: every arm). Each arm's update reads the others through it.
+  enum Arm { ARM_NONE, ARM_TREND, ARM_SEASONAL, ARM_SHORT };
+  auto temporal_effect = [&](int i, Arm skip) {
+    const int t = time_idx[i] - 1;
+    double v = 0.0;
+    if (n_trend > 0 && skip != ARM_TREND) v += trend[t];
+    if (n_seasonal > 0 && skip != ARM_SEASONAL) v += seasonal[t % seasonal_period];
+    if (n_short > 0 && skip != ARM_SHORT) v += short_term[t];
+    return v;
+  };
+  auto fill_temporal_contrib = [&]() {
+    for (int i = 0; i < N; i++) temp_contrib[i] = temporal_effect(i, ARM_NONE);
+  };
+  auto fill_arm_offset = [&](Arm arm) {
+    for (int i = 0; i < N; i++) arm_offset[i] = C.offset[i] + temporal_effect(i, arm);
+  };
+
   std::vector<double> sum_omega_t(n_times, 0.0), sum_resid_t(n_times, 0.0);
   std::vector<double> sum_omega_s(n_seasonal, 0.0), sum_resid_s(n_seasonal, 0.0);
 
@@ -133,14 +152,7 @@ Rcpp::List cpp_pg_binomial_gibbs_temporal(
     }
 
     // 1. Compute temporal contributions
-    for (int i = 0; i < N; i++) {
-      const int t = time_idx[i] - 1;
-      double temp_eff = 0.0;
-      if (n_trend > 0) temp_eff += trend[t];
-      if (n_seasonal > 0) temp_eff += seasonal[t % seasonal_period];
-      if (n_short > 0) temp_eff += short_term[t];
-      temp_contrib[i] = temp_eff;
-    }
+    fill_temporal_contrib();
 
     // 2-4. Core Gibbs step (eta, omega, beta, RE) — shared with all variants
     C.core_step(temp_contrib, n, X, re_group, prior_beta_sd_value, prior_sigma_re_scale);
@@ -152,13 +164,7 @@ Rcpp::List cpp_pg_binomial_gibbs_temporal(
 
     // Update trend (RW1)
     if (n_trend > 0) {
-      for (int i = 0; i < N; i++) {
-        const int t = time_idx[i] - 1;
-        double other = 0.0;
-        if (n_seasonal > 0) other += seasonal[t % seasonal_period];
-        if (n_short > 0) other += short_term[t];
-        arm_offset[i] = C.offset[i] + other;
-      }
+      fill_arm_offset(ARM_TREND);
       tulpa::pg_accumulate_stats(N, time_idx.begin(), n_times, C.omega.begin(),
                                  C.kappa.begin(), arm_offset.data(),
                                  sum_omega_t.data(), sum_resid_t.data());
@@ -190,26 +196,15 @@ Rcpp::List cpp_pg_binomial_gibbs_temporal(
         trend[t] = x_new;
       }
 
-      // RW1 on n_trend levels has n_trend - 1 independent increments, so that
-      // is the rank of the quadratic form the scale conditional reads.
-      double ss = 0.0;
-      for (int t = 1; t < n_trend; t++) {
-        const double diff = trend[t] - trend[t - 1];
-        ss += diff * diff;
-      }
-      tulpa::pg_update_scale_pc(ss, n_trend - 1,
-                                        prior_sigma_trend_U, prior_sigma_trend_alpha, sigma_trend);
+      tulpa::pg_update_scale_pc(
+          tulpa_temporal::rw1_quadratic_form(trend.begin(), n_trend, false),
+          tulpa_temporal::rw1_rank(n_trend, false),
+          prior_sigma_trend_U, prior_sigma_trend_alpha, sigma_trend);
     }
 
     // Update seasonal (cyclic RW1)
     if (n_seasonal > 0) {
-      for (int i = 0; i < N; i++) {
-        const int t = time_idx[i] - 1;
-        double other = 0.0;
-        if (n_trend > 0) other += trend[t];
-        if (n_short > 0) other += short_term[t];
-        arm_offset[i] = C.offset[i] + other;
-      }
+      fill_arm_offset(ARM_SEASONAL);
       tulpa::pg_accumulate_stats(N, season_group.begin(), n_seasonal,
                                  C.omega.begin(), C.kappa.begin(),
                                  arm_offset.data(),
@@ -235,28 +230,15 @@ Rcpp::List cpp_pg_binomial_gibbs_temporal(
         seasonal[s] = x_new;
       }
 
-      double ss = 0.0;
-      for (int s = 0; s < n_seasonal; s++) {
-        const int s_next = (s == n_seasonal - 1) ? 0 : s + 1;
-        const double diff = seasonal[s_next] - seasonal[s];
-        ss += diff * diff;
-      }
-      // Cyclic (ring) RW1 with a sum-to-zero constraint has rank
-      // n_seasonal - 1 (one constant null vector).
-      tulpa::pg_update_scale_pc(ss, n_seasonal - 1,
-                                        prior_sigma_seasonal_U, prior_sigma_seasonal_alpha,
-                                        sigma_seasonal);
+      tulpa::pg_update_scale_pc(
+          tulpa_temporal::rw1_quadratic_form(seasonal.begin(), n_seasonal, true),
+          tulpa_temporal::rw1_rank(n_seasonal, true),
+          prior_sigma_seasonal_U, prior_sigma_seasonal_alpha, sigma_seasonal);
     }
 
     // Update short-term (AR1 or IID)
     if (n_short > 0) {
-      for (int i = 0; i < N; i++) {
-        const int t = time_idx[i] - 1;
-        double other = 0.0;
-        if (n_trend > 0) other += trend[t];
-        if (n_seasonal > 0) other += seasonal[t % seasonal_period];
-        arm_offset[i] = C.offset[i] + other;
-      }
+      fill_arm_offset(ARM_SHORT);
       tulpa::pg_accumulate_stats(N, time_idx.begin(), n_short, C.omega.begin(),
                                  C.kappa.begin(), arm_offset.data(),
                                  sum_omega_t.data(), sum_resid_t.data());
@@ -289,23 +271,17 @@ Rcpp::List cpp_pg_binomial_gibbs_temporal(
           short_term[t] = R::rnorm(mean_post, 1.0 / std::sqrt(tau_post));
         }
 
-        // Random-walk MH with a Beta prior on (rho + 1) / 2 and
-        // stationary AR1 log-density 0.5*log(1-rho^2) - 0.5*tau*ss(rho).
-        auto ar1_ss = [&](double r) {
-          double s = short_term[0] * short_term[0] * (1.0 - r * r);
-          for (int t = 1; t < n_short; t++) {
-            const double d = short_term[t] - r * short_term[t - 1];
-            s += d * d;
-          }
-          return s;
+        // Random-walk MH with a Beta prior on (rho + 1) / 2 against the
+        // stationary AR1 log density.
+        auto rho_target = [&](double r) {
+          return tulpa::pg_temporal_rho_log_prior(r, prior_rho_a, prior_rho_b) +
+                 tulpa_temporal::ar1_log_density(short_term.begin(), n_short, r,
+                                                 tau_short_val);
         };
         const double rho_prop = rho_short + R::rnorm(0, 0.08);
         if (rho_prop > -PG_AR1_RHO_BOUND && rho_prop < PG_AR1_RHO_BOUND) {
-          const double lp_c = tulpa::pg_temporal_rho_log_prior(rho_short, prior_rho_a, prior_rho_b) + 0.5 * std::log(1.0 - rho_short * rho_short)
-                              - 0.5 * tau_short_val * ar1_ss(rho_short);
-          const double lp_p = tulpa::pg_temporal_rho_log_prior(rho_prop, prior_rho_a, prior_rho_b) + 0.5 * std::log(1.0 - rho_prop * rho_prop)
-                              - 0.5 * tau_short_val * ar1_ss(rho_prop);
-          if (std::log(R::runif(0, 1)) < lp_p - lp_c) rho_short = rho_prop;
+          const double lr = rho_target(rho_prop) - rho_target(rho_short);
+          if (std::log(R::runif(0, 1)) < lr) rho_short = rho_prop;
         }
       } else {  // IID
         for (int t = 0; t < n_short; t++) {
@@ -317,11 +293,8 @@ Rcpp::List cpp_pg_binomial_gibbs_temporal(
 
       double ss = 0.0;
       if (short_type == 1) {
-        ss = short_term[0] * short_term[0] * (1.0 - rho_short * rho_short);
-        for (int t = 1; t < n_short; t++) {
-          const double resid = short_term[t] - rho_short * short_term[t - 1];
-          ss += resid * resid;
-        }
+        ss = tulpa_temporal::ar1_cross_form(short_term.begin(), short_term.begin(),
+                                            n_short, rho_short);
       } else {
         for (int t = 0; t < n_short; t++) {
           ss += short_term[t] * short_term[t];
@@ -362,14 +335,7 @@ Rcpp::List cpp_pg_binomial_gibbs_temporal(
 
     // Save draws
     if (const int save_idx = schedule.row(iter); save_idx >= 0) {
-      for (int i = 0; i < N; i++) {
-        const int t = time_idx[i] - 1;
-        double temp_eff = 0.0;
-        if (n_trend > 0) temp_eff += trend[t];
-        if (n_seasonal > 0) temp_eff += seasonal[t % seasonal_period];
-        if (n_short > 0) temp_eff += short_term[t];
-        temp_contrib[i] = temp_eff;
-      }
+      fill_temporal_contrib();
       C.save(save_idx, temp_contrib.begin());
       for (int t = 0; t < n_trend; t++) {
         trend_draws(save_idx, t) = trend[t];
