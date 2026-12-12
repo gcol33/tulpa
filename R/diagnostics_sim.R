@@ -402,7 +402,8 @@ test_zero_inflation.default <- function(object, observed = NULL, nsim = 250L,
 #'
 #' Tests whether residuals exhibit spatial structure after model fitting.
 #' Supports inverse-distance and k-nearest-neighbour weight matrices.
-#' No external dependencies (uses normal approximation for inference).
+#' Uses a normal approximation with the randomisation variance. When all
+#' permutations give the same statistic, the inclusive tail probability is 1.
 #'
 #' @param object A fitted model, or a numeric vector of residuals
 #' @param coords N x 2 coordinate matrix (required)
@@ -446,9 +447,9 @@ moran_i <- function(object, coords,
 
   D <- as.matrix(dist(coords))
   if (weights == "inverse") {
-    W <- 1 / D
-    diag(W) <- 0
-    W[!is.finite(W)] <- 0
+    valid <- is.finite(D) & D > 0
+    W <- matrix(0, N, N)
+    if (any(valid)) W[valid] <- min(D[valid]) / D[valid]
     method_str <- "Moran's I (inverse-distance weights)"
   } else {
     k <- min(.check_count(k, "k"), N - 1L)
@@ -463,24 +464,30 @@ moran_i <- function(object, coords,
     method_str <- sprintf("Moran's I (k=%d nearest neighbours)", k)
   }
 
-  xbar <- mean(x)
-  dx <- x - xbar
+  # I is scale invariant. Bound the fourth moment before taking powers.
+  dx <- x - mean(x)
+  dx <- dx / max(abs(dx))
   ss <- sum(dx^2)
   S0 <- sum(W)
-  I <- (N / S0) * (as.numeric(dx %*% W %*% dx) / ss)
-
-  # Expected value and variance under randomisation
   EI <- -1 / (N - 1)
+
+  # A constant off-diagonal weight contributes the same quadratic form
+  # under every permutation. Removing the mean weight gives I - E[I]
+  # directly and eliminates cancellation of E[I]^2 in the variance.
+  W <- W - S0 / (N * (N - 1))
+  diag(W) <- 0
+  delta <- (N / S0) * (as.numeric(dx %*% W %*% dx) / ss)
+  I <- EI + delta
   S1 <- 0.5 * sum((W + t(W))^2)
   S2 <- sum((rowSums(W) + colSums(W))^2)
   n2 <- N^2
   k2 <- (sum(dx^4) / N) / (ss / N)^2
-  VI <- (N * ((n2 - 3 * N + 3) * S1 - N * S2 + 3 * S0^2) -
-         k2 * (N * (N - 1) * S1 - 2 * N * S2 + 6 * S0^2)) /
-        ((N - 1) * (N - 2) * (N - 3) * S0^2) - EI^2
+  VI <- (N * ((n2 - 3 * N + 3) * S1 - N * S2) -
+         k2 * (N * (N - 1) * S1 - 2 * N * S2)) /
+        ((N - 1) * (N - 2) * (N - 3) * S0^2)
 
-  Z <- (I - EI) / sqrt(max(VI, 1e-10))
-  p_val <- switch(alternative,
+  Z <- delta / sqrt(max(VI, 0))
+  p_val <- if (isTRUE(VI <= 0)) 1 else switch(alternative,
     two.sided = 2 * pnorm(abs(Z), lower.tail = FALSE),
     greater = pnorm(Z, lower.tail = FALSE),
     less = pnorm(Z, lower.tail = TRUE)

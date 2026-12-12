@@ -1,14 +1,32 @@
 
-test_that("moran_i matches its closed form on a 3-point line", {
-  # coords 0,1,2 on a line; residuals (1, 0, -1) (already mean-zero). With
-  # inverse-distance weights W = [[0,1,.5],[1,0,1],[.5,1,0]] this hand-computes
-  # to I = (N/S0) * (dx' W dx / ss) = (3/5) * (-1 / 2) = -0.3, and the
-  # randomization expectation EI = -1/(N-1) = -0.5.
-  x <- c(1, 0, -1)
-  coords <- matrix(c(0, 1, 2), ncol = 1L)
+test_that("moran_i matches its closed form on a four-point line", {
+  # S0 = 2 * (3 + 2/2 + 1/3) = 26/3. Only the endpoints contribute
+  # to x' W x = -2/3, and x' x = 2.
+  x <- c(1, 0, 0, -1)
+  coords <- matrix(0:3, ncol = 1L)
   res <- moran_i(x, coords, weights = "inverse")
-  expect_equal(as.numeric(res$statistic), -0.3, tolerance = 1e-12)
-  expect_equal(as.numeric(res$parameter), -0.5, tolerance = 1e-12)
+  expect_equal(as.numeric(res$statistic), -2 / 13, tolerance = 1e-12)
+  expect_equal(as.numeric(res$parameter), -1 / 3, tolerance = 1e-12)
+  expect_error(moran_i(c(1, 0, -1), matrix(0:2)), "at least 4")
+})
+
+test_that("Moran inference uses the permutation variance even on nearly equal distances", {
+  coords <- diag(4)
+  x <- c(1, -2, 3, -2)
+  expect_equal(moran_i(x, coords, "knn", k = 3, alternative = "greater")$p.value, 1)
+  coords[1, 2] <- 1e-6
+  W <- 1 / as.matrix(dist(coords))
+  diag(W) <- 0
+  perm <- as.matrix(expand.grid(rep(list(seq_along(x)), length(x))))
+  perm <- perm[apply(perm, 1, anyDuplicated) == 0L, ]
+  values <- apply(perm, 1, function(i)
+    4 * sum(x[i] * (W %*% x[i])) / (sum(W) * sum(x^2)))
+  observed <- 4 * sum(x * (W %*% x)) / (sum(W) * sum(x^2))
+  z <- (observed - mean(values)) / sqrt(mean((values - mean(values))^2))
+  for (scale in c(1, 1e100, 1e-100)) {
+    expect_equal(moran_i(x * scale, coords)$p.value, 2 * pnorm(-abs(z)),
+                 tolerance = 1e-8)
+  }
 })
 
 test_that("moran_i sign tracks the spatial pattern", {

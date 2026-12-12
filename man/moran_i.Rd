@@ -39,7 +39,8 @@ An \code{htest} object with Moran's I, expected I, and p-value
 \description{
 Tests whether residuals exhibit spatial structure after model fitting.
 Supports inverse-distance and k-nearest-neighbour weight matrices.
-No external dependencies (uses normal approximation for inference).
+Uses a normal approximation with the randomisation variance. When all
+permutations give the same statistic, the inclusive tail probability is 1.
 }
 \examples{
 set.seed(1)
