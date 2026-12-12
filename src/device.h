@@ -106,8 +106,9 @@ Backend* backend();
 // Why CUDA is unavailable, empty when a backend is registered and initialized.
 Status backend_status();
 
-// Both routes return row-major lower factors. The input is committed only
-// after every per-matrix status and copy has succeeded.
+// Both routes return row-major lower factors. The input is replaced only after
+// every matrix has factored, and on the device route only after every factor
+// is verified as its matrix's Cholesky factor; on failure it is unchanged.
 Status cholesky_batch(std::vector<std::vector<double>>& matrices, int n,
                       Policy& policy, bool& used_cuda,
                       const std::vector<int>* widths = nullptr);

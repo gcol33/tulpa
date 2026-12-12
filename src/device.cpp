@@ -198,6 +198,37 @@ std::shared_ptr<void> Policy::workspace(const void* owner, const void* context,
     return workspaces_.emplace(key,std::move(value)).first->second;
 }
 
+namespace {
+// Whether the column-major lower triangle of `L` is the Cholesky factor of the
+// row-major symmetric `A`: positive pivots and L (L' v) = A v for a fixed
+// probe v with no structure, compared against the backward-error bound of a
+// computed factor, |L L' - A| <= c n eps |L| |L'|. A wrong entry anywhere in
+// the triangle moves L L' v; the diagonal of L L' alone is blind to an error
+// that keeps every row norm, such as a sign.
+bool is_cholesky_factor(const double* L, const std::vector<double>& A, int n) {
+    std::vector<double> v(n), Ltv(n, 0.0), Ltv_abs(n, 0.0);
+    for (int i = 0; i < n; ++i) v[i] = std::sin(1.0 + 0.7548776662466927 * i) + 1.5;
+    for (int c = 0; c < n; ++c) {
+        if (!(L[c * n + c] > 0)) return false;
+        for (int r = c; r < n; ++r) {
+            Ltv[c] += L[c * n + r] * v[r];
+            Ltv_abs[c] += std::abs(L[c * n + r]) * v[r];
+        }
+    }
+    for (int r = 0; r < n; ++r) {
+        double product = 0, bound = 0, reference = 0;
+        for (int c = 0; c <= r; ++c) {
+            product += L[c * n + r] * Ltv[c];
+            bound += std::abs(L[c * n + r]) * Ltv_abs[c];
+        }
+        for (int c = 0; c < n; ++c) reference += A[r * n + c] * v[c];
+        if (!std::isfinite(product) || !(std::abs(product - reference) <= 1e-8 * bound))
+            return false;
+    }
+    return true;
+}
+}
+
 Status cholesky_batch(std::vector<std::vector<double>>& matrices, int n,
                        Policy& policy, bool& used_cuda,
                        const std::vector<int>* widths) {
@@ -217,53 +248,34 @@ Status cholesky_batch(std::vector<std::vector<double>>& matrices, int n,
     if (matrices.empty()) return s;
     const bool cuda = policy.select("nngp_cholesky", matrices.size(), n, s);
     if (!s) return s;
+    std::vector<std::vector<double>> factors(matrices.size(), std::vector<double>(stride, 0.0));
     if (cuda) {
         std::vector<double> packed(matrices.size() * stride);
         for (std::size_t b = 0; b < matrices.size(); ++b)
             std::copy(matrices[b].begin(), matrices[b].end(), packed.begin() + b * stride);
         Backend* b = backend();
-        s = b ? b->cholesky_batch(packed.data(), n, static_cast<int>(matrices.size())) : backend_status();
+        s = b ? b->cholesky_batch(packed.data(), n, static_cast<int>(matrices.size())) : status_of(b);
         if (!s) return s;
-        // Positive pivots and the diagonal of L L' check every matrix. One
-        // complete CPU factor also verifies the column-major handoff.
         for (std::size_t b = 0; b < matrices.size(); ++b) {
-            const double* L = packed.data() + b * stride;
-            for (int r = 0; r < n; ++r) {
-                double diagonal = 0;
-                for (int c = 0; c <= r; ++c) diagonal += L[c * n + r] * L[c * n + r];
-                if (!(L[r * n + r] > 0) || !std::isfinite(diagonal) ||
-                    std::abs(diagonal - matrices[b][r * n + r]) >
-                        1e-8 * std::max(std::abs(matrices[b][r * n + r]), 1e-12))
-                    return Status::read("cuSOLVER", -1, "verify factor", "batch index " + std::to_string(b));
-            }
-        }
-        auto reference = matrices[matrices.size() / 2];
-        if (!tulpa_linalg::chol_factor_lower<tulpa_linalg::TriLayout::RowMajor>(reference.data(), reference.data(), n, n, 0.0))
-            return Status::read("CPU", -1, "verify factor", "reference is not positive definite");
-        const double* probe = packed.data() + (matrices.size() / 2) * stride;
-        double scale = 0, difference = 0;
-        for (int r = 0; r < n; ++r) for (int c = 0; c <= r; ++c) {
-            scale = std::max(scale, std::abs(reference[r * n + c]));
-            difference = std::max(difference, std::abs(reference[r * n + c] - probe[c * n + r]));
-        }
-        if (!(difference <= 1e-8 * std::max(scale, 1e-12)))
-            return Status::read("cuSOLVER", -1, "verify factor", "CPU factor differs");
-        for (std::size_t b = 0; b < matrices.size(); ++b) {
-            auto& L = matrices[b];
             const double* column_major = packed.data() + b * stride;
-            for (int r = 0; r < n; ++r) for (int c = 0; c < n; ++c)
-                L[r * n + c] = c <= r ? column_major[c * n + r] : 0.0;
+            if (!is_cholesky_factor(column_major, matrices[b], n))
+                return Status::read("cuSOLVER", -1, "verify factor", "batch index " + std::to_string(b));
+            for (int r = 0; r < n; ++r) for (int c = 0; c <= r; ++c)
+                factors[b][r * n + c] = column_major[c * n + r];
         }
         used_cuda = true;
     } else {
         for (std::size_t b = 0; b < matrices.size(); ++b) {
-            auto& L = matrices[b];
+            auto& L = factors[b];
+            L = matrices[b];
             const int width = widths ? (*widths)[b] : n;
-            if (!tulpa_linalg::chol_factor_lower<tulpa_linalg::TriLayout::RowMajor>(L.data(), L.data(), width, n, 0.0))
+            if (!tulpa_linalg::chol_factor_lower<tulpa_linalg::TriLayout::RowMajor>(
+                    L.data(), L.data(), width, n, 0.0))
                 return Status::read("CPU", 1, "cholesky_batch", "matrix is not positive definite");
             for (int r = 0; r < n; ++r) for (int c = r + 1; c < n; ++c) L[r * n + c] = 0.0;
         }
     }
+    matrices.swap(factors);
     policy.record("nngp_cholesky", used_cuda);
     return s;
 }
