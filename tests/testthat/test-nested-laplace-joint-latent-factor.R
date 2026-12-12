@@ -87,6 +87,22 @@ test_that("lf block: loadings and fixed effects are the score-marginal mode", {
     expect_lt(max(abs(sd_fit / ref$se[li] - 1)), 0.1)
 })
 
+test_that("lf block: a factor the data barely inform reaches the score-marginal mode", {
+    skip_if_fast()
+    # No factor in the data: the score log-determinant's curvature along the
+    # loadings is of order the unit count, the loadings' own of order one.
+    for (seed in 1:2) {
+        d <- .lf_sim_pois(seed, S = 60L, rep(0, 3), rep(0.5, 3), rep(0.3, 3))
+        fit <- .lf_fit(d)
+        expect_true(isTRUE(fit$converged))
+        ref <- .lf_ref_fit(d)
+        m  <- fit$modes[1L, ]
+        lc <- fit$arm_layout$block_start[1] + d$S + seq_len(d$K)
+        expect_equal(unname(m[lc]), ref$par[2 * d$K + seq_len(d$K)],
+                     tolerance = 1e-4)
+    }
+})
+
 test_that("lf block: scores keep their unit spread and loadings are not inflated", {
     skip_if_fast()
     d <- .lf_sim_pois(11L, S = 200L, .lf_lam_true, .lf_b0, .lf_b1)

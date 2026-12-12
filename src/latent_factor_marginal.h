@@ -164,6 +164,7 @@ struct FactorRowVals { double W, Wp, lp; };
 struct FactorUnitState {
     std::vector<std::vector<FactorRowVals>> vals;
     std::vector<double>                     M;
+    double                                  log_det = 0.0;  // sum_l log det H_l
 };
 
 inline bool factor_unit_state(
@@ -211,10 +212,12 @@ inline bool factor_unit_state(
         }
     }
     st.M.assign(Hs.size(), 0.0);
+    st.log_det = 0.0;
     for (int l = 0; l < S; l++) {
         Eigen::Map<const Eigen::MatrixXd> Hl(&Hs[static_cast<std::size_t>(l) * F * F], F, F);
         Eigen::LLT<Eigen::MatrixXd> llt(Hl);
         if (llt.info() != Eigen::Success) return false;
+        st.log_det += 2.0 * llt.matrixLLT().diagonal().array().log().sum();
         Eigen::Map<Eigen::MatrixXd> Ml(&st.M[static_cast<std::size_t>(l) * F * F], F, F);
         Ml = llt.solve(Eigen::MatrixXd::Identity(F, F));
     }
@@ -443,8 +446,8 @@ inline bool factor_score_marginal_curvature(
         }
     return true;
 }
-// Orient every factor so its first arm's loading is positive, at the first
-// row of that arm reading the factor. (u_f, lambda_f) -> (-u_f, -lambda_f)
+// Orient every factor so the loading of its first arm (the block's first
+// loading slot) is positive. (u_f, lambda_f) -> (-u_f, -lambda_f)
 // leaves eta, the log joint and the score-marginal objective unchanged.
 // Returns true when a factor was flipped.
 inline bool orient_factor_blocks(std::vector<double>& x,
@@ -479,39 +482,120 @@ inline void start_factor_blocks(std::vector<double>& x,
     }
 }
 
-// Proximal term -rho / 2 |x - center|^2 the tilted inner objective carries
-// while the fixed point is sought; rho = 0 is the plain tilted objective.
-// The term vanishes at a fixed point (the next mode equals the centre), so it
-// changes how the iteration reaches the score-marginal mode, not the mode.
+// Proximal term -1/2 (x - center)' (rho I + M) (x - center) the tilted inner
+// objective carries while the fixed point is sought. M is a positive
+// semi-definite matrix on `coords` (row-major, |coords| x |coords|; empty for
+// none): the concave part of the curvature D of the score log-determinant at
+// the centre, so the tilted objective's Hessian there is the score-marginal
+// one, H - D, wherever D is concave. rho = 0 and an empty M is the plain tilted
+// objective. The term and its gradient vanish at a fixed point (the next mode
+// equals the centre), so it changes how the iteration reaches the
+// score-marginal mode, not the mode.
 struct FactorProx {
     double              rho = 0.0;
     std::vector<double> center;
+    std::vector<int>    coords;
+    std::vector<double> metric;
+
+    bool active() const { return rho > 0.0 || !metric.empty(); }
+
+    // Adds the term's gradient to `grad` and, unless `grad_only`, its negative
+    // Hessian (lower triangle) to H.
+    template <typename XVec, typename GradVec, typename HBuilder>
+    void add_grad_hess(const XVec& x, GradVec& grad, HBuilder& H,
+                       bool grad_only) const {
+        const int n_x = static_cast<int>(center.size());
+        if (rho > 0.0) {
+            for (int j = 0; j < n_x; j++) {
+                grad[j] -= rho * (x[j] - center[j]);
+                if (!grad_only) H.add(j, j, rho);
+            }
+        }
+        const int nc = static_cast<int>(coords.size());
+        if (metric.empty()) return;
+        for (int a = 0; a < nc; a++) {
+            double g = 0.0;
+            for (int b = 0; b < nc; b++)
+                g += metric[static_cast<std::size_t>(a) * nc + b] *
+                     (x[coords[b]] - center[coords[b]]);
+            grad[coords[a]] -= g;
+            if (grad_only) continue;
+            for (int b = 0; b <= a; b++)
+                H.add(coords[a], coords[b],
+                      metric[static_cast<std::size_t>(a) * nc + b]);
+        }
+    }
+
+    template <typename XVec>
+    double log_density(const XVec& x) const {
+        const int n_x = static_cast<int>(center.size());
+        double lp = 0.0;
+        if (rho > 0.0) {
+            for (int j = 0; j < n_x; j++) {
+                const double dj = x[j] - center[j];
+                lp -= 0.5 * rho * dj * dj;
+            }
+        }
+        const int nc = static_cast<int>(coords.size());
+        if (metric.empty()) return lp;
+        for (int a = 0; a < nc; a++) {
+            const double da = x[coords[a]] - center[coords[a]];
+            for (int b = 0; b < nc; b++)
+                lp -= 0.5 * da * metric[static_cast<std::size_t>(a) * nc + b] *
+                      (x[coords[b]] - center[coords[b]]);
+        }
+        return lp;
+    }
 };
 
+// The positive semi-definite part of -D (D symmetric, row-major nc x nc):
+// the metric that carries the concave part of the score log-determinant's
+// curvature into the proximal term.
+inline std::vector<double> factor_concave_metric(const std::vector<double>& D,
+                                                 int nc) {
+    Eigen::Map<const Eigen::MatrixXd> Dm(D.data(), nc, nc);
+    Eigen::SelfAdjointEigenSolver<Eigen::MatrixXd> es(-0.5 * (Dm + Dm.transpose()));
+    std::vector<double> out(static_cast<std::size_t>(nc) * nc, 0.0);
+    if (es.info() != Eigen::Success) return {};
+    const Eigen::VectorXd lam = es.eigenvalues().cwiseMax(0.0);
+    const Eigen::MatrixXd M = es.eigenvectors() * lam.asDiagonal() *
+                              es.eigenvectors().transpose();
+    Eigen::Map<Eigen::MatrixXd>(out.data(), nc, nc) = M;
+    return out;
+}
+
 // Repeats `solve(warm, full)` -- an inner Laplace solve of
-// f + tilt' x - prox.rho / 2 |x - prox.center|^2 reading the caller's `tilt`
-// and `prox` -- with the tilt re-evaluated at each mode, until the oriented
+// f + tilt' x + prox term, reading the caller's `tilt` and `prox` -- with the
+// tilt and the proximal metric re-evaluated at each mode, until the oriented
 // mode moves by no more than `tol` in any coordinate.
 //
-// The plain iteration (rho = 0) takes the maximiser of the tilted objective
-// as the next point. Where the log joint is nearly flat along a direction the
-// tilt pushes on (the scale and the mixing of several factors are identified
-// by the score prior alone), that maximiser can lie far from the current
-// point, outside the region where the tilt evaluated here describes the
-// score-marginal objective: the iteration oscillates with growing steps, or
-// the inner solve fails. A round whose solve does not converge, or whose step
-// is longer than the last, is redone from the same point with the proximal
-// weight raised tenfold (from 1), and the weight is kept from then on. The
-// proximal iteration solves (H + rho I) dx = grad g where the plain one
-// solves H dx = grad g, so a large enough rho damps the directions in which H
-// understates the curvature of g. Then one full solve at rho = 0 from the fixed point
-// carries the read-outs. The returned log marginal has the tilt term removed,
-// so it is the Laplace log marginal of the model; `converged` also requires
-// the fixed point.
-template <typename SolveFn, typename TiltFn>
+// The plain iteration takes the maximiser of f + tilt' x as the next point,
+// which solves H dx = grad g with H the Hessian of the log joint alone. The
+// score log-determinant has curvature D of its own, and where it dominates
+// (a factor the data barely inform: H_l grows with the loadings at a rate set
+// by every unit, so D along the loadings is of order the number of units
+// while the loadings' own curvature is of order one), that step overshoots and
+// the iteration runs away. Each round therefore carries the concave part of D
+// at its centre as the proximal metric M (`curv_at` evaluates D;
+// factor_concave_metric), so a round solves (H + M) dx = grad g, the Newton
+// step of the score-marginal objective along every direction where D is
+// concave. And every round after the first is accepted only when it does not
+// lower that objective, g = f - 1/2 sum_l log det H_l, evaluated at the
+// round's mode by `objective_at`: a round that lowers it, or whose solve fails,
+// is redone from the same point with an isotropic weight rho raised tenfold
+// (from 1) on top, which shortens the step towards the gradient direction of
+// g, and an accepted round lowers rho tenfold again (to 0 below 1). The
+// fixed point is a round at rho = 0 that moves no more than `tol`. Then one
+// full solve with no proximal term from the fixed point carries the
+// read-outs. The returned log marginal has the tilt term removed, so it is
+// the Laplace log marginal of the model; `converged` also requires the fixed
+// point.
+template <typename SolveFn, typename TiltFn, typename CurvFn, typename ObjFn>
 inline LaplaceResult solve_factor_score_marginal(
     SolveFn&&                         solve,
     TiltFn&&                          tilt_at,
+    CurvFn&&                          curv_at,
+    ObjFn&&                           objective_at,
     std::vector<double>&              tilt,
     FactorProx&                       prox,
     const std::vector<double>&        prev_mode,
@@ -527,41 +611,56 @@ inline LaplaceResult solve_factor_score_marginal(
     orient_factor_blocks(warm, blocks, fb);
     std::fill(tilt.begin(), tilt.end(), 0.0);
     std::vector<double> tilt_next(n_x, 0.0);
+    std::vector<double> D;
     prox.rho = 0.0;
     prox.center = warm;
+    prox.metric.clear();
 
     constexpr double kRhoMax = 1e8;
     LaplaceResult res;
     bool fixed_point = false, tilt_ok = true;
-    double last_step = std::numeric_limits<double>::infinity();
+    double g_warm = -std::numeric_limits<double>::infinity();
     for (int round = 0; round < max_rounds; round++) {
         prox.center = warm;
         res = solve(warm, false);
         std::vector<double> x = res.mode;
-        const bool solved = std::isfinite(res.log_marginal) && res.converged &&
-                            static_cast<int>(x.size()) == n_x;
+        bool accept = std::isfinite(res.log_marginal) && res.converged &&
+                      static_cast<int>(x.size()) == n_x;
         double step = std::numeric_limits<double>::infinity();
-        if (solved) {
+        double g_new = -std::numeric_limits<double>::infinity();
+        if (accept) {
             orient_factor_blocks(x, blocks, fb);
             step = 0.0;
             for (int j = 0; j < n_x; j++)
                 step = std::max(step, std::fabs(x[j] - warm[j]));
+            // Round 0 has nothing to compare against: its start is not a
+            // mode of the scores, so g is not defined there.
+            if (!objective_at(x, g_new)) accept = false;
+            else if (round > 0 &&
+                     g_new < g_warm - 1e-10 * (1.0 + std::fabs(g_warm)))
+                accept = false;
         }
-        // Round 0 runs at tilt 0 and lands on the joint mode, so its step
-        // says nothing about contraction.
-        if (!solved || (round > 1 && step > last_step)) {
+        if (!accept) {
             if (prox.rho >= kRhoMax) break;
             prox.rho = std::max(1.0, 10.0 * prox.rho);
             continue;
         }
-        if (round > 0) last_step = step;
+        g_warm = g_new;
         warm.swap(x);
         if (!tilt_at(warm, tilt_next)) { tilt_ok = false; break; }
         tilt.swap(tilt_next);
-        if (round > 0 && step <= tol) { fixed_point = true; break; }
+        if (round > 0 && prox.rho == 0.0 && step <= tol) {
+            fixed_point = true;
+            break;
+        }
+        prox.rho = prox.rho > 1.0 ? prox.rho / 10.0 : 0.0;
+        const int nc = static_cast<int>(prox.coords.size());
+        if (nc > 0 && curv_at(warm, D)) prox.metric = factor_concave_metric(D, nc);
+        else prox.metric.clear();
     }
     prox.rho = 0.0;
     prox.center = warm;
+    prox.metric.clear();
     if (tilt_ok) res = solve(warm, true);
     if (static_cast<int>(res.mode.size()) != n_x) {
         res.converged = false;

@@ -2933,12 +2933,17 @@ Rcpp::List tulpa::run_multi_block_nested_laplace_joint_sparse_impl(
     const std::vector<int> factor_blocks = factor_block_indices(blocks);
     const std::vector<int> factor_coords = factor_curvature_coords(parsed, blocks);
     std::vector<std::vector<Curvature3Oracle>> factor_l3_pool;
-    std::vector<Rcpp::NumericVector> tilt_x_pool;
-    std::vector<std::vector<Rcpp::NumericVector>> tilt_eta_pool;
+    std::vector<Rcpp::NumericVector> tilt_x_pool, curv_x_pool;
+    std::vector<std::vector<Rcpp::NumericVector>> tilt_eta_pool, curv_eta_pool;
     if (!factor_blocks.empty()) {
         tilt_eta_pool.resize(n_outer);
         for (auto& etas : tilt_eta_pool) {
             tilt_x_pool.emplace_back(n_x);
+            for (const auto& arm : arms) etas.emplace_back(arm.N);
+        }
+        curv_eta_pool.resize(n_outer);
+        for (auto& etas : curv_eta_pool) {
+            curv_x_pool.emplace_back(n_x);
             for (const auto& arm : arms) etas.emplace_back(arm.N);
         }
         factor_l3_pool.resize(n_outer);
@@ -3145,12 +3150,8 @@ Rcpp::List tulpa::run_multi_block_nested_laplace_joint_sparse_impl(
             add_per_arm_beta_re_priors_sparse(grad, H, x, parsed);
             if (!factor_blocks.empty()) {
                 for (int j = 0; j < n_x; j++) grad[j] += factor_tilt[j];
-                if (factor_prox.rho > 0.0) {
-                    for (int j = 0; j < n_x; j++) {
-                        grad[j] -= factor_prox.rho * (x[j] - factor_prox.center[j]);
-                        if (!grad_only) H.add(j, j, factor_prox.rho);
-                    }
-                }
+                if (factor_prox.active())
+                    factor_prox.add_grad_hess(x, grad, H, grad_only);
                 if (!grad_only && cm == CurvatureMode::Observed) {
                     add_factor_observed_cross(x, etas, arms, specs_use.views,
                                               blocks, factor_blocks, d_eff,
@@ -3181,12 +3182,7 @@ Rcpp::List tulpa::run_multi_block_nested_laplace_joint_sparse_impl(
             double lp = log_prior_joint_blocks(x, blocks, parsed, k_grid);
             for (std::size_t j = 0; j < factor_tilt.size(); j++)
                 lp += factor_tilt[j] * x[j];
-            if (factor_prox.rho > 0.0) {
-                for (int j = 0; j < n_x; j++) {
-                    const double dj = x[j] - factor_prox.center[j];
-                    lp -= 0.5 * factor_prox.rho * dj * dj;
-                }
-            }
+            if (factor_prox.active()) lp += factor_prox.log_density(x);
             return lp;
         };
 
@@ -3267,8 +3263,41 @@ Rcpp::List tulpa::run_multi_block_nested_laplace_joint_sparse_impl(
                 factor_l3_pool[slot], blocks, factor_blocks, d_eff,
                 arm_is_coupled, k_grid, out);
         };
+        // The curvature of the score log-determinant at a round's centre,
+        // evaluated on its own buffers: factor_score_marginal_curvature calls
+        // factor_tilt_at, which overwrites the tilt buffers.
+        auto factor_curv_at = [&](const std::vector<double>& xs,
+                                  std::vector<double>& D) -> bool {
+            auto& xv = curv_x_pool[slot];
+            auto& etas = curv_eta_pool[slot];
+            std::copy(xs.begin(), xs.end(), xv.begin());
+            compute_eta_joint(xv, etas);
+            return factor_score_marginal_curvature(
+                xv, etas, arms, parsed, specs_use.views, blocks,
+                factor_blocks, d_eff, arm_is_coupled, factor_coords,
+                factor_tilt_at, D);
+        };
+        // The score-marginal objective g = f - 1/2 sum_l log det H_l at a
+        // point whose scores are at their conditional modes (a round's mode),
+        // on the curvature buffers.
+        auto factor_objective_at = [&](const std::vector<double>& xs,
+                                       double& g) -> bool {
+            auto& xv = curv_x_pool[slot];
+            auto& etas = curv_eta_pool[slot];
+            std::copy(xs.begin(), xs.end(), xv.begin());
+            compute_eta_joint(xv, etas);
+            FactorUnitState st;
+            if (!factor_unit_state(xv, etas, arms, specs_use.views, nullptr,
+                                   blocks, factor_blocks, d_eff,
+                                   arm_is_coupled, st)) return false;
+            g = joint_ll(etas) + log_prior_joint_blocks(xv, blocks, parsed, k_grid)
+                - 0.5 * st.log_det;
+            return std::isfinite(g);
+        };
+        factor_prox.coords = factor_coords;
         return solve_factor_score_marginal(
-            solve_once, factor_tilt_at, factor_tilt, factor_prox, prev_mode, n_x, blocks,
+            solve_once, factor_tilt_at, factor_curv_at, factor_objective_at,
+            factor_tilt, factor_prox, prev_mode, n_x, blocks,
             factor_blocks, tol, kFactorMarginalMaxRounds);
     };
 
