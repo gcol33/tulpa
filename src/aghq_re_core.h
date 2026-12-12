@@ -3,8 +3,7 @@
 // log-likelihood ell_g(b; theta) against N(b; 0, Sigma) by adaptive
 // Gauss-Hermite quadrature, and return the ML-II objective sum_g log M_g (+ LKJ)
 // together with its ANALYTIC gradient w.r.t. (theta, log-Cholesky Sigma coords).
-// C++ port + generalization of the integration core in R/re_aghq.R; driven only
-// through REGroupOracle, so every structure (single-arm GLMM, multi-arm
+// Driven only through REGroupOracle, so every structure (single-arm GLMM, multi-arm
 // N-mixture, R-closure bridge) shares this one implementation.
 //
 // Gradient (Fisher's identity):
@@ -213,8 +212,8 @@ inline AghqGroupSolve aghq_group_solve(const REGroupOracle& orc, int g,
 // gradient of the TRUE marginal (Fisher identity), which is consistent with the
 // computed objective only as n_quad grows (verified: matches FD to ~1e-6 at
 // n_quad=9, diverges at n_quad=1 where the Laplace curvature term is missing).
-// Used for diagnostics / the future
-// AD-exact-gradient optimizer; the A-C optimizer is FD over f.
+// The analytic-gradient optimizers (n_quad > 1) read it; the
+// finite-difference path reads f alone.
 inline AghqValueGrad aghq_objective_grad(REGroupOracle& orc,
                                          const Eigen::VectorXd& par,
                                          const std::vector<ReCovBlock>& blocks,

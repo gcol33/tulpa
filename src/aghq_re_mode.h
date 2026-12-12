@@ -7,7 +7,7 @@
 //   argmax_b [ ell_g(b) - 0.5 b' P b ],   P = Sigma^{-1},
 // and returns the mode b_hat together with the penalized precision
 // negH = (-d^2 ell_g/db^2)(b_hat) + P (the observed information used by the
-// Laplace/AGHQ marginal). This is the C++ port of grp_mode() in R/re_aghq.R.
+// Laplace/AGHQ marginal).
 //
 // Globally convergent safeguarded Newton: the step curvature is the penalized
 // precision with its eigenvalues floored to a PD ascent direction, and an

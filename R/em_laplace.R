@@ -254,8 +254,8 @@
   # constant, so it conditions on the term's current (EM-estimated) sigma
   # exactly like the built-in slot -- the latent stack becomes
   # [beta | RE_1 | <field block(s)> | RE_2 | ... | RE_K]. Each EM iteration
-  # rebuilds the blocks at the updated per-term sigma. Single-term models keep
-  # the built-in-only path (byte-identical to before). Random *slopes* on a
+  # rebuilds the blocks at the updated per-term sigma. A single-term model uses
+  # the built-in slot alone. Random *slopes* on a
   # nested block stay unsupported here; only intercept terms
   # (n_coefs == 1) route this way.
   re_idx <- rep(0L, length(block$y))

@@ -2,9 +2,8 @@
 // Rcpp entry point for the Metropolis-within-Gibbs random-effect-covariance
 // sampler (tulpa_re_cov_gibbs). The R wrapper does the pilot Laplace solve
 // (starting values + proposal shapes + initial Sigma) and the posterior summary;
-// this runs the hot sweep loop in C++ with a single likelihood source
-// (SingleArmGLMMOracle), so the per-row family density is no longer duplicated
-// in R.
+// this runs the sweep loop in C++ with a single likelihood source
+// (SingleArmGLMMOracle), the per-row family density the AGHQ engine reads.
 
 #include "re_cov_gibbs_sweep.h"
 #include "tulpa_stop.h"

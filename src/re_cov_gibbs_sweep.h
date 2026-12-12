@@ -2,8 +2,7 @@
 // Cohesive C++ Metropolis-within-Gibbs sweep for random-effect covariances Sigma
 // (the engine behind tulpa_re_cov_gibbs). It samples the exact joint posterior
 // p(beta, {b_m}, {Sigma_m} | y) with one likelihood source -- the native
-// SingleArmGLMMOracle (glmm_oracle.h) -- replacing the duplicated R per-row
-// density. The estimator is unchanged from the R sampler:
+// SingleArmGLMMOracle (glmm_oracle.h). The moves:
 //
 //   * beta | b, Sigma      -- random-walk Metropolis. The total data log-lik is
 //                             evaluated over ONE block's group partition (every
@@ -32,8 +31,8 @@
 //                             (translate_aliased_block).
 //
 // The shared linear predictor xb + sum_m re_contrib_m is maintained incrementally
-// so each block update sees the others held fixed (the cross-block eta coupling
-// the R sampler did via `base = xb + (re_total - re_contrib_m)`). The starting
+// so each block update sees the others held fixed: block m's offset is
+// `re_total - re_contrib_m`. The starting
 // scales, target acceptance rates, Robbins-Monro burn-in adaptation and accept
 // test are the shared primitives in rwmh.h, so this sweep and the subspace
 // debias (subspace_debias.h) run the same random walk rather than two copies of
@@ -117,7 +116,7 @@ struct CovBlock {
 };
 
 // Exact conjugate draw of one block's Sigma given its random effects B_m
-// (G_m x nc). Port of .re_gibbs_draw_sigma.
+// (G_m x nc).
 inline Eigen::MatrixXd draw_block_sigma(const Eigen::MatrixXd& B_m,
                                         const CovBlock& bl) {
     const int G  = static_cast<int>(B_m.rows());
