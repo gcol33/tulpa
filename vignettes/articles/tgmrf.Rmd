@@ -38,9 +38,9 @@ The contract is two closures and an init vector:
 
 ```r
 my_block <- tgmrf(
-  Q     = function(theta) { ... returns dgCMatrix ... },
-  prior = function(theta) { ... returns scalar log-density ... },
-  init  = c(...)
+  Q     = function(theta) precision_at(theta),  # a dgCMatrix
+  prior = function(theta) log_prior_at(theta),  # a scalar log-density
+  init  = theta_start                           # a named numeric vector
 )
 ```
 
