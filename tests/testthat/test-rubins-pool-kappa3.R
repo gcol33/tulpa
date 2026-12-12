@@ -103,7 +103,7 @@ test_that("rubins_pool() reduces to existing path when no gamma supplied", {
   })
   pooled <- rubins_pool(draws)
   expect_named(pooled$only,
-               c("mean", "se", "V_within", "V_between", "V_total", "K"),
+               c("mean", "se", "V_within", "V_between", "V_total", "df", "K"),
                ignore.order = TRUE)
 })
 
@@ -169,4 +169,25 @@ test_that("rubins_pool() pools a submodel draw 1 lacks (#888)", {
   dr[[3]]$b <- NULL
   expect_warning(out <- rubins_pool(dr), "'b' appears in only 1 draw")
   expect_named(out, "a")
+})
+
+test_that("rubins_pool() follows Rubin's rules term by term", {
+  # W = mean(se^2), B = sample variance of beta, T = W + (1 + 1/m) B, and the
+  # reference t has (m - 1) (1 + W / ((1 + 1/m) B))^2 degrees of freedom.
+  b <- c(1.0, 1.2, 0.9, 1.1); s <- c(0.20, 0.25, 0.20, 0.30); m <- 4
+  draws <- lapply(seq_len(m), function(k) list(a = list(beta = b[k], se = s[k])))
+  p <- rubins_pool(draws)$a
+  W <- mean(s^2); B <- sum((b - mean(b))^2) / (m - 1); T <- W + (1 + 1 / m) * B
+  expect_equal(p$mean, mean(b))
+  expect_equal(p$V_within, W)
+  expect_equal(p$V_between, B)
+  expect_equal(p$V_total, T)
+  expect_equal(p$se, sqrt(T))
+  expect_equal(p$df, (m - 1) * (1 + W / ((1 + 1 / m) * B))^2)
+  # identical draws: no between-draw variance, the normal reference
+  same <- rubins_pool(rep(list(list(a = list(beta = 1, se = 0.2))), 3))$a
+  expect_identical(same$df, Inf)
+  # no within-draw variance: m - 1
+  exact <- rubins_pool(lapply(b, function(v) list(a = list(beta = v, se = 0))))$a
+  expect_equal(exact$df, m - 1)
 })

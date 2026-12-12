@@ -939,9 +939,17 @@ apply_m_step_extra <- function(m_step_extra, fits, weights, ...) {
 #'   A submodel absent from some draws is pooled over the draws
 #'   that carry it; one carried by a single draw is skipped with a warning.
 #' @return A named list of pooled submodel summaries (every submodel any draw
-#'   carries), each with `mean`, `se`, `V_within`, `V_between`, `V_total`, `K`
-#'   (number of draws that contributed), and when applicable `gamma` (pooled
-#'   skewness) and `kappa3` (pooled third cumulant).
+#'   carries), each with `mean`, `se`, `V_within` (the mean of `se^2`),
+#'   `V_between` (the sample variance of `beta` across draws), `V_total`
+#'   (`V_within + (1 + 1/K) V_between`), `df`, `K` (number of draws that
+#'   contributed), and when applicable `gamma` (pooled skewness) and `kappa3`
+#'   (pooled third cumulant). `df` is Rubin's (1987) degrees of freedom
+#'   `(K - 1) (1 + V_within / ((1 + 1/K) V_between))^2` of the reference t
+#'   distribution, so `mean + qt(0.975, df) * se` is the upper end of a 95%
+#'   interval; it is `Inf` where the draws agree (`V_between = 0`).
+#' @references
+#' Rubin, D. B. (1987). *Multiple Imputation for Nonresponse in Surveys*.
+#' Wiley.
 #' @examples
 #' # Three imputation draws of a two-coefficient submodel.
 #' draws <- list(
@@ -1039,6 +1047,13 @@ rubins_pool <- function(draws) {
     V_within   <- colMeans(se_mat^2)
     V_between  <- apply(beta_mat, 2, var)
     V_total    <- V_within + (1 + 1 / K_actual) * V_between
+    # Rubin's (1987) reference t degrees of freedom,
+    # (K - 1) (1 + W / ((1 + 1/K) B))^2: K - 1 when the draws carry no
+    # within-draw variance, unbounded (the normal reference) when they agree.
+    df <- ifelse(V_between > 0,
+                 (K_actual - 1) *
+                   (1 + V_within / ((1 + 1 / K_actual) * V_between))^2,
+                 Inf)
 
     pooled <- list(
       mean      = pooled_mean,
@@ -1046,6 +1061,7 @@ rubins_pool <- function(draws) {
       V_within  = V_within,
       V_between = V_between,
       V_total   = V_total,
+      df        = df,
       K         = K_actual
     )
 

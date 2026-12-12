@@ -19,9 +19,14 @@ that carry it; one carried by a single draw is skipped with a warning.}
 }
 \value{
 A named list of pooled submodel summaries (every submodel any draw
-carries), each with \code{mean}, \code{se}, \code{V_within}, \code{V_between}, \code{V_total}, \code{K}
-(number of draws that contributed), and when applicable \code{gamma} (pooled
-skewness) and \code{kappa3} (pooled third cumulant).
+carries), each with \code{mean}, \code{se}, \code{V_within} (the mean of \code{se^2}),
+\code{V_between} (the sample variance of \code{beta} across draws), \code{V_total}
+(\verb{V_within + (1 + 1/K) V_between}), \code{df}, \code{K} (number of draws that
+contributed), and when applicable \code{gamma} (pooled skewness) and \code{kappa3}
+(pooled third cumulant). \code{df} is Rubin's (1987) degrees of freedom
+\verb{(K - 1) (1 + V_within / ((1 + 1/K) V_between))^2} of the reference t
+distribution, so \code{mean + qt(0.975, df) * se} is the upper end of a 95\%
+interval; it is \code{Inf} where the draws agree (\code{V_between = 0}).
 }
 \description{
 Pools per-imputation block fits via Rubin's rules. When every draw also
@@ -47,4 +52,8 @@ draws <- list(
 pooled <- rubins_pool(draws)
 pooled$m$mean
 pooled$m$se
+}
+\references{
+Rubin, D. B. (1987). \emph{Multiple Imputation for Nonresponse in Surveys}.
+Wiley.
 }

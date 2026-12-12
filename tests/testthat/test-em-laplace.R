@@ -324,7 +324,7 @@ test_that("correction = 'mi' runs n_imputations draws and pools via Rubin", {
   expect_equal(length(capture_env$calls), 2L * res$n_iter + 2L * 4L)
   # Pooled summaries carry mean / se / V_within / V_between / V_total / K.
   expect_named(res$pooled$psi,
-               c("mean", "se", "V_within", "V_between", "V_total", "K"))
+               c("mean", "se", "V_within", "V_between", "V_total", "df", "K"))
   expect_equal(res$pooled$psi$K, 4L)
   # Stub returns identical modes, so between-imputation variance is 0
   # and pooled se equals sqrt(within) = sqrt(1) = 1 (H_beta = I -> se = 1).
