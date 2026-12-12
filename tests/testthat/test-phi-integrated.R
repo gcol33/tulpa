@@ -22,6 +22,20 @@
   list(value = val, warnings = ws)
 }
 
+test_that("dispersion placement uses only rows contributing to the likelihood", {
+  axis <- function(y, w = NULL)
+    tulpa:::.phi_axis_default("gaussian", y, matrix(1, length(y)), weights = w)
+  expect_identical(axis(c(2, 4, 1e6), c(1, 1, 0)), axis(c(2, 4)))
+  expect_true(all(is.finite(axis(2))))
+  expect_identical(axis(c(2, NA)), axis(2))
+})
+
+test_that("one effect retains one column across cells without stored precision", {
+  fit <- list(modes = matrix(1:6, 3L), theta_grid = cbind(b1.sigma = 1:3))
+  map <- list(cols = 1L, scale_block = 1L, sigma_fixed = 1)
+  expect_equal(tulpa:::.joint_re_cells(fit, map)$mean, matrix(c(1, 4, 9)))
+})
+
 test_that("an unsupplied variance is an axis only where the mode integrates", {
   expect_true(tulpa:::.phi_axis_wanted("gaussian", FALSE, FALSE))
   expect_false(tulpa:::.phi_axis_wanted("gaussian", TRUE, FALSE))

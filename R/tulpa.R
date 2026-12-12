@@ -2445,7 +2445,7 @@ tulpa <- function(formula, data,
   # The outer axis an unsupplied Gaussian residual variance is integrated on,
   # where the route reached carries one (NULL: `phi` is conditioned on).
   phi_axis <- if (.phi_axis_wanted(family, phi_supplied, estimate_phi)) {
-    .phi_axis_default(family, bundle$y, bundle$X, bundle$offset)
+    .phi_axis_default(family, bundle$y, bundle$X, bundle$offset, weights)
   }
 
   # Long-format latent-factor model: one joint arm per response level, the

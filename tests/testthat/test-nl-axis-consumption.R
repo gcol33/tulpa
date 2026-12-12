@@ -12,18 +12,9 @@
 #      field, the block, the path and the axis that path integrates.
 #   4. THE RECORD -- a defaulted unread axis is dropped and the fit says so.
 
-.axc_chain_adj <- function(n_s) {
-    nbr <- lapply(seq_len(n_s),
-                  function(s) setdiff(c(s - 1L, s + 1L), c(0L, n_s + 1L)))
-    nn <- vapply(nbr, length, integer(1))
-    list(adj_row_ptr = as.integer(c(0L, cumsum(nn))),
-         adj_col_idx = as.integer(unlist(nbr)) - 1L,
-         n_neighbors = as.integer(nn), n_spatial_units = n_s)
-}
-
 .axc_sim <- function(seed = 4L, n_s = 14L, N = 120L) {
     set.seed(seed)
-    adj <- .axc_chain_adj(n_s)
+    adj <- .chain_csr(n_s)
     sidx <- sample.int(n_s, N, replace = TRUE)
     phi <- as.numeric(scale(cumsum(rnorm(n_s, 0, 0.5))))
     X <- cbind(1, rnorm(N))
@@ -81,6 +72,11 @@ test_that("an unwrapped icar block states its scale once, as an SD or a precisio
     expect_null(sd$prior[[1L]]$sigma_grid)
     expect_identical(sd$prior[[1L]]$spatial_idx, list(as.integer(sim$sidx)))
     expect_null(sd$responses$occ$spatial_idx)
+    for (sg in list(-0.5, 0, NA_real_, Inf, numeric(), "0.5")) {
+        expect_error(tulpa:::.joint_bare_prior_as_blocks(
+            list(occ = arm), .axc_icar_block(sim, sigma_grid = sg), NULL),
+            "sigma_grid")
+    }
     prec <- tulpa:::.joint_bare_prior_as_blocks(
         list(occ = arm), .axc_icar_block(sim, tau_grid = c(1, 4, 9)), NULL)
     expect_equal(prec$prior[[1L]]$tau_grid, c(1, 4, 9))

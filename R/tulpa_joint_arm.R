@@ -120,15 +120,19 @@
 # share of that variance from the residual. A lognormal's variance is the one
 # of log y.
 #' @keywords internal
-.phi_axis_default <- function(family, y, X, offset = NULL) {
-  if (identical(family, "lognormal")) y <- log(y)
+.phi_axis_default <- function(family, y, X, offset = NULL, weights = NULL) {
   ok <- !is.na(y)
-  yy <- y[ok] - if (is.null(offset)) 0 else offset[ok]
-  XX <- X[ok, , drop = FALSE]
-  r  <- stats::lm.fit(XX, yy)$residuals
-  dfree <- max(sum(ok) - ncol(XX), 1L)
-  v0 <- sum(r^2) / dfree
-  if (!is.finite(v0) || v0 <= 0) v0 <- max(stats::var(yy), 1)
+  if (!is.null(weights)) ok <- ok & weights > 0
+  # With fewer than two observations there is no empirical scale for placement.
+  v0 <- 1
+  if (sum(ok) >= 2L) {
+    yy <- y[ok]
+    if (identical(family, "lognormal")) yy <- log(yy)
+    if (!is.null(offset)) yy <- yy - offset[ok]
+    fit <- stats::lm.fit(X[ok, , drop = FALSE], yy)
+    v0 <- sum(fit$residuals^2) / max(sum(ok) - fit$rank, 1L)
+    if (!is.finite(v0) || v0 <= 0) v0 <- max(stats::var(yy), 1)
+  }
   auto_grid(v0 * exp(seq(-4, 1, length.out = 9L)))
 }
 
@@ -143,7 +147,7 @@
   N <- bundle$n_obs
   by_term <- .re_terms_to_nl_blocks(bundle$re_terms %||% list(), N, sigma_re)
   re_blocks <- unlist(by_term, recursive = FALSE)
-  all_blocks <- c(lapply(blocks, .joint_arm_hsgp_block, n_obs = N), re_blocks)
+  all_blocks <- c(lapply(blocks, .joint_arm_hsgp_block), re_blocks)
   bp <- .normalize_beta_prior(beta_prior, ncol(bundle$X))
   arm <- c(list(
     y        = bundle$y,
@@ -174,7 +178,7 @@
   if (!is.null(bundle$X_zi)) out$cell_coupling <- .JOINT_ZI_COUPLING
   out$control <- .nl_quiet_progress(out$control)
   # With a block, the joint door keeps each cell's precision by default: the
-  # per-group random effects are read off it (`.joint_arm_attach_re()`), and
+  # per-group random effects are read off it (`.joint_attach_re_cells()`), and
   # the latent posterior is drawn from it at new rows
   # (`.joint_arm_attach_field_read()`).
   if (length(re_blocks)) {
@@ -269,7 +273,7 @@
 # The random-effect record of a one-arm joint fit whose last blocks are the
 # formula's random-effect terms: where each term's blocks sit, whether the
 # scales were conditioned, the per-group effects retained per cell
-# (`.joint_arm_attach_re()`) and the map the draw path at new rows reads them
+# (`.joint_attach_re_cells()`) and the map the draw path at new rows reads them
 # by (`.joint_arm_attach_field_read()`).
 #' @keywords internal
 .joint_arm_attach_re_record <- function(fit, blocks, re_block_index,
@@ -277,9 +281,9 @@
   fit$re_block_index       <- re_block_index
   fit$re_block_conditioned <- re_block_conditioned
   if (is.character(fit$ranef_unavailable)) return(fit)
-  fit <- .joint_arm_attach_re(fit, blocks, re_block_index, re_terms)
-  .joint_arm_attach_field_read(
-    fit, .joint_arm_re_map(fit, blocks, re_block_index, re_terms))
+  map <- .joint_arm_re_map(fit, blocks, re_block_index, re_terms)
+  fit <- .joint_attach_re_cells(fit, map)
+  .joint_arm_attach_field_read(fit, map)
 }
 
 # An HSGP block of the registry path (the basis at every observation and its
@@ -287,15 +291,12 @@
 # coordinate extent the lengthscale prior is anchored on rides along. Every
 # other block is returned as it is.
 #' @keywords internal
-.joint_arm_hsgp_block <- function(blk, n_obs) {
+.joint_arm_hsgp_block <- function(blk) {
   if (!identical(tolower(blk$type %||% ""), "hsgp") || is.null(blk$phi_basis)) {
     return(blk)
   }
-  B <- as.matrix(blk$phi_basis)
-  blk$phi <- list(B)
-  blk$eigenvalues <- as.numeric(blk$lambda_eig)
-  blk$m_total <- ncol(B)
-  blk$n_obs_per_arm <- as.integer(n_obs)
+  arm <- .nl_block_arm_fields(blk, "hsgp")
+  blk[names(arm)] <- arm
   blk$phi_basis <- NULL
   blk$lambda_eig <- NULL
   blk
@@ -373,19 +374,6 @@
   fit
 }
 
-# The per-group random effects of a one-arm joint fit, retained per outer cell
-# as `grid_re_mean` / `grid_re_var` (cells x effects), the shape ranef() and the
-# group-level predictions read. Effects are ordered as the fit's random-effect
-# layout names them: term by term, group by group, coefficient by coefficient.
-# An `iid` block is non-centred, its effect the coordinate times the cell's
-# `sigma`; an `miid` block holds the coefficients themselves, field-major (all
-# groups of the first coefficient, then the second, ...).
-#' @keywords internal
-.joint_arm_attach_re <- function(fit, blocks, re_block_index, re_terms) {
-  .joint_attach_re_cells(fit, .joint_arm_re_map(fit, blocks, re_block_index,
-                                                re_terms))
-}
-
 # A joint fit's per-cell random-effect Gaussian under `map`, retained as
 # `grid_re_mean` / `grid_re_var` and, under the names the group-level
 # predictions read it by on every nested random-effect fit, `re_nodes` /
@@ -417,8 +405,8 @@
                weights = function(k) list(.joint_arm_re_scale(map, tg, k)))
   Q_p <- fit$Q_csc_p_per_grid
   if (is.null(Q_p)) {
-    mu <- t(vapply(seq_len(nrow(M)), function(k)
-      load$weights(k)[[1L]] * M[k, map$cols], numeric(length(map$cols))))
+    mu <- M[, map$cols, drop = FALSE]
+    for (k in seq_len(nrow(mu))) mu[k, ] <- load$weights(k)[[1L]] * mu[k, ]
     return(list(mean = mu, var = NULL))
   }
   n_x <- ncol(M)

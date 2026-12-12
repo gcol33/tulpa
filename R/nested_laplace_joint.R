@@ -2065,6 +2065,10 @@ tulpa_nested_laplace_joint <- function(responses,
                  "not both -- they are one axis, tau = 1 / sigma^2.",
                  call. = FALSE)
         }
+        if (!is.numeric(sg) || !length(sg)) {
+            stop("`sigma_grid` must be a non-empty numeric vector.", call. = FALSE)
+        }
+        .nl_check_axis_interval(blk, "sigma_grid", 0, Inf, "a standard deviation")
         blk$tau_grid <- carry(1 / levels(sg)^2, sg, "sigma_grid", "bym2")
         blk$sigma_grid <- NULL
     }
