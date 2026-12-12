@@ -83,6 +83,20 @@ test_that("offset length mismatch raises a clear error", {
 })
 
 
+test_that("max_iter and tol are checked before the first E-step", {
+  # max_iter = 0 ran no iteration and returned an empty `fits` list as a fit
+  # (or, with n_louis > 0, failed on the undefined M-step blocks); tol = NA
+  # failed at the first convergence test as a missing-value comparison.
+  e_step <- function(fits, ...) stop("E-step reached")
+  m_step_encode <- function(weights, ...) list(only = make_block("poisson", n = 5L))
+  em <- function(...) tulpa_em_laplace(e_step, m_step_encode, verbose = FALSE, ...)
+  expect_error(em(max_iter = 0L), "`max_iter` must be a single whole number >= 1")
+  expect_error(em(max_iter = 2.5), "`max_iter` must be a single whole number")
+  expect_error(em(tol = NA), "`tol` must be a single positive number")
+  expect_error(em(tol = -1), "`tol` must be a single positive number")
+})
+
+
 test_that("draw_z = NULL with non-numeric weights gives a clear error", {
   stub <- make_recording_stub(new.env())
 

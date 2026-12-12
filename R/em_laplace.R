@@ -741,6 +741,8 @@ tulpa_em_laplace <- function(e_step, m_step_encode,
          "`spatial` / `re_list` field on each block returned by ",
          "`m_step_encode()` instead.", call. = FALSE)
   }
+  max_iter <- .check_count(max_iter, "max_iter")
+  .check_scalar(tol, "tol", positive = TRUE)
   damping <- as.numeric(damping)
   if (length(damping) != 1L || is.na(damping) ||
       damping < 0 || damping >= 1) {
