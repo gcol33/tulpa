@@ -121,7 +121,6 @@ Rcpp::List cpp_device_family(std::string family, Rcpp::NumericVector y,
     const int width=p*np+ng;
     if (coefficients.nrow()!=width || chains<1) tulpa::stop("invalid fused coefficient dimensions");
     tulpa::ModelData data; data.N=n; data.n_processes=np;
-    data.zi_type=zi ? tulpa::ZIType::ZI : tulpa::ZIType::NONE;
     auto spec=tulpa::builtin_family_spec(family,zi);
     data.likelihood_spec=&spec;
     tulpa::BuiltinFamilyResponse response;
@@ -157,6 +156,9 @@ Rcpp::List cpp_device_family(std::string family, Rcpp::NumericVector y,
         }
     }
     const double setup_seconds=fused_seconds(setup);
+    // The spec carries the ZI predictor as process 1; the AD reference reads
+    // it through the sampler's zero-inflation tag.
+    data.zi_type=zi ? tulpa::ZIType::ZI : tulpa::ZIType::NONE;
     std::size_t arena_nodes=0, arena_capacity=0;
     const auto begin=FusedClock::now();
     for (int rep=0; rep<repetitions; ++rep) {
@@ -209,4 +211,27 @@ Rcpp::List cpp_device_model_gradient(Rcpp::NumericVector y, Rcpp::IntegerVector 
         Rcpp::Named("params")=q,Rcpp::Named("seconds")=fused_seconds(begin)/repetitions,
         Rcpp::Named("verified")=tulpa_hmc::g_gradient_verified,
         Rcpp::Named("used_cuda")=fn==&tulpa_hmc::compute_gradient_generic_device);
+}
+
+// Whether the built-in family's device descriptor accepts a ModelData with
+// `n_processes` linear predictors, a zero-inflated spec (`zi_spec`), the
+// sampler's zero-inflation tag (`zi_type`) and a layout with or without a ZI
+// block, and the kernel variant it chose.
+// [[Rcpp::export]]
+Rcpp::List cpp_device_builtin_descriptor(std::string family, int n_processes, bool zi_spec,
+                                         int zi_type, bool layout_has_zi) {
+    tulpa::ModelData data; data.N=2; data.n_processes=n_processes;
+    data.zi_type=static_cast<tulpa::ZIType>(zi_type);
+    auto spec=tulpa::builtin_family_spec(family,zi_spec);
+    data.likelihood_spec=&spec;
+    std::vector<double> y={0,1}, weights={1,1};
+    std::vector<int> trials={1,1};
+    tulpa::BuiltinFamilyResponse response;
+    response.y=y.data(); response.n_trials=trials.data(); response.weights=weights.data();
+    response.N=2; response.family=family; response.phi=1; response.prepare();
+    data.model_response_data=&response;
+    tulpa::ParamLayout layout; layout.has_zi=layout_has_zi;
+    tulpa::DeviceLikelihood kernel;
+    const bool accepted=spec.device_fn(data,layout,&response,false,kernel);
+    return Rcpp::List::create(Rcpp::Named("accepted")=accepted,Rcpp::Named("variant")=kernel.variant);
 }

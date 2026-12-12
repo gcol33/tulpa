@@ -20,3 +20,22 @@ test_that("a basis retained for one owner is not read for another at its address
   out <- tulpa:::cpp_device_basis_owner_reuse("cpu")
   expect_identical(out, c(3, 7, 30, 70))
 })
+
+test_that("the built-in device descriptor reads zero inflation from the spec and layout", {
+  d <- function(np, zi_spec, zi_type, has_zi)
+    tulpa:::cpp_device_builtin_descriptor("poisson", np, zi_spec, zi_type, has_zi)
+  plain <- d(1L, FALSE, 0L, FALSE)
+  expect_true(plain$accepted)
+  expect_identical(plain$variant %% 2L, 0L)
+  spec_zi <- d(2L, TRUE, 0L, FALSE)
+  expect_true(spec_zi$accepted)
+  expect_identical(spec_zi$variant %% 2L, 1L)
+  sampler_zi <- d(1L, FALSE, 1L, TRUE)
+  expect_true(sampler_zi$accepted)
+  expect_identical(sampler_zi$variant %% 2L, 1L)
+  # Two linear predictors with no zero-inflation channel, a tag without the
+  # layout's ZI block, and both channels at once are refused.
+  expect_false(d(2L, FALSE, 0L, FALSE)$accepted)
+  expect_false(d(1L, FALSE, 1L, FALSE)$accepted)
+  expect_false(d(2L, TRUE, 1L, TRUE)$accepted)
+})

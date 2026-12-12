@@ -185,6 +185,10 @@ cpp_device_model_gradient <- function(y, trials, X, family, phi, params, choice,
     .Call(`_tulpa_cpp_device_model_gradient`, y, trials, X, family, phi, params, choice, re, spatial, temporal, zi, verify, repetitions, device_slot, corrupt, consumer_extra)
 }
 
+cpp_device_builtin_descriptor <- function(family, n_processes, zi_spec, zi_type, layout_has_zi) {
+    .Call(`_tulpa_cpp_device_builtin_descriptor`, family, n_processes, zi_spec, zi_type, layout_has_zi)
+}
+
 cpp_family_loglik_batch <- function(y, n_trials, eta, family, phi) {
     .Call(`_tulpa_cpp_family_loglik_batch`, y, n_trials, eta, family, phi)
 }

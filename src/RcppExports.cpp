@@ -686,6 +686,21 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// cpp_device_builtin_descriptor
+Rcpp::List cpp_device_builtin_descriptor(std::string family, int n_processes, bool zi_spec, int zi_type, bool layout_has_zi);
+RcppExport SEXP _tulpa_cpp_device_builtin_descriptor(SEXP familySEXP, SEXP n_processesSEXP, SEXP zi_specSEXP, SEXP zi_typeSEXP, SEXP layout_has_ziSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< std::string >::type family(familySEXP);
+    Rcpp::traits::input_parameter< int >::type n_processes(n_processesSEXP);
+    Rcpp::traits::input_parameter< bool >::type zi_spec(zi_specSEXP);
+    Rcpp::traits::input_parameter< int >::type zi_type(zi_typeSEXP);
+    Rcpp::traits::input_parameter< bool >::type layout_has_zi(layout_has_ziSEXP);
+    rcpp_result_gen = Rcpp::wrap(cpp_device_builtin_descriptor(family, n_processes, zi_spec, zi_type, layout_has_zi));
+    return rcpp_result_gen;
+END_RCPP
+}
 // cpp_family_loglik_batch
 Rcpp::NumericVector cpp_family_loglik_batch(Rcpp::NumericVector y, Rcpp::IntegerVector n_trials, Rcpp::NumericMatrix eta, std::string family, double phi);
 RcppExport SEXP _tulpa_cpp_family_loglik_batch(SEXP ySEXP, SEXP n_trialsSEXP, SEXP etaSEXP, SEXP familySEXP, SEXP phiSEXP) {
@@ -3214,6 +3229,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_tulpa_cpp_device_likelihood_resources", (DL_FUNC) &_tulpa_cpp_device_likelihood_resources, 0},
     {"_tulpa_cpp_device_family", (DL_FUNC) &_tulpa_cpp_device_family, 14},
     {"_tulpa_cpp_device_model_gradient", (DL_FUNC) &_tulpa_cpp_device_model_gradient, 16},
+    {"_tulpa_cpp_device_builtin_descriptor", (DL_FUNC) &_tulpa_cpp_device_builtin_descriptor, 5},
     {"_tulpa_cpp_family_loglik_batch", (DL_FUNC) &_tulpa_cpp_family_loglik_batch, 5},
     {"_tulpa_cpp_precision_ad_math", (DL_FUNC) &_tulpa_cpp_precision_ad_math, 2},
     {"_tulpa_cpp_beta_grouped_terms", (DL_FUNC) &_tulpa_cpp_beta_grouped_terms, 3},

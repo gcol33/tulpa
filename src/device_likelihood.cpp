@@ -53,7 +53,23 @@ Status LikelihoodWorkspace::evaluate(const std::vector<double>& parameters, int 
     return route_->evaluate(kernel_, parameters, chains, batched, weights, result);
 }
 
-bool builtin_device_likelihood(const ModelData& data, const ParamLayout&,
+// The zero-inflation channel a built-in family fit carries, read from where
+// each door declares it: the spec-driven Laplace path builds the two-process
+// `builtin_zi:` spec and carries the ZI predictor as process 1; the sampler
+// path keeps one process, tags `zi_type` and sizes the layout's ZI block. Both
+// put the ZI logit in the kernel's second eta channel. Any other combination
+// (a second process that is not a ZI predictor, a tag without its block, both
+// channels at once) has no device kernel, and the fit stays on the CPU route.
+static bool builtin_zi_channel(const ModelData& data, const ParamLayout& layout, bool& zi) {
+    const auto* spec = static_cast<const LikelihoodSpec*>(data.likelihood_spec);
+    const bool spec_zi = spec && is_builtin_zi_family_spec(spec->name);
+    const bool tagged = data.zi_type != ZIType::NONE;
+    if (tagged != layout.has_zi || (spec_zi && tagged)) return false;
+    zi = spec_zi || tagged;
+    return data.n_processes == (spec_zi ? 2 : 1);
+}
+
+bool builtin_device_likelihood(const ModelData& data, const ParamLayout& layout,
     const void* response, bool initialize, DeviceLikelihood& kernel) {
     const auto& r = *static_cast<const BuiltinFamilyResponse*>(response);
     using math::FusedFamily;
@@ -68,7 +84,8 @@ bool builtin_device_likelihood(const ModelData& data, const ParamLayout&,
     const auto found=std::find_if(families.begin(),families.end(),[&](const auto& x){return x.first==r.family;});
     if (found==families.end() || !r.beta_y.empty() || !r.y || !r.prepared ||
         r.ll_const.size()!=static_cast<std::size_t>(data.N)) return false;
-    const bool zi = data.n_processes==2 || data.zi_type!=ZIType::NONE;
+    bool zi = false;
+    if (!builtin_zi_channel(data,layout,zi)) return false;
     const int family=static_cast<int>(found->second);
     kernel.variant=family*2+(zi ? 1 : 0);
     kernel.constants={r.phi};
