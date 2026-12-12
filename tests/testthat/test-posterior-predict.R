@@ -120,8 +120,11 @@ test_that("posterior_predict includes random effects at the training data", {
   trials <- rep(10L, n)
   d$y <- rbinom(n, trials, plogis(0.2 + 0.4 * d$x + b[as.integer(g)]))
 
-  fit <- tulpa(y ~ x + (1 | g), data = d, family = "binomial", mode = "gibbs",
-               n_trials = trials, control = list(n_iter = 1500, warmup = 500))
+  expect_warning(
+    fit <- tulpa(y ~ x + (1 | g), data = d, family = "binomial",
+                 mode = "gibbs", n_trials = trials,
+                 control = list(n_iter = 1500, warmup = 500)),
+    "has not converged")
   yrep <- posterior_predict(fit, seed = 3)
   expect_error(posterior_predict(fit, ndraws = 2, n_trials = c(1, 2)), "n_trials")
   expect_error(posterior_predict(fit, ndraws = 2, n_trials = 2.5), "integer counts")

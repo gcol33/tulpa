@@ -111,9 +111,11 @@ test_that("a hurdle fit predicts the truncated mean times the non-zero probabili
 test_that("a sampler fit reads the zero-inflation block from the engine layout", {
   skip_on_cran()
   d <- zi_predict_data(n = 200)
-  fit <- tulpa(y ~ x, d, family = "poisson", mode = "hmc", ziformula = ~ z,
-               control = list(n_iter = 150L, warmup = 75L, n_chains = 1L,
-                              seed = 1L))
+  expect_warning(
+    fit <- tulpa(y ~ x, d, family = "poisson", mode = "hmc", ziformula = ~ z,
+                 control = list(n_iter = 150L, warmup = 75L, n_chains = 1L,
+                                seed = 1L)),
+    "has not converged")
   eta <- tulpa:::.tulpa_eta_draws(fit, ndraws = 20, synth_seed = 9L)
   lz <- attr(eta, "logit_zi")
   expect_equal(dim(lz), dim(eta))
