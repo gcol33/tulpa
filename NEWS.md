@@ -1,5 +1,53 @@
 # tulpa 0.8.0
 
+* `TULPA_ABI_VERSION` is 66: `ModelData` carries `id_domain`, so a cache keyed
+  on a model's id cannot read another DLL's model. Consumer packages need a
+  reinstall. A model-supplied likelihood on a nested-Laplace arm is checked: a
+  missing callback (which crashed R), more than one linear predictor or an ABI
+  mismatch is a named error. Every Cholesky factor a device backend returns is
+  verified as `L L' = A` before use, and a failed batch leaves its input
+  unchanged. C-callable result structs start with null buffers, the
+  cell-coupling registrar and `omp_max_threads` getters check the ABI, and the
+  C-ABI shims raise their R error after the C++ exception is released.
+* `tulpa_re_aghq()` no longer crashes R when `theta0` does not fit a native
+  oracle's layout; `theta0` and `Sigma0` are checked against `re_terms` there
+  and in `tulpa_re_em()`. `tulpa_re_cov_gibbs()` with a flat fixed-effect prior
+  (`sd = Inf`) samples beta, which had stayed at its pilot value with
+  `log_prob = -Inf`; `prior_df` and `prior_scale` are checked first.
+  `imh_laplace()` refuses an `init` whose length is not `length(mode)`.
+  `tulpa_em_laplace()` checks `max_iter`, `tol`, `n_imputations` and
+  `n_louis`, refusing fractional counts, and reports multiple-imputation
+  progress through `message()`. `rubins_pool()` returns Rubin's degrees of
+  freedom `df`. `agq_fit()` takes a factor `group` with the default
+  `n_groups`.
+* `tulpa_gibbs()` scales a bare `bym2` spec as `tulpa()` does (the kernel had
+  received `scale_factor = 1`), and the NNGP and restricted-NNGP Gibbs routes
+  use the `sigma2_prior_U` / `sigma2_prior_alpha` set in `spatial_gp()`. The
+  negative-binomial Gibbs kernels check the dispersion prior and `r_init`; the
+  binomial kernels refuse a success count outside `[0, n]` and a non-positive
+  BYM2 `scale_factor`; the temporal kernel refuses a seasonal period of 1 and an
+  RW1 trend over fewer than two time points.
+* A latent-factor fit reaches the score-marginal mode when the data barely
+  inform a factor, where the search could run off to loadings of 10 to 35 with
+  `converged = FALSE` or fail to factor a cell. Sigma-scale factor scores on
+  the sampler path carry a proper prior on their level; the posterior was
+  improper along it. `tulpa(factors =)` warns when a dispersion family's `phi`
+  is held at 1.
+* SBC draws one randomizing uniform per scored entry of a seed, refuses a truth
+  that is not one finite number, and the proper-prior guard reuses the fit of
+  simulation 1. `?sbc_predictive` states that chain draws are thinned before
+  rank SBC.
+* Predictions at new rows from a nested-Laplace fit with random effects and no
+  field draw the fixed and group effects jointly from each cell's posterior;
+  the group effects had been held at their point values, so intervals and
+  `se.fit` were too narrow. A new group in a fit with several random-effect
+  terms is drawn at each cell's SDs. A dispersion integrated by `phi_grid`
+  enters `fitted()`, `residuals()` and `predict(type = "response")` at its
+  posterior mean (a lognormal mean had used the parse-time `phi = 1`).
+  `posterior_predict()` on a Gibbs or sampler field fit reads its sampled
+  dispersion at the same draw as the linear predictor, and `pp_check()` works
+  on one-arm joint fits. `?predict.tulpa_fit` states that
+  `type = "response"` is `E[y | eta]` at the point linear predictor.
 * `tgmrf_cpp()` recompiles when any header under tulpa's `include/tulpa/`
   changes. The compile cache was keyed on `model_data.h` and `tgmrf.h` alone,
   so after an edit to a header they include (the AD arena, the data headers
