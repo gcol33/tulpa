@@ -245,7 +245,7 @@
 # into effects (the cell's SD for an `iid` coordinate, 1 for an `miid` one).
 #' @keywords internal
 .field_re_from_map <- function(jm, theta) {
-  list(cols = jm$cols, sd_per_cell = all(jm$scale_block > 0L),
+  list(cols = jm$cols, per_cell = jm$scale_block > 0L,
        scale = function(k) .joint_arm_re_scale(jm, theta, k))
 }
 
@@ -396,9 +396,9 @@
 # and `re` (the formula random effects, with `scale(k)` the factor turning
 # cell k's coordinates into effects: the cell's random-effect SD on a
 # multi-block grid, whose iid block is non-centred, and 1 where the
-# coordinates are the effects; `sd_per_cell` marks the first, where a new
-# group's effect is drawn at the row's cell SD). NULL when a field block
-# cannot be located or no map is defined for it.
+# coordinates are the effects; `per_cell`, one flag per column or one for
+# all, marks the first, where a new group's effect is drawn at the row's cell
+# SD). NULL when a field block cannot be located or no map is defined for it.
 #' @keywords internal
 .field_layout <- function(object, cells) {
   n_x <- ncol(cells$modes)
@@ -436,7 +436,7 @@
     re <- if (!is.null(jm)) {
       .field_re_from_map(jm, cells$theta)
     } else if (!is.null(rl)) {
-      list(cols = rl$cols[[1L]], sd_per_cell = TRUE,
+      list(cols = rl$cols[[1L]], per_cell = TRUE,
            scale = function(k) as.numeric(rl$weights(k)[[1L]]))
     }
   } else {
@@ -452,7 +452,7 @@
     if (is.null(fields[[1L]])) return(NULL)
     n_re <- n_x - width - p
     re <- if (n_re > 0L) {
-      list(cols = p + seq_len(n_re), sd_per_cell = FALSE, scale = function(k) 1)
+      list(cols = p + seq_len(n_re), per_cell = FALSE, scale = function(k) 1)
     }
   }
   fx <- .field_fixed_cols(object, p)
@@ -695,7 +695,7 @@
   if (!is.null(M) && nrow(M) > 0L) {
     rd <- .tulpa_re_coef_draws(object, D[, bcols, drop = FALSE], NULL, nrow(M))
     if (!is.null(rd)) {
-      re <- list(cols = acc$add(rd), sd_per_cell = FALSE, scale = function(k) 1)
+      re <- list(cols = acc$add(rd), per_cell = FALSE, scale = function(k) 1)
     }
   }
 
@@ -805,7 +805,7 @@
   if (!is.null(M) && nrow(M) > 0L) {
     rd <- .tulpa_re_coef_draws(object, fx, NULL, nrow(M))
     if (!is.null(rd)) {
-      re <- list(cols = acc$add(rd), sd_per_cell = FALSE, scale = function(k) 1)
+      re <- list(cols = acc$add(rd), per_cell = FALSE, scale = function(k) 1)
     }
   }
   sp <- object$spatial
@@ -1456,6 +1456,35 @@
   invisible()
 }
 
+# The covariance of each random-effect term at each of the rows' `cells`, in
+# the shape `.re_new_group_eta()` takes (a list over terms of one matrix per
+# row): a term whose coefficients are all non-centred `iid` coordinates
+# (`re$per_cell`) is diagonal in the row's cell SDs, so a new group's effect
+# mixes over the outer grid as the fit's own group effects do; a correlated
+# (`miid`) term, whose covariance the map does not read per cell, takes the
+# fit's estimate. NULL where no term is read per cell.
+#' @keywords internal
+.field_re_new_group_cov <- function(object, re, des, cells) {
+  if (is.null(re) || !length(des)) return(NULL)
+  rows <- .re_term_rows(des)
+  per <- rep_len(as.logical(re$per_cell %||% FALSE), length(re$cols))
+  if (!any(per) || sum(lengths(rows)) != length(re$cols)) return(NULL)
+  uc <- sort(unique(cells))
+  sc <- lapply(uc, re$scale)
+  at <- match(cells, uc)
+  vc <- NULL
+  lapply(seq_along(des), function(m) {
+    nc <- as.integer(des[[m]]$n_coefs %||% 1L)
+    first <- rows[[m]][seq_len(nc)]
+    if (all(per[first])) {
+      cov_u <- lapply(sc, function(s) diag(s[first]^2, nrow = nc))
+      return(cov_u[at])
+    }
+    vc <<- vc %||% .varcorr_cov_list(object)$cov_list
+    rep(list(as.matrix(vc[[m]])), length(cells))
+  })
+}
+
 # Linear-predictor draws (S x n) at the prediction rows of a field fit, with
 # the random effects of the terms `sel` keeps: a fitted group's from the same
 # latent draw, a group the fit did not see from its covariance at the row's
@@ -1473,9 +1502,7 @@
                          des = des, sel = sel)
   attr(eta, "re") <- NULL
   if (!is.null(newdata) && !is.null(sel) && any(sel) && length(des)) {
-    sig <- if (isTRUE(src$layout$re$sd_per_cell) && length(des) == 1L) {
-      list(lapply(cells, function(k) matrix(src$layout$re$scale(k)[1L]^2)))
-    }
+    sig <- .field_re_new_group_cov(object, src$layout$re, des, cells)
     eta <- eta + .re_new_group_eta(object, des,
                                    if (isTRUE(src$point)) cells, S = nrow(eta),
                                    sel, sig = sig)

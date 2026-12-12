@@ -196,6 +196,31 @@ test_that("a joint-door group-effect fit draws its group effects at new rows", {
   expect_gt(pn$se.fit, max(p$se.fit))
 })
 
+test_that("a new group of every term mixes over the grid's random-effect SDs", {
+  skip_on_cran()
+  # Two random-intercept terms on the joint grid: each cell carries its own
+  # pair of SDs, so a group the fit did not see has variance
+  # E_cells[sigma_g^2 + sigma_h^2] beyond the fixed part, not the sum of the
+  # squared point SDs.
+  set.seed(5)
+  n <- 120
+  d <- data.frame(x = rnorm(n), g = factor(rep(1:6, each = 20)),
+                  h = factor(rep(1:4, 30)))
+  d$y <- 1 + 0.5 * d$x + rnorm(6, 0, 0.8)[d$g] + rnorm(4, 0, 0.5)[d$h] +
+    rnorm(n, 0, 0.5)
+  fit <- suppressMessages(tulpa(y ~ x + (1 | g) + (1 | h), data = d,
+                                family = "gaussian"))
+  tg <- fit$theta_grid
+  w <- fit$weights / sum(fit$weights)
+  target <- sum(w * (tg[, "b1.sigma"]^2 + tg[, "b2.sigma"]^2))
+  nd <- data.frame(x = 0, g = factor("new"), h = factor("new2"))
+  D <- posterior_linpred(fit, newdata = nd, ndraws = 20000L, seed = 1)
+  F <- posterior_linpred(fit, newdata = nd, ndraws = 20000L, seed = 1,
+                         re_form = NA)
+  expect_equal(var(as.numeric(D)) - var(as.numeric(F)), target,
+               tolerance = 0.06)
+})
+
 test_that("pp_check reads a one-arm joint fit's response off its arm", {
   skip_on_cran()
   skip_if_not_installed("bayesplot")
