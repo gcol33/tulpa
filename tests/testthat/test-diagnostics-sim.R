@@ -163,3 +163,22 @@ test_that("moran_i() refuses fewer than four observations", {
   co4 <- cbind(c(0, 1, 2, 3), c(0, 0, 1, 1))
   expect_true(is.finite(moran_i(c(0.1, -0.3, 0.2, 0.4), co4)$p.value))
 })
+
+test_that("the simulation diagnostics read a joint fit's response off its process", {
+  skip_if_fast()
+  set.seed(11)
+  G <- 12L; n <- 120L
+  g <- rep(seq_len(G), each = 10L); x <- rnorm(n)
+  y <- rpois(n, exp(0.3 + 0.5 * x + rnorm(G, 0, 0.5)[g]))
+  blk <- list(list(type = "iid", obs_idx = g, n_units = G))
+  arm <- list(y = y, X = cbind(1, x), family = "poisson")
+  j1 <- tulpa_nested_laplace_joint(responses = list(y = arm), prior = blk,
+                                   control = list(progress = FALSE))
+  expect_identical(tulpa:::.resolve_obs(j1, NULL, "test_dispersion()"), y)
+  expect_true(is.finite(test_dispersion(j1, nsim = 30L)$p.value))
+  j2 <- tulpa_nested_laplace_joint(responses = list(a = arm, b = arm),
+                                   prior = blk, control = list(progress = FALSE))
+  expect_error(tulpa:::.resolve_obs(j2, NULL, "test_dispersion()"),
+               "test_dispersion\\(\\) is not available.*2 arms")
+  expect_error(dic(j2), "2 response arms")
+})

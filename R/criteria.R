@@ -818,8 +818,18 @@ print.tulpa_wbic <- function(x, digits = 2, ...) {
   # and falls through to the refusals below, which name what is missing.
   proc   <- tryCatch(.tulpa_response_process(object, caller),
                      error = function(e) NULL)
-  y      <- proc$y      %||% object[["y"]]
-  family <- proc$family %||% object[["family"]]
+  y      <- proc$y
+  family <- proc$family
+  arms   <- object[["responses"]]
+  if (is.null(proc) && is.list(arms) && length(arms) > 1L) {
+    refuse(sprintf(paste0("it has %d response arms, each with its own family ",
+                          "and dispersion, and no single response process"),
+                   length(arms)))
+  }
+  if (!is.character(family) || length(family) != 1L) {
+    refuse(paste0("its family is not a single built-in family name, so there ",
+                  "is no engine density to evaluate at the draws"))
+  }
   if (is.null(y)) refuse("it stores no response `$y`")
   if (inherits(object, "tulpa_categorical")) {
     # The class probabilities are a function of the parameter vector through
@@ -830,10 +840,6 @@ print.tulpa_wbic <- function(x, digits = 2, ...) {
       loglik = .categorical_loglik(object, theta),
       loglik_at_mean = as.numeric(
         .categorical_loglik(object, matrix(colMeans(theta), 1L)))))
-  }
-  if (!is.character(family) || length(family) != 1L) {
-    refuse(paste0("its family is not a single built-in family name, so there ",
-                  "is no engine density to evaluate at the draws"))
   }
   .seed_scoped(.DIAGNOSTIC_SEED$criteria)
   eta <- tryCatch(.tulpa_eta_draws(object, ndraws = ndraws),
