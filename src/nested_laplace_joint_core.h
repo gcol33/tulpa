@@ -193,8 +193,24 @@ inline int parse_joint_arms(
         // for the duration of the call.
         if (a.containsElementNamed("likelihood") && !Rf_isNull(a["likelihood"])) {
             Rcpp::XPtr<NestedLikelihood> lk(Rcpp::as<SEXP>(a["likelihood"]));
-            if (lk->spec == nullptr)
+            const LikelihoodSpec* spec = lk->spec;
+            if (spec == nullptr)
                 tulpa::stop("Arm %d: `likelihood` has a null spec.", {k + 1});
+            // abi_version is the spec's first field, so it is read at the same
+            // offset whatever layout the model package was compiled against;
+            // no other field is trusted until it matches.
+            if (spec->abi_version != TULPA_ABI_VERSION)
+                tulpa::stop("Arm %d: `likelihood` was compiled against tulpa ABI "
+                            "version %d, but tulpa is version %d. Reinstall the "
+                            "model package against this tulpa.",
+                            {k + 1, spec->abi_version, TULPA_ABI_VERSION});
+            if (spec->n_processes != 1)
+                tulpa::stop("Arm %d: `likelihood` declares %d linear predictors; "
+                            "the nested-Laplace arm fits one.",
+                            {k + 1, spec->n_processes});
+            if (spec->ll_double == nullptr || spec->eta_weights_fn == nullptr)
+                tulpa::stop("Arm %d: `likelihood` needs both ll_double and "
+                            "eta_weights_fn.", {k + 1});
             arms_out[k].spec          = lk->spec;
             arms_out[k].response_data = lk->response_data;
         }

@@ -211,3 +211,21 @@ test_that("occupancy predictive intervals reach nominal coverage", {
   expect_gte(mean(cov), 0.86)
   expect_lte(mean(cov), 0.99)
 })
+
+test_that("a model-supplied likelihood that breaks the arm contract is refused", {
+  load_cpp_fixture("nested_laplace_occupancy")
+  d <- sim_occu(5L, n_regions = 12L)
+  fit_broken <- function(broken) {
+    lik <- cpp_nested_laplace_test_broken_likelihood(
+      y = as.numeric(d$y), det_prob = as.numeric(d$det_prob), broken = broken)
+    tulpa_nested_laplace(
+      y = d$y, n_trials = rep(1L, d$n_sites), X = d$X,
+      prior = list(list(type = "iid", obs_idx = d$region,
+                        n_units = d$n_regions, sigma_grid = c(0.3, 0.6, 1.0))),
+      likelihood = lik, control = list(n_threads = 1L))
+  }
+  expect_error(fit_broken("no_weights"), "needs both ll_double and eta_weights_fn")
+  expect_error(fit_broken("no_value"), "needs both ll_double and eta_weights_fn")
+  expect_error(fit_broken("two_process"), "declares 2 linear predictors")
+  expect_error(fit_broken("abi"), "compiled against tulpa ABI version")
+})

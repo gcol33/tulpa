@@ -133,3 +133,22 @@ SEXP cpp_nested_laplace_test_occupancy_likelihood(Rcpp::NumericVector y,
 
     return Rcpp::XPtr<NestedLikelihood>(lk, true);
 }
+
+// The same bundle with one contract the nested door states broken:
+// "no_weights" drops eta_weights_fn, "no_value" drops ll_double, "two_process"
+// declares two linear predictors, "abi" stamps a spec compiled against another
+// ABI version.
+// [[Rcpp::export]]
+SEXP cpp_nested_laplace_test_broken_likelihood(Rcpp::NumericVector y,
+                                               Rcpp::NumericVector det_prob,
+                                               std::string broken) {
+    SEXP out = cpp_nested_laplace_test_occupancy_likelihood(y, det_prob);
+    Rcpp::XPtr<NestedLikelihood> lk(out);
+    auto* spec = const_cast<LikelihoodSpec*>(lk->spec);
+    if (broken == "no_weights") spec->eta_weights_fn = nullptr;
+    else if (broken == "no_value") spec->ll_double = nullptr;
+    else if (broken == "two_process") spec->n_processes = 2;
+    else if (broken == "abi") spec->abi_version = tulpa::TULPA_ABI_VERSION - 1;
+    else Rcpp::stop("unknown broken contract");
+    return out;
+}
