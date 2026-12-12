@@ -122,7 +122,9 @@ inline PGNegbinFn get_pg_negbin_fn() {
 // pg_negbin_spatial_gibbs: NB GLMM with iid RE + ICAR spatial.
 // Coefficient priors and returned beta / eta have the same NB2 convention.
 //   spatial_group       [N_obs] : 1-based spatial-unit index
-//   adj_row_ptr [n_spatial_units + 1], adj_col_idx [...] : CSR adjacency
+//   adj_row_ptr [n_spatial_units + 1], adj_col_idx [...] : CSR adjacency;
+//     adj_row_ptr holds 0-based offsets into adj_col_idx, and adj_col_idx
+//     holds 1-based neighbour unit indices (the R adjacency-list convention)
 //   n_neighbors [n_spatial_units]
 // ----------------------------------------------------------------------------
 typedef void (*PGNegbinSpatialFn)(

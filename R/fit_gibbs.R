@@ -432,9 +432,9 @@ dispatch_gibbs_spatial <- function(y, n_trials, X, re_group, n_re_groups,
       .pg_as_chain(do.call(cpp_pg_binomial_gibbs_gp, gp_args), "gp", X)
     }
   } else if (spatial_type %in% c("multiscale", "multiscale_gp")) {
-    # Both scales reuse the shared NNGP kriging conditional
-    # (tulpa::pg_nngp_conditional), so cov_type (exponential / Matern 3/2 / 5/2)
-    # is honoured exactly as in the single-scale sampler.
+    # Both scales take the single-scale sampler's NNGP step
+    # (tulpa::pg_nngp_scale_step), so cov_type (exponential / Matern 3/2 / 5/2)
+    # is honoured exactly as there.
     if (is.null(spatial$neighbor_info_local) ||
         is.null(spatial$neighbor_info_regional)) {
       stop("Spatial Gibbs (multiscale GP) needs a validated spatial_multiscale() ",

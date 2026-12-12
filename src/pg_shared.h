@@ -558,7 +558,9 @@ struct PgScaleState {
 inline PgScaleState pg_scale_state_init(double scale) {
   PgScaleState st;
   st.sigma = 1.0;
-  st.aux = 2.0 * scale * scale;  // prior mean of a ~ InvGamma(1/2, 1/scale^2)
+  // Any positive start serves: the prior InvGamma(1/2, 1/scale^2) on `a` has
+  // no mean, and the first update draws `a` from its full conditional.
+  st.aux = 2.0 * scale * scale;
   return st;
 }
 
