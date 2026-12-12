@@ -74,28 +74,49 @@ double update_tau_icar(
 // u = sigma * (sqrt(rho) * phi_scaled * scale_factor + sqrt(1-rho) * theta)
 // where phi_scaled is scaled ICAR and theta is iid N(0,1)
 
-// Update BYM2 spatial effects.
-// Writes the combined effect u for each spatial unit, and updates phi_scaled
-// and theta in place.
-void update_spatial_bym2(
-    const Rcpp::NumericVector& kappa,
-    const Rcpp::NumericVector& omega,
-    const Rcpp::NumericVector& offset,
-    const Rcpp::IntegerVector& group,
-    // The structured component's ICAR prior, carrying the per-node precision
-    // multipliers of the per-component BYM2 scaling beyond `scale_factor`
-    // (gcol33/tulpa#902).
-    const PgIcarPrior& prior,
-    Rcpp::NumericVector& phi_scaled,  // Input/output: structured component
-    Rcpp::NumericVector& theta,       // Input/output: unstructured component
-    double sigma_spatial,             // Total spatial SD
-    double rho,                       // Proportion of variance from structured component
-    double scale_factor,              // BYM2 scaling factor (from eigenvalues)
-    double beta0,                     // intercept the structured level shares
-    double prior_beta_sd,             // its prior SD (PgInterceptLevel)
-    Rcpp::NumericVector& u,           // out: combined spatial effect
-    double& removed_mean              // out: field level removed by centering phi
-);
+// The two BYM2 components (phi_scaled, theta) drawn JOINTLY from their
+// Polya-Gamma full conditional, given omega and everything outside the field.
+//
+// Each unit's data see only the sum a phi_j + c theta_j (a = sigma sqrt(rho) s,
+// c = sigma sqrt(1 - rho)), so the two components are aliased unit by unit and
+// a sweep that draws one given the other moves along that ridge in small steps.
+// The joint draw integrates theta out of each unit's Gaussian data factor,
+// draws phi from the resulting GMRF in one block, then theta | phi unit by unit
+// -- a draw from the joint conditional (Knorr-Held & Rue 2002; Rue & Held 2005,
+// Sect. 2.6 for the low-rank terms).
+//
+// phi's conditional precision is S + V V', S = diag(w) Q + diag(D) sparse and
+// V V' the rank-K part (the augmentation of a disconnected map, PgIcarPrior,
+// and the intercept factor along the field's mean, PgInterceptLevel), so one
+// sparse Cholesky of S and a K x K capacitance give the exact draw (Woodbury).
+// A component no observation reaches leaves S singular on its constant
+// direction; its units take the single-site sweep and the joint block is drawn
+// given them, which is again an exact Gibbs step.
+class PgBym2Field {
+ public:
+  PgBym2Field(const PgIcarPrior& prior, const Rcpp::IntegerVector& group,
+              const Rcpp::IntegerVector& n_trials);
+  ~PgBym2Field();
+  PgBym2Field(const PgBym2Field&) = delete;
+  PgBym2Field& operator=(const PgBym2Field&) = delete;
+
+  // Draws (phi_scaled, theta), centres phi_scaled and reports the field level
+  // the centring removed (`removed_mean`, to be absorbed into the intercept),
+  // and writes the combined effect u.
+  void update(const Rcpp::NumericVector& kappa,
+              const Rcpp::NumericVector& omega,
+              const Rcpp::NumericVector& offset,
+              const Rcpp::IntegerVector& group,
+              Rcpp::NumericVector& phi_scaled,
+              Rcpp::NumericVector& theta,
+              double sigma_spatial, double rho, double scale_factor,
+              double beta0, double prior_beta_sd,
+              Rcpp::NumericVector& u, double& removed_mean);
+
+ private:
+  struct Impl;
+  Impl* impl_;
+};
 
 // Log density of the continuous Beta prior on the mixing weight.
 double pg_bym2_rho_log_prior(double rho, double alpha, double beta);

@@ -73,6 +73,7 @@ Rcpp::List cpp_pg_binomial_gibbs_bym2(
   const std::vector<double> node_prec = tulpa::read_node_prec(
       node_prec_nullable, n_spatial_units, "cpp_pg_binomial_gibbs_bym2");
   const tulpa::PgIcarPrior icar(adj, tulpa::node_prec_ptr(node_prec));
+  tulpa::PgBym2Field field(icar, spatial_group, n);
 
   // Per-variant storage
   Rcpp::NumericMatrix phi_scaled_draws(n_save, n_spatial_units);
@@ -104,10 +105,9 @@ Rcpp::List cpp_pg_binomial_gibbs_bym2(
       C.offset[i] = C.X_beta[i] + C.re_contrib[i];
     });
     double bym2_removed = 0.0;
-    tulpa::update_spatial_bym2(C.kappa, C.omega, C.offset, spatial_group, icar,
-                               phi_scaled, theta, sigma_spatial, rho,
-                               scale_factor, C.beta[0], prior_beta_sd_value, u,
-                               bym2_removed);
+    field.update(C.kappa, C.omega, C.offset, spatial_group, phi_scaled, theta,
+                 sigma_spatial, rho, scale_factor, C.beta[0],
+                 prior_beta_sd_value, u, bym2_removed);
     // Absorb the field level removed by centering phi into the intercept so eta
     // is unchanged (posterior-invariant), and refresh the cached X_beta /
     // offset that the sigma and rho conditionals below read.

@@ -115,3 +115,58 @@ test_that("update_rho_bym2 linear term tracks the data-fit direction", {
   # linear term (the earlier behaviour) loses this data-fit direction entirely.
   expect_lt(rho_full, rho_quad)
 })
+
+test_that("BYM2 PG-Gibbs leaves the (sigma, rho) prior invariant with no trials", {
+  skip_if_not_slow()
+  # Zero trials everywhere: the stationary law is the prior, Beta(2, 3) on rho
+  # and the PC prior P(sigma > 1) = 0.1 on sigma. Half the map is one connected
+  # component, half a second one, so the units no observation reaches take the
+  # site sweep with the augmented prior.
+  g1 <- .chain_graph(6L)
+  adj <- c(g1$adj, lapply(g1$adj, function(v) v + 6L))
+  S <- 12L
+  N <- 24L
+  set.seed(5)
+  fit <- cpp_pg_binomial_gibbs_bym2(
+    y = integer(N), n = integer(N), X = matrix(1, N, 1),
+    re_group = integer(N), n_re_groups = 0L,
+    spatial_group = rep(seq_len(S), each = 2L), n_spatial_units = S,
+    adj_list = adj, n_neighbors = lengths(adj), scale_factor = 1,
+    n_iter = 60000L, n_warmup = 2000L, thin = 5L,
+    prior_sigma_spatial_U = 1, prior_sigma_spatial_alpha = 0.1,
+    prior_rho_alpha = 2, prior_rho_beta = 3, verbose = FALSE)
+  expect_lt(abs(mean(fit$rho) - 0.4), 0.03)
+  lambda <- -log(0.1)
+  expect_lt(abs(mean(fit$sigma_spatial < 1) - (1 - exp(-lambda))), 0.03)
+})
+
+test_that("BYM2 PG-Gibbs joint draw matches the site sweep's target", {
+  skip_if_not_slow()
+  # One connected map with data, an isolated observed unit and a two-unit island
+  # no observation reaches. Reference moments from a long run of a correct
+  # single-site sweep (phi given theta, then theta given phi, the level absorbed
+  # only after both): rho 0.311, sigma 1.935, intercept -0.316 (SEs ~0.002).
+  side <- 4L
+  idx <- function(r, c) (r - 1L) * side + c
+  nb <- vector("list", side^2)
+  for (r in 1:side) for (c in 1:side) {
+    v <- integer(0)
+    if (r > 1) v <- c(v, idx(r - 1L, c)); if (r < side) v <- c(v, idx(r + 1L, c))
+    if (c > 1) v <- c(v, idx(r, c - 1L)); if (c < side) v <- c(v, idx(r, c + 1L))
+    nb[[idx(r, c)]] <- v
+  }
+  J0 <- side^2
+  nb <- c(nb, list(integer(0)), list(J0 + 3L), list(J0 + 2L)); J <- J0 + 3L
+  set.seed(5)
+  unit <- rep(seq_len(J - 2L), each = 2L); N <- length(unit)
+  x <- rnorm(N); X <- cbind(1, x); ntr <- rep(6L, N)
+  y <- rbinom(N, ntr, plogis(-0.2 + 0.4 * x + rnorm(J)[unit]))
+  set.seed(11)
+  fit <- suppressMessages(cpp_pg_binomial_gibbs_bym2(
+    as.integer(y), ntr, X, rep(0L, N), 0L, as.integer(unit), J, nb,
+    lengths(nb), 1, n_iter = 60000L, n_warmup = 2000L, thin = 2L,
+    prior_beta_sd = 3, verbose = FALSE))
+  expect_lt(abs(mean(fit$rho) - 0.311), 0.03)
+  expect_lt(abs(mean(fit$sigma_spatial) - 1.935), 0.08)
+  expect_lt(abs(mean(fit$beta[, 1]) - (-0.316)), 0.03)
+})

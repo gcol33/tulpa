@@ -5,6 +5,8 @@
 #include "bym2_mixing.h"
 #include "pg_spatial.h"
 #include "pg_shared.h"
+#include "sparse_hessian.h"   // SparseHessianBuilder, SparseCholeskySolver
+#include "small_dense_sym.h"  // SmallChol
 #include <Rcpp.h>
 #include <cmath>
 #include <vector>
@@ -137,12 +139,93 @@ double update_tau_icar(
 //   rho is proportion of variance from structured component
 //   scale_factor is computed from eigenvalues of Q
 
-void update_spatial_bym2(
+struct PgBym2Field::Impl {
+  const PgIcarPrior& prior;
+  int J = 0, K = 0;
+  std::vector<int> local;       // unit -> index in the joint block, -1: swept
+  std::vector<int> block;       // joint-block index -> unit
+  std::vector<int> swept;       // units of components no observation reaches
+  std::vector<char> comp_data;  // per component: reached by an observation
+  std::vector<int> comp_block;  // component -> column of V, -1: swept
+  int K_block = 0;
+  SparseHessianBuilder S;
+  std::vector<int> diag_slot;
+  std::vector<int> edge_slot;   // per adjacency entry (row-major CSR), -1: upper
+  SparseCholeskySolver solver;
+
+  Impl(const PgIcarPrior& p, const IntegerVector& group,
+       const IntegerVector& n_trials) : prior(p) {
+    const PgAdjacency& adj = prior.adj;
+    J = adj.n;
+    K = adj.n_components;
+    comp_data.assign(K, 0);
+    for (R_xlen_t i = 0; i < group.size(); ++i) {
+      if (n_trials[i] > 0) comp_data[adj.component[group[i] - 1]] = 1;
+    }
+    comp_block.assign(K, -1);
+    for (int c = 0; c < K; ++c) if (comp_data[c]) comp_block[c] = K_block++;
+    local.assign(J, -1);
+    for (int j = 0; j < J; ++j) {
+      if (comp_data[adj.component[j]]) {
+        local[j] = static_cast<int>(block.size());
+        block.push_back(j);
+      } else {
+        swept.push_back(j);
+      }
+    }
+    const int n1 = static_cast<int>(block.size());
+    std::vector<std::pair<int, int>> pattern;
+    for (int k = 0; k < n1; ++k) pattern.push_back({k, k});
+    for (int k = 0; k < n1; ++k) {
+      const int j = block[k];
+      for (int e = adj.row_ptr[j]; e < adj.row_ptr[j + 1]; ++e) {
+        const int l = local[adj.col_idx[e]];
+        if (l < k) pattern.push_back({k, l});
+      }
+    }
+    S.init(n1, pattern);
+    diag_slot.resize(n1);
+    for (int k = 0; k < n1; ++k) diag_slot[k] = S.lookup(k, k);
+    edge_slot.assign(adj.col_idx.size(), -1);
+    for (int k = 0; k < n1; ++k) {
+      const int j = block[k];
+      for (int e = adj.row_ptr[j]; e < adj.row_ptr[j + 1]; ++e) {
+        const int l = local[adj.col_idx[e]];
+        if (l < k) edge_slot[e] = S.lookup(k, l);
+      }
+    }
+  }
+
+  // G with R = U G U', U = [1_c]: the augmentation diag(w_c / J_c) - w w' / W
+  // of a disconnected map and kappa 1 1', the intercept factor along the
+  // field's sum. Row-major K x K.
+  std::vector<double> low_rank(double kappa) const {
+    std::vector<double> G(static_cast<size_t>(K) * K, kappa);
+    if (prior.augmented) {
+      std::vector<double> wc(K, 1.0);
+      for (int j = 0; j < J; ++j) wc[prior.adj.component[j]] = prior.weight(j);
+      for (int c = 0; c < K; ++c) {
+        G[static_cast<size_t>(c) * K + c] += wc[c] / prior.comp_size[c];
+        for (int d = 0; d < K; ++d) {
+          G[static_cast<size_t>(c) * K + d] -= wc[c] * wc[d] / prior.W;
+        }
+      }
+    }
+    return G;
+  }
+};
+
+PgBym2Field::PgBym2Field(const PgIcarPrior& prior, const IntegerVector& group,
+                         const IntegerVector& n_trials)
+    : impl_(new Impl(prior, group, n_trials)) {}
+
+PgBym2Field::~PgBym2Field() { delete impl_; }
+
+void PgBym2Field::update(
     const NumericVector& kappa,
     const NumericVector& omega,
     const NumericVector& offset,
     const IntegerVector& group,
-    const PgIcarPrior& prior,
     NumericVector& phi_scaled,
     NumericVector& theta,
     double sigma_spatial,
@@ -153,90 +236,159 @@ void update_spatial_bym2(
     NumericVector& u,
     double& removed_mean
 ) {
+  Impl& m = *impl_;
+  const PgIcarPrior& prior = m.prior;
   const PgAdjacency& adj = prior.adj;
   const int N = kappa.size();
-  const int J = adj.n;
+  const int J = m.J, K = m.K;
 
-  const double sqrt_rho = bym2_sd_structured(rho);
-  const double sqrt_1_rho = bym2_sd_unstructured(rho);
+  // a: the structured component's load, c: the unstructured one's.
+  const double a = sigma_spatial * bym2_sd_structured(rho) * scale_factor;
+  const double c = sigma_spatial * bym2_sd_unstructured(rho);
+  const double inv_sd2 = 1.0 / (prior_beta_sd * prior_beta_sd);
+  const double g = a / J;  // the intercept factor reads b + g 1' phi
 
-  std::vector<double> sum_omega(J, 0.0), sum_resid(J, 0.0);
-  std::vector<double> work_offset(N);
-
-  // Residual for the phi_scaled update removes only theta's contribution (the
-  // OTHER component); removing phi's own contribution too biases the
-  // conditional mean toward zero.
-  for (int i = 0; i < N; i++) {
-    const int g = group[i] - 1;
-    work_offset[i] = offset[i] + sigma_spatial * sqrt_1_rho * theta[g];
-  }
+  // Per-unit Polya-Gamma aggregates against the non-field offset.
+  std::vector<double> W(J, 0.0), R(J, 0.0);
   pg_accumulate_stats(N, group.begin(), J, omega.begin(), kappa.begin(),
-                      work_offset.data(), sum_omega.data(), sum_resid.data());
+                      offset.begin(), W.data(), R.data());
 
-  // Update phi_scaled (structured component with ICAR prior). phi_scaled has
-  // unit marginal variance, so the ICAR precision is 1.
-  const double coef = sigma_spatial * sqrt_rho * scale_factor;
-  PgInterceptLevel level(beta0, 0.0, prior_beta_sd, coef,
-                         phi_scaled.begin(), J);
-  PgIcarSweep sweep(prior, phi_scaled.begin());
-  for (int j = 0; j < J; j++) {
-    double neighbor_sum = 0.0;
-    for (int e = adj.row_ptr[j]; e < adj.row_ptr[j + 1]; e++) {
-      neighbor_sum += phi_scaled[adj.col_idx[e]];
+  // Units of components no observation reaches: the single-site sweep, theta
+  // carries no data there so the conditional is the prior's and the level's.
+  if (!m.swept.empty()) {
+    PgInterceptLevel level(beta0, 0.0, prior_beta_sd, a, phi_scaled.begin(), J);
+    PgIcarSweep sweep(prior, phi_scaled.begin());
+    for (int j : m.swept) {
+      double nb = 0.0;
+      for (int e = adj.row_ptr[j]; e < adj.row_ptr[j + 1]; e++) {
+        nb += phi_scaled[adj.col_idx[e]];
+      }
+      double prec = 0.0, num = 0.0;
+      sweep.site(j, phi_scaled[j], nb, 1.0, prec, num);
+      level.add(phi_scaled[j], prec, num);
+      const double x_new = R::rnorm(num / prec, std::sqrt(1.0 / prec));
+      level.moved(phi_scaled[j], x_new);
+      sweep.moved(j, phi_scaled[j], x_new);
+      phi_scaled[j] = x_new;
+    }
+  }
+
+  // The joint block, given the swept units.
+  const int n1 = static_cast<int>(m.block.size());
+  if (n1 > 0) {
+    const std::vector<double> G = m.low_rank(g * g * inv_sd2);
+    std::vector<double> comp_sum(K, 0.0);
+    for (int j : m.swept) comp_sum[adj.component[j]] += phi_scaled[j];
+
+    // theta integrated out of unit j's factor exp(-W (a x + c t)^2 / 2 +
+    // R (a x + c t) - t^2 / 2): precision W a^2 / (1 + W c^2) and linear term
+    // R a / (1 + W c^2) on x.
+    m.S.zero();
+    std::vector<double> h(n1);
+    for (int k = 0; k < n1; ++k) {
+      const int j = m.block[k];
+      const double shrink = 1.0 / (1.0 + W[j] * c * c);
+      m.S.values[m.diag_slot[k]] +=
+          prior.weight(j) * adj.degree(j) + W[j] * a * a * shrink;
+      for (int e = adj.row_ptr[j]; e < adj.row_ptr[j + 1]; e++) {
+        if (m.edge_slot[e] >= 0) m.S.values[m.edge_slot[e]] -= prior.weight(j);
+      }
+      // The intercept factor's linear term and the low-rank coupling to the
+      // swept components' sums.
+      const int cj = adj.component[j];
+      double cross = 0.0;
+      for (int f = 0; f < K; ++f) {
+        if (!m.comp_data[f]) cross += G[static_cast<size_t>(cj) * K + f] * comp_sum[f];
+      }
+      h[k] = R[j] * a * shrink - g * beta0 * inv_sd2 - cross;
+    }
+    cholmod_sparse A = m.S.as_cholmod(nullptr);
+    m.solver.ensure_analyzed(&A, m.S.pattern_generation);
+    if (!m.solver.factorize(&A)) {
+      tulpa::stop("The BYM2 structured component's joint conditional precision "
+                  "is not positive definite.");
     }
 
-    // A node's row of the ICAR precision carries its component's multiplier,
-    // and an island's augmented row is the unit structured variance the
-    // per-component scaling gives it (PgIcarPrior).
-    double prior_prec = 0.0, prior_num = 0.0;
-    sweep.site(j, phi_scaled[j], neighbor_sum, 1.0, prior_prec, prior_num);
-    const double data_prec = sum_omega[j] * coef * coef;
+    // V = U_block F with G_block = F F' (G restricted to the components the
+    // block holds is positive definite: kappa > 0 covers the constant
+    // direction the augmentation leaves free).
+    const int Kb = m.K_block;
+    std::vector<double> Gb(static_cast<size_t>(Kb) * Kb);
+    std::vector<int> comps;
+    for (int cc = 0; cc < K; ++cc) if (m.comp_data[cc]) comps.push_back(cc);
+    for (int r1 = 0; r1 < Kb; ++r1)
+      for (int r2 = 0; r2 < Kb; ++r2)
+        Gb[static_cast<size_t>(r1) * Kb + r2] =
+            G[static_cast<size_t>(comps[r1]) * K + comps[r2]];
+    SmallChol F;
+    F.factor(Gb, Kb);
+    if (!F.ok) {
+      tulpa::stop("The BYM2 field's low-rank prior term is not positive definite.");
+    }
+    std::vector<double> V(static_cast<size_t>(n1) * Kb, 0.0);  // column-major
+    for (int k = 0; k < n1; ++k) {
+      const int col = m.comp_block[adj.component[m.block[k]]];
+      for (int q = 0; q <= col; ++q) {
+        V[static_cast<size_t>(q) * n1 + k] = F.L[static_cast<size_t>(col) * Kb + q];
+      }
+    }
 
-    double post_prec = prior_prec + data_prec;
-    double post_mean_num = prior_num + sum_resid[j] * coef;
-    level.add(phi_scaled[j], post_prec, post_mean_num);
+    // xS ~ N(S^-1 h, S^-1); the Woodbury step below turns it into a draw from
+    // N(P^-1 h, P^-1), P = S + V V':
+    //   y = xS - S^-1 V M^-1 (V' xS + z),  M = I + V' S^-1 V,  z ~ N(0, I).
+    std::vector<double> mean(n1), eps(n1), xs(n1), SV(static_cast<size_t>(n1) * Kb);
+    for (int k = 0; k < n1; ++k) eps[k] = R::rnorm(0.0, 1.0);
+    if (!m.solver.solve(h.data(), mean.data(), n1) ||
+        !m.solver.apply_inv_chol_factor(eps.data(), xs.data(), n1, 1) ||
+        !m.solver.solve(V.data(), SV.data(), n1, Kb)) {
+      tulpa::stop("The BYM2 structured component's joint draw solve failed.");
+    }
+    for (int k = 0; k < n1; ++k) xs[k] += mean[k];
+    std::vector<double> M(static_cast<size_t>(Kb) * Kb, 0.0), rhs(Kb), t(Kb);
+    for (int q1 = 0; q1 < Kb; ++q1) {
+      double vx = 0.0;
+      for (int k = 0; k < n1; ++k) vx += V[static_cast<size_t>(q1) * n1 + k] * xs[k];
+      rhs[q1] = vx + R::rnorm(0.0, 1.0);
+      for (int q2 = 0; q2 < Kb; ++q2) {
+        double s = 0.0;
+        for (int k = 0; k < n1; ++k) {
+          s += V[static_cast<size_t>(q1) * n1 + k] * SV[static_cast<size_t>(q2) * n1 + k];
+        }
+        M[static_cast<size_t>(q1) * Kb + q2] = s + (q1 == q2 ? 1.0 : 0.0);
+      }
+    }
+    SmallChol Mf;
+    Mf.factor(M, Kb);
+    if (!Mf.ok) tulpa::stop("The BYM2 joint draw's capacitance is not positive definite.");
+    Mf.solve(rhs.data(), t.data());
+    for (int k = 0; k < n1; ++k) {
+      double corr = 0.0;
+      for (int q = 0; q < Kb; ++q) corr += SV[static_cast<size_t>(q) * n1 + k] * t[q];
+      const double x = xs[k] - corr;
+      if (!std::isfinite(x)) {
+        tulpa::stop("The BYM2 structured component's joint draw is not finite.");
+      }
+      phi_scaled[m.block[k]] = x;
+    }
+  }
 
-    const double x_new =
-        R::rnorm(post_mean_num / post_prec, std::sqrt(1.0 / post_prec));
-    level.moved(phi_scaled[j], x_new);
-    sweep.moved(j, phi_scaled[j], x_new);
-    phi_scaled[j] = x_new;
+  // theta | phi, unit by unit: precision 1 + W c^2, linear term c (R - W a x).
+  for (int j = 0; j < J; j++) {
+    const double prec = 1.0 + W[j] * c * c;
+    const double num = c * (R[j] - W[j] * a * phi_scaled[j]);
+    theta[j] = R::rnorm(num / prec, std::sqrt(1.0 / prec));
   }
 
   // Centre phi_scaled (sum-to-zero on the structured component) and report the
-  // field level removed from u_j = sigma*(sqrt_rho*phi_scaled_j*scale + ...),
-  // so the caller can absorb it into the intercept -- eta is then unchanged.
+  // field level removed from u, so the caller can absorb it into the intercept
+  // -- eta is then unchanged (PgInterceptLevel: a map onto a representative).
   double mean_phi = 0.0;
   for (int j = 0; j < J; j++) mean_phi += phi_scaled[j];
   mean_phi /= J;
   for (int j = 0; j < J; j++) phi_scaled[j] -= mean_phi;
-  removed_mean = sigma_spatial * sqrt_rho * scale_factor * mean_phi;
+  removed_mean = a * mean_phi;
 
-  // Residual for the theta update removes only phi's contribution.
-  for (int i = 0; i < N; i++) {
-    const int g = group[i] - 1;
-    work_offset[i] = offset[i] +
-        sigma_spatial * sqrt_rho * phi_scaled[g] * scale_factor;
-  }
-  pg_accumulate_stats(N, group.begin(), J, omega.begin(), kappa.begin(),
-                      work_offset.data(), sum_omega.data(), sum_resid.data());
-
-  // Update theta (unstructured component with N(0,1) prior)
-  for (int j = 0; j < J; j++) {
-    const double coef = sigma_spatial * sqrt_1_rho;
-    const double prior_prec = 1.0;
-    const double data_prec = sum_omega[j] * coef * coef;
-
-    const double post_prec = prior_prec + data_prec;
-    const double post_mean_num = sum_resid[j] * coef;
-
-    theta[j] = R::rnorm(post_mean_num / post_prec, std::sqrt(1.0 / post_prec));
-  }
-
-  for (int j = 0; j < J; j++) {
-    u[j] = sigma_spatial * (sqrt_rho * phi_scaled[j] * scale_factor +
-                            sqrt_1_rho * theta[j]);
-  }
+  for (int j = 0; j < J; j++) u[j] = a * phi_scaled[j] + c * theta[j];
 }
 
 // Continuous Beta-prior mixing-weight conditional, sampled on logit(rho).
