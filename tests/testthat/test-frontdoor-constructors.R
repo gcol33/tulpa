@@ -78,7 +78,10 @@ test_that("spatial_svc() builds NNGP and HSGP variants and validates knobs", {
 
   expect_error(spatial_svc(~ lon, terms = 1L), "exactly 2")
   expect_error(spatial_svc(~ lon + lat, terms = TRUE), "formula, integer")
-  expect_error(spatial_svc(~ lon + lat, terms = 1L, nn = 0), "positive")
+  for (nn in c(0, 1.5)) {
+    expect_error(spatial_svc(~ lon + lat, terms = 1L, nn = nn),
+                 "`nn` must be a single whole number >= 1")
+  }
   expect_error(spatial_svc(~ lon + lat, terms = 1L, approx = "hsgp", m = 2),
                "between 3 and 50")
   expect_error(

@@ -21,13 +21,14 @@ test_that("select_main_params strips 1- and 2-index latent names, keeps scalars"
 # --- #233: sim diagnostics error rather than fabricate on unresolved obs -----
 
 test_that(".resolve_obs errors when the response cannot be found", {
-  fake <- structure(list(y = NULL, .internal = list(fit_args = list(y = NULL))),
-                    class = "tulpa_fit")
-  expect_error(tulpa:::.resolve_obs(fake), "observed response")
-  # and resolves an explicit argument / the stored response
-  expect_equal(tulpa:::.resolve_obs(fake, observed = c(1, 0, 1)), c(1, 0, 1))
+  resolve <- function(x, observed = NULL)
+    tulpa:::.resolve_obs(x, observed, "pit_residuals()")
+  fake <- structure(list(family = "poisson"), class = "tulpa_fit")
+  expect_error(resolve(fake), "observed response")
   fake$y <- c(2, 3)
-  expect_equal(tulpa:::.resolve_obs(fake), c(2, 3))
+  expect_equal(resolve(fake), c(2, 3))
+  expect_equal(resolve(fake, c(1, 0)), c(1, 0))
+  expect_equal(resolve(list(y = 3)), 3)
 })
 
 skip_on_cran_budget()

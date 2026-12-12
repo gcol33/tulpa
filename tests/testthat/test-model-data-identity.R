@@ -1,6 +1,5 @@
-# A ModelData cache key has to tell apart objects built in different DLLs: each
-# DLL compiling <tulpa/model_data.h> draws unique_id from its own counter, so
-# the first ModelData of every DLL carries the same id.
+# A linker can share an inline static counter across libraries. Independent
+# counters can issue the same id, distinguished by the counter address.
 
 test_that("ModelData built in two DLLs never share a cache key", {
   skip_on_cran_budget()
@@ -13,11 +12,12 @@ test_that("ModelData built in two DLLs never share a cache key", {
     withr::with_envvar(c(PKG_CPPFLAGS = paste0('-I"', include, '"')),
       Rcpp::sourceCpp(test_path("cpp", "model_data_identity.cpp"), env = env,
         cacheDir = file.path(tempdir(), dir)))
-    env$cpp_test_model_data_identity()
+    env$cpp_test_model_data_identity
   }
   a <- build("tulpa-model-data-identity-a")
   b <- build("tulpa-model-data-identity-b")
-  expect_true(a$copy_keeps_key)
-  expect_true(b$copy_keeps_key)
-  expect_false(identical(a$domain, b$domain))
+  records <- list(a(), b(), a(), b())
+  expect_true(all(vapply(records, `[[`, logical(1), "copy_keeps_key")))
+  keys <- lapply(records, `[`, c("domain", "id"))
+  expect_identical(anyDuplicated(keys), 0L)
 })
