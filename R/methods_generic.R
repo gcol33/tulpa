@@ -536,6 +536,15 @@
   list(mean = ex$mean[cols], sd = ex$sd[cols])
 }
 
+# A point estimate supplies no uncertainty. All columns have one entry per
+# coefficient, including on a model containing only latent effects.
+.fixed_point_table <- function(term, estimate = rep(NA_real_, length(term))) {
+  missing <- rep(NA_real_, length(term))
+  data.frame(term = term, estimate = estimate, std.error = missing,
+             conf.low = missing, conf.high = missing,
+             row.names = NULL, stringsAsFactors = FALSE)
+}
+
 # Fixed-effect coefficient table (estimate, std.error, conf.low, conf.high),
 # normalized across posterior shapes. The single source the coefficient-facing
 # methods (summary, coef, confint, vcov, tidy) read from.
@@ -613,11 +622,7 @@
               else rep(1, n_cell)
     ok  <- .nested_converged_cells(object, n_cell) &
            is.finite(w_all) & w_all > 0
-    tab <- data.frame(
-      term = nm, estimate = NA_real_,
-      std.error = NA_real_, conf.low = NA_real_, conf.high = NA_real_,
-      row.names = NULL, stringsAsFactors = FALSE
-    )
+    tab <- .fixed_point_table(nm)
     if (!any(ok)) {
       attr(tab, "interval_declined") <- "not_converged"
       return(tab)
@@ -681,11 +686,7 @@
     est <- as.numeric(object$means)
     nm  <- object$param_names %||% names(object$means) %||%
       paste0("param", seq_along(est))
-    return(data.frame(
-      term = nm[seq_along(est)], estimate = est,
-      std.error = NA_real_, conf.low = NA_real_, conf.high = NA_real_,
-      row.names = NULL, stringsAsFactors = FALSE
-    ))
+    return(.fixed_point_table(nm[seq_along(est)], est))
   }
 
   stop("Cannot summarize this tulpa_fit: it carries no $draws, $mode/$H_beta, ",

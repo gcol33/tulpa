@@ -315,7 +315,10 @@
     if (type %in% c("spde", "hsgp", "hsgp_mo") && !is.null(arm_n_obs) &&
         (!.valid_integer_vector(p$n_obs_per_arm) ||
          !identical(unname(as.integer(p$n_obs_per_arm)), unname(arm_n_obs)))) {
-        stop("Block ", block_index, ": n_obs_per_arm must match the response row counts.",
+        stop("Block ", block_index, " (", type, "): n_obs_per_arm (",
+             paste(p$n_obs_per_arm, collapse = ", "),
+             ") must match the response row counts (",
+             paste(arm_n_obs, collapse = ", "), ").",
              call. = FALSE)
     }
     if (type %in% .NL_PROJECTABLE_AREAL) {

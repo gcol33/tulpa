@@ -116,7 +116,7 @@ test_that("HSGP rejects mismatched basis dimensions", {
     cbind(sigma2 = c(1), lengthscale = c(1)),
     n_trials = rep(1L, N),
     family = "binomial"),
-    "N_k [(]24[)] != arm.N [(]25[)]"
+    "hsgp.*n_obs_per_arm [(]24[)] must match the response row counts [(]25[)]"
   )
 
   expect_error(

@@ -1,5 +1,8 @@
 # tulpa 0.8.0
 
+* For models with only latent factors, `coef()` returns an empty vector and
+  `confint()` returns a two-column matrix with zero rows.
+
 * Inline fields use the specified offsets, weights and priors. Spatial and
   temporal terms can share a fit. Grouped temporal priors retain each series.
 * Joint models apply field coefficients to coupled covariance blocks.
