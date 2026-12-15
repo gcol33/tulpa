@@ -110,17 +110,7 @@
   nz
 }
 
-# The Gaussian moments of the linear predictors of arms `ks` in each cell of
-# the outer grid: `mu[[a]]` (cells x rows) is arm `ks[a]`'s predictor at the
-# cell's latent centre, and with `cov = TRUE` `var[[a]]` its variance (the
-# cell's latent covariance through the loadings, a new group's `sigma_re^2`,
-# a block's prediction residual) and, for two arms over the same rows,
-# `cross` the covariance of the two predictors row by row. `nds[[a]]` holds
-# the new rows of arm `ks[a]` (`.joint_predict_newdata()`), or NULL for the
-# arm's fitted rows. Rows of a cell carrying no weight are NA; `on` lists the
-# cells that carry it.
-#' @keywords internal
-.joint_arm_moments <- function(object, ks, nds, cov) {
+.joint_predict_design <- function(object, ks, nds, on) {
   arm_names <- names(object$responses) %||%
     paste0("arm", seq_along(object$responses))
   inp <- .joint_eta_inputs(object)
@@ -131,10 +121,7 @@
     }
   }
   args <- .joint_eta_kernel_args(inp)
-  w <- as.numeric(object$weights)
-  modes <- .nested_grid_latent_means(object)
-  on <- which(is.finite(w) & w > 0 & is.finite(rowSums(modes)))
-  n_x <- ncol(modes)
+  n_x <- ncol(object$modes)
   ld <- lapply(ks, function(k) {
     l <- cpp_joint_arm_loadings(
       arms_list = args$arms_list, copy_arms = args$copy_arms,
@@ -151,6 +138,32 @@
   extra <- lapply(seq_along(ks), function(a) {
     if (is.null(nds[[a]])) 0 else .joint_predict_new_groups(object, ks[a], nds[[a]])$var
   })
+  list(ld = ld, n = n, extra = extra)
+}
+
+.joint_loading_matrix <- function(L, n, n_x) {
+  Matrix::sparseMatrix(i = L$i, j = L$j, x = L$x, dims = c(n, n_x))
+}
+
+# The Gaussian moments of the linear predictors of arms `ks` in each cell of
+# the outer grid: `mu[[a]]` (cells x rows) is arm `ks[a]`'s predictor at the
+# cell's latent centre, and with `cov = TRUE` `var[[a]]` its variance (the
+# cell's latent covariance through the loadings, a new group's `sigma_re^2`,
+# a block's prediction residual) and, for two arms over the same rows,
+# `cross` the covariance of the two predictors row by row. `nds[[a]]` holds
+# the new rows of arm `ks[a]` (`.joint_predict_newdata()`), or NULL for the
+# arm's fitted rows. Rows of a cell carrying no weight are NA; `on` lists the
+# cells that carry it.
+#' @keywords internal
+.joint_arm_moments <- function(object, ks, nds, cov) {
+  w <- as.numeric(object$weights)
+  modes <- .nested_grid_latent_means(object)
+  on <- which(is.finite(w) & w > 0 & is.finite(rowSums(modes)))
+  n_x <- ncol(modes)
+  design <- .joint_predict_design(object, ks, nds, on)
+  ld <- design$ld
+  n <- design$n
+  extra <- design$extra
   cov_src <- if (cov) .joint_predict_cov_source(object, n_x)
   mu <- lapply(n, function(m) matrix(NA_real_, nrow(modes), m))
   vv <- if (cov) mu
@@ -160,7 +173,7 @@
     j <- on[c]
     A <- lapply(seq_along(ks), function(a) {
       L <- ld[[a]]$loadings[[c]]
-      Matrix::sparseMatrix(i = L$i, j = L$j, x = L$x, dims = c(n[a], n_x))
+      .joint_loading_matrix(L, n[a], n_x)
     })
     for (a in seq_along(ks)) {
       mu[[a]][j, ] <- ld[[a]]$offset + as.numeric(A[[a]] %*% modes[j, ])
@@ -191,9 +204,16 @@
                                  arm_names[1L])
     nds <- list(nd, .joint_predict_zi_newdata(object, newdata, nd$n))
   }
+  draws <- .joint_predict_draws(object, 1:2, nds, S)
+  if (!is.null(draws)) {
+    eta <- draws[[1L]]
+    attr(eta, "logit_zi") <- draws[[2L]]
+    return(eta)
+  }
   dr <- .joint_zi_draws(.joint_arm_moments(object, c(1L, 2L), nds, cov = TRUE),
                         S)
   eta <- dr$eta
+  attr(eta, "marginal_only") <- c("linear predictor", "zero-inflation logit")
   attr(eta, "logit_zi") <- dr$logit_zi
   attr(eta, "cells") <- dr$cells
   eta
@@ -203,7 +223,7 @@
 # moments (`.joint_arm_moments()` over the count and the zero arm): each draw
 # picks a cell by its outer weight, and each row's (count predictor,
 # structural-zero logit) is the bivariate Gaussian of that cell. Rows of one
-# draw are independent given the cell, as on every grid draw of a predictor.
+# draw are independent given the cell.
 #' @keywords internal
 .joint_zi_draws <- function(mom, S) {
   on <- mom$on
@@ -652,4 +672,67 @@
   Ck <- tryCatch(.spd_inverse(H[[j]]), error = function(e) NULL)
   if (is.null(Ck) || nrow(Ck) != q) return(NULL)
   Ck
+}
+
+# Each replicate uses one constrained latent vector for all rows and arms.
+# Registry fits can reconstruct a precision at the selected cells from
+# their solve record. A fixed-only model needs just its curvature block.
+.joint_predict_draws <- function(object, ks, nds, S) {
+  if (is.null(object$eta_layout) || !is.matrix(object$modes)) return(NULL)
+  nx <- ncol(object$modes)
+  w <- as.numeric(object$weights)
+  w[!is.finite(w)] <- 0
+  cells <- .nl_mixture_cells(w, seq_along(w), S)$row_cells
+  need <- sort(unique(cells))
+  stored <- is.list(object$Q_csc_x_per_grid) &&
+    all(lengths(object$Q_csc_x_per_grid[need]) > 0L)
+  rec <- if (stored) list(door = "stored") else object$field_solve
+  if (is.null(object$responses)) {
+    if (!identical(object$field_solve$door, "multi")) return(NULL)
+    a <- object$field_solve$args
+    a$X <- object$model_matrix
+    a$y <- object$y
+    object$responses <- list(.nl_registry_arm(a))
+  }
+  if (!is.null(rec)) {
+    src <- list(solve = rec, modes = object$modes, theta = as.matrix(object$theta_grid))
+    sol <- .field_cell_solve(object, src, need)
+  } else {
+    covs <- lapply(need, function(j) .joint_predict_block_cov(object, j, nx))
+    if (any(vapply(covs, is.null, TRUE))) return(NULL)
+  }
+  design <- .joint_predict_design(object, ks, nds, need)
+  centres <- .nested_grid_latent_means(object)
+  means <- if (length(ks) == 1L) .nested_grid_eta_means(object)
+  groups <- split(seq_len(S), factor(cells, levels = need))
+  out <- lapply(design$n, function(n) matrix(0, S, n))
+  marginal <- FALSE
+  for (j in seq_along(need)) {
+    k <- need[j]
+    rows <- groups[[j]]
+    m <- length(rows)
+    Z <- if (!is.null(rec)) {
+      .joint_draw_cell(sol$Q_p[[j]], sol$Q_i[[j]], sol$Q_x[[j]], nx,
+                       .inner_constraint_cell(sol$constraint, j), m)
+    } else {
+      crossprod(chol(covs[[j]]), matrix(stats::rnorm(nx * m), nx))
+    }
+    for (a in seq_along(ks)) {
+      ld <- design$ld[[a]]
+      L <- ld$loadings[[j]]
+      A <- .joint_loading_matrix(L, design$n[a], nx)
+      mu <- if (!is.null(means)) means[k, ] else
+        ld$offset + as.numeric(A %*% centres[k, ])
+      eta <- as.matrix(A %*% Z) + mu
+      residual <- (L$residual %||% 0) + design$extra[[a]]
+      if (any(residual > 0)) {
+        eta <- eta + sqrt(pmax(residual, 0)) * matrix(stats::rnorm(length(eta)), nrow(eta))
+        marginal <- TRUE
+      }
+      out[[a]][rows, ] <- t(eta)
+    }
+  }
+  attr(out[[1L]], "cells") <- cells
+  if (marginal) attr(out[[1L]], "marginal_only") <- "prediction residuals at new rows"
+  out
 }

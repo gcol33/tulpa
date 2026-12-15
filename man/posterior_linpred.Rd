@@ -57,9 +57,10 @@ On a nested-Laplace fit the posterior of each \code{eta_i} is the grid mixture
 reports its exact mean, SD and quantiles. A fit run with
 \code{control$fitted_var = FALSE} carries no within-cell variance, and its summary
 reports the mixture mean alone (\code{source = "mode"}, \code{sd} and bounds \code{NA}).
-Every other fit summarizes its draws.
+Every other fit summarizes its draws. The \code{marginal_only} attribute on
+draws names quantities available only as row marginals.
 
-For a \code{factors =} fit, each training draw combines the coefficients,
+For a \verb{factors =} fit, each training draw combines the coefficients,
 loadings and site scores from the same posterior draw. Predictions at
 \code{newdata} use the fixed effects for each response level.
 

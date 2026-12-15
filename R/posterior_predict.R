@@ -391,7 +391,8 @@
   if (!is.null(rd)) return(rd)
   b <- .tulpa_re_point(object, n_re)
   if (is.null(b)) return(NULL)
-  matrix(b, nrow(beta), n_re, byrow = TRUE)
+  structure(matrix(b, nrow(beta), n_re, byrow = TRUE),
+            marginal_only = "random effects (point estimates)")
 }
 
 # Where a fit's in-sample linear predictor comes from.
@@ -896,6 +897,7 @@
     }
   }
 
+  attr(eta, "marginal_only") <- c(attr(eta, "marginal_only"), attr(rd, "marginal_only"))
   if (!is.null(object[["phi_summary"]]) || !is.null(object[["phi_draws"]])) {
     attr(eta, "draw_rows") <- keep
   }
@@ -927,6 +929,7 @@
       !is.null(object$spatial_effects) && !is.null(object$spatial$A)) {
     eta <- sweep(eta, 2,
                  as.numeric(object$spatial$A %*% object$spatial_effects), "+")
+    if (!point) attr(eta, "marginal_only") <- "SPDE field (point estimate)"
   } else if (!is.null(object$spatial) && !is.null(object$mode)) {
     # Conditional-Laplace areal fit (icar / car / car_proper / bym2): the
     # field's raw latent is the block of the fit's own mode after the fixed
@@ -938,6 +941,7 @@
     lf <- .laplace_areal_field(object, n_obs)
     if (!is.null(lf)) {
       eta <- sweep(eta, 2, as.numeric(lf$design$Z_field %*% lf$u), "+")
+      if (!point) attr(eta, "marginal_only") <- "areal field (point estimate)"
     }
   } else if (is.matrix(object$draws) &&
              (!is.null(object$spatial) || !is.null(object$temporal))) {
@@ -956,6 +960,7 @@
     # multi-block driver behind these fits carries no single-cell
     # `fitted_eta` for `.tulpa_linpred_source()` to read (gcol33/tulpa#795).
     eta <- sweep(eta, 2, object$field_eta_contrib, "+")
+    if (!point) attr(eta, "marginal_only") <- "field (posterior mean)"
   }
   eta
 }
@@ -1043,13 +1048,9 @@
   eta
 }
 
-# Draws from the per-cell eta mixture of a nested-Laplace fit (the
-# "grid_mixture" source). A row picks a cell by its outer weight and draws each
-# observation from that cell's Gaussian, so every row carries one hyperparameter
-# value and each column is the grid's own marginal for eta_i. Within a cell the
-# observations are drawn independently: the cell's joint eta covariance is not
-# retained, only its diagonal. A fit run with `control$fitted_var = FALSE`
-# carries no diagonal either, and its draws hold the across-cell spread only.
+# Each replicate projects a common latent draw from one outer cell. Fits
+# without a joint solve or covariance report the available marginal draws
+# or cell centres through the marginal_only attribute.
 #' @keywords internal
 .tulpa_eta_draws_grid <- function(object, ndraws = NULL) {
   M <- .nested_grid_eta_means(object)
@@ -1060,6 +1061,8 @@
          call. = FALSE)
   }
   S <- as.integer(ndraws %||% 400L)
+  joint <- .joint_predict_draws(object, 1L, list(NULL), S)
+  if (!is.null(joint)) return(joint[[1L]])
   cells <- sample.int(nrow(M), S, replace = TRUE, prob = w)
   eta <- M[cells, , drop = FALSE]
   V <- object$fitted_eta_var
@@ -1073,6 +1076,8 @@
   # `.tulpa_phi_draws()` -- reads it off the same draw rather than re-sampling
   # the mixture and getting a different one (gcol33/tulpa#825).
   attr(eta, "cells") <- cells
+  attr(eta, "marginal_only") <- if (is.matrix(V)) "linear predictor" else
+    "linear predictor (cell centres only)"
   eta
 }
 
@@ -1189,12 +1194,10 @@
 #'     the engine's own linear predictor at each draw, so a field is drawn
 #'     jointly with everything else.
 #'   \item A nested-Laplace fit draws from its outer grid: a replicate picks a
-#'     cell by its weight and draws each observation from that cell's Gaussian
-#'     for the linear predictor (`fitted_eta`, `fitted_eta_var`). The cell's
-#'     joint covariance across observations is not retained, so observations
-#'     within a replicate are independent given the cell. A fit run with
-#'     `control$fitted_var = FALSE` carries no `fitted_eta_var`, and its
-#'     replicates hold the across-cell spread only.
+#'     cell by its weight and draws a shared latent vector from its
+#'     constrained Gaussian. All rows use that vector. A fit with only
+#'     marginal moments reports the affected quantities in the
+#'     `marginal_only` attribute. This also marks cell-centre-only draws.
 #'   \item Any other fit carries its coefficients rather than its linear
 #'     predictor. Fits with posterior draws use them (fixed and random effects
 #'     jointly per draw). A Laplace or EB fit (`mode = "laplace"` / `"eb"`)
@@ -1287,6 +1290,7 @@ posterior_predict.tulpa_fit <- function(object, newdata = NULL, ndraws = NULL,
                                   phi = phi[s], phi2 = proc$phi2,
                                   bounds = bounds)
   }
+  attr(yrep, "marginal_only") <- attr(eta, "marginal_only")
   yrep
 }
 
@@ -1305,7 +1309,8 @@ posterior_predict.tulpa_fit <- function(object, newdata = NULL, ndraws = NULL,
 #' reports its exact mean, SD and quantiles. A fit run with
 #' `control$fitted_var = FALSE` carries no within-cell variance, and its summary
 #' reports the mixture mean alone (`source = "mode"`, `sd` and bounds `NA`).
-#' Every other fit summarizes its draws.
+#' Every other fit summarizes its draws. The `marginal_only` attribute on
+#' draws names quantities available only as row marginals.
 #'
 #' For a `factors =` fit, each training draw combines the coefficients,
 #' loadings and site scores from the same posterior draw. Predictions at

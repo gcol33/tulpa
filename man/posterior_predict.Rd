@@ -56,12 +56,10 @@ Where the draws come from follows what the fit carries:
 the engine's own linear predictor at each draw, so a field is drawn
 jointly with everything else.
 \item A nested-Laplace fit draws from its outer grid: a replicate picks a
-cell by its weight and draws each observation from that cell's Gaussian
-for the linear predictor (\code{fitted_eta}, \code{fitted_eta_var}). The cell's
-joint covariance across observations is not retained, so observations
-within a replicate are independent given the cell. A fit run with
-\code{control$fitted_var = FALSE} carries no \code{fitted_eta_var}, and its
-replicates hold the across-cell spread only.
+cell by its weight and draws a shared latent vector from its
+constrained Gaussian. All rows use that vector. A fit with only
+marginal moments reports the affected quantities in the
+\code{marginal_only} attribute. This also marks cell-centre-only draws.
 \item Any other fit carries its coefficients rather than its linear
 predictor. Fits with posterior draws use them (fixed and random effects
 jointly per draw). A Laplace or EB fit (\code{mode = "laplace"} / \code{"eb"})
