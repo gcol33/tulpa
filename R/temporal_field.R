@@ -128,54 +128,6 @@
 }
 
 
-# Front-door fit for inline temporal() varying-coefficient fields. Mirrors
-# .tulpa_fit_spatial_field: the bar expands to independent temporal GMRF blocks
-# (rw1 / rw2 / ar1; slope columns carry a per-row svc_weight), fit as a one-arm
-# joint nested-Laplace model through the shared .bar_field_fit_core.
-.tulpa_fit_temporal_field <- function(parsed, bundle, data, family, mode, phi,
-                                      sigma_re, n_trials, control, formula,
-                                      call = NULL, phi_axis = NULL) {
-  .bar_field_check_mode(mode, "temporal")
-  if (!is.null(parsed$temporal_var)) {
-    stop("Cannot combine an inline temporal(formula = ) field with a ",
-         "temporal(col) term. Use one or the other.", call. = FALSE)
-  }
-
-  specs <- parsed$temporal_field_blocks
-  blocks <- unlist(lapply(specs, .temporal_field_blocks, data = data),
-                   recursive = FALSE)
-  block_names <- vapply(blocks, function(b) b$name, character(1))
-
-  core <- .bar_field_fit_core(
-    blocks = blocks, block_names = block_names, bundle = bundle,
-    parsed = parsed, family = family, phi = phi, n_trials = n_trials,
-    sigma_re = sigma_re, control = control, arm_spatial_idx = NULL,
-    phi_axis = phi_axis)
-  jfit <- core$jfit
-
-  # The second outer axis of an AR1 field is the AR1 correlation rho; rw1 / rw2
-  # have only the precision axis (rho stays NULL).
-  temporal_field_hypers <- lapply(core$hypers, function(h)
-    list(name = h$name, structure = h$structure,
-         sigma = h$sigma, rho = h$rho))
-  names(temporal_field_hypers) <- block_names
-
-  fit <- .bar_field_fit_finalize(
-    jfit, core = core, bundle = bundle, phi = phi, n_trials = n_trials,
-    family = family, formula = formula, call = call,
-    backend = "temporal_field_nested_laplace",
-    selection_reason = paste(
-      "inline temporal() varying-coefficient field(s); nested Laplace over",
-      "the temporal precisions"))
-  fit$temporal_fields <- core$fields
-  fit$temporal_field_names <- block_names
-  fit$temporal_field_hypers <- temporal_field_hypers
-  fit$bar_fields <- .bar_field_record(specs, data, "temporal")
-  class(fit) <- c("tulpa_temporal_field_fit", "tulpa_fit", oldClass(fit))
-  fit
-}
-
-
 #' @rdname temporal
 #' @export
 print.tulpa_temporal_field_fit <- function(x, ...) {

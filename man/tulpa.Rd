@@ -80,8 +80,9 @@ one; the pointwise log-likelihood behind WAIC and LOO is the censored /
 truncated one. Survival responses with a censoring indicator (Weibull,
 exponential AFT) belong to tulpaObs.}
 
-\item{data}{A data frame. Incomplete rows (an \code{NA} in the response, a
-predictor or a grouping variable) are refused, not dropped.}
+\item{data}{A data frame with complete predictors and grouping variables.
+A missing response (\code{NA}) on a nested-Laplace path retains the row for
+prediction and omits its contribution to the likelihood.}
 
 \item{family}{The response family: a name from \code{\link[=family_names]{family_names()}}
 (\code{"binomial"}, \code{"poisson"}, \code{"neg_binomial_2"}, \code{"gaussian"}, \code{"beta"},
@@ -106,8 +107,8 @@ modes to the one-arm joint nested-Laplace backend
 (\code{"nested_laplace_joint"}), whose outer grid integrates that variance
 beside the random-effect and field scales, the axis laid at its posterior
 mode; \code{fit$phi} is then its posterior mean and \code{fit$phi_estimated} is
-\code{TRUE}. Where that backend cannot carry the call (observation weights,
-zero inflation, \code{phi2}, a sampler-only field) the selection stands and
+\code{TRUE}. Where that backend cannot carry the call (for example,
+a sampler-only field) the selection stands and
 \code{phi} is conditioned on, with a warning.
 Inline \code{spatial(graph =, formula =)} and \code{temporal(formula =)} fields
 also use that joint backend under \code{mode = "laplace"}: an omitted \code{phi}
@@ -388,10 +389,9 @@ parses the formula, builds the model matrices, selects an inference backend
 through the tier/mode system (see \code{\link[=inference_mode_info]{inference_mode_info()}}), assembles the
 arguments that backend needs, and dispatches.
 
-The fit conditions on the random-effect standard deviations \code{sigma_re} (and,
-for non-Gaussian dispersion, \code{phi}): both the Laplace (Tier 2) and the
-sampler (Tier 1) paths target the posterior given these. Integrating over the
-hyperparameters is the role of the nested-Laplace / EM layer.
+The conditional Laplace fit uses the supplied random-effect scales.
+Nested Laplace integrates over free scales. Hamiltonian Monte Carlo
+samples them jointly with the other parameters.
 }
 \section{Coverage}{
 

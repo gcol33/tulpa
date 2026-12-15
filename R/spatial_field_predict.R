@@ -236,8 +236,7 @@
   list(modes = modes, centres = .nested_grid_latent_means(object),
        weights = as.numeric(w), theta = theta,
        solve = list(door = "stored"), point = FALSE,
-       layout = list(beta = as.integer(al$beta_start[1L] + seq_len(p)),
-                     beta_names = object$fixed_names, fields = fields, re = re))
+       layout = c(.field_fixed_cols(object, p), list(fields = fields, re = re)))
 }
 
 # The random-effect layout a one-arm joint fit's map (`.joint_arm_re_map()`)

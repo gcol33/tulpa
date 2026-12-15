@@ -556,7 +556,7 @@ tulpa_bar_field_replicate <- function(adjacency, node, by) {
   fit$draws <- core$beta_draws
   fit$draws_kind <- "iid"
   fit$means <- colMeans(core$beta_draws)
-  fit$param_names <- colnames(bundle$X)
+  fit$param_names <- layout$fixed_names
   fit$inference_mode <- "laplace"
   fit$inference_tier <- 2L
   fit$backend <- backend
@@ -585,33 +585,10 @@ tulpa_bar_field_replicate <- function(adjacency, node, by) {
 # axis, and (when present) the second axis `b<b>.rho` -- which the caller labels
 # rho_car (CAR) or the AR1 rho (temporal). Each is a derived quantity evaluated
 # per grid cell then weighted-quantiled, never a plug-in of the modal value.
-.bar_field_fit_core <- function(blocks, block_names, bundle, parsed, family,
-                                phi, n_trials, sigma_re, control,
-                                arm_spatial_idx = NULL, phi_axis = NULL) {
+.bar_field_fit_core <- function(blocks, block_names, bundle, family, phi,
+                                n_trials, sigma_re, control, phi_axis, beta_prior,
+                                hyperprior, weights, phi2, zi_prior_sd) {
   N <- bundle$n_obs
-
-  # The formula's random-effect terms are latent blocks of their own after the
-  # fields, each scale an outer axis next to the field scales and the
-  # dispersion, as on the one-arm joint door (`.re_terms_to_nl_blocks()`): a
-  # scale the caller supplied in `sigma_re` is a one-point axis, conditioned
-  # on; one left out is integrated.
-  re_terms <- bundle$re_terms %||% list()
-  by_term <- .re_terms_to_nl_blocks(re_terms, N, sigma_re)
-  re_blocks <- unlist(by_term, recursive = FALSE)
-  all_blocks <- c(blocks, re_blocks)
-
-  arm <- list(
-    y           = bundle$y,
-    n_trials    = n_trials %||% rep(1L, N),
-    X           = bundle$X,
-    family      = family,
-    phi         = if (is.null(phi_axis)) phi else stats::median(phi_axis)
-  )
-  arm <- c(arm, .response_bound_arm_fields(bundle$response_bounds))
-  # Spatial fields pin the arm's spatial_idx (legacy-kernel compatibility);
-  # temporal fields carry their index on the block and leave the arm placeholder.
-  if (!is.null(arm_spatial_idx)) arm$spatial_idx <- arm_spatial_idx
-
   # `control` reaching here has passed tulpa()'s union whitelist, which is wider
   # than the joint driver's set; n_draws is a field-fit knob read below and not
   # forwarded, so capture it, then subset the rest to what the joint driver
@@ -636,24 +613,13 @@ tulpa_bar_field_replicate <- function(adjacency, node, by) {
     ctrl$integration <- ctrl$integration %||% "ccd"
   }
 
-  jfit <- withCallingHandlers(
-    tulpa_nested_laplace_joint(
-      responses = stats::setNames(list(arm), .JOINT_ARM_NAME),
-      prior     = all_blocks,
-      copy      = NULL,
-      phi_grid  = if (!is.null(phi_axis))
-                    stats::setNames(list(phi_axis), .JOINT_ARM_NAME),
-      control   = ctrl
-    ),
-    warning = function(w) {
-      if (grepl("multi-block grid has", conditionMessage(w), fixed = TRUE)) {
-        invokeRestart("muffleWarning")
-      }
-    }
-  )
-
+  args <- .joint_arm_args(bundle, family, blocks, sigma_re, n_trials, phi,
+                          phi_axis, beta_prior, hyperprior, ctrl, weights,
+                          phi2, zi_prior_sd)
+  jfit <- do.call(tulpa_nested_laplace_joint, args)
   al <- jfit$arm_layout
-  p <- ncol(bundle$X)
+  layout <- .tulpa_param_layout(bundle)
+  p <- layout$n_fixed
   beta_start <- if (!is.null(al$beta_start)) al$beta_start[1L] else 0L
   # Per-block latent offsets. `block_start` is aligned with `blocks` for every
   # block type; the layout's `field_starts` registers only areal types (icar /
@@ -745,12 +711,12 @@ tulpa_bar_field_replicate <- function(adjacency, node, by) {
   beta_cols <- beta_start + seq_len(p)
   draws_full <- tulpa_posterior_draws(jfit, idx = NULL, n = n_draws)
   beta_draws <- draws_full[, beta_cols, drop = FALSE]
-  colnames(beta_draws) <- colnames(bundle$X)
-
-  if (length(re_blocks)) {
+  colnames(beta_draws) <- layout$fixed_names
+  re_index <- attr(args, "re_block_index")
+  if (length(re_index)) {
     jfit <- .joint_arm_attach_re_record(
-      jfit, all_blocks, .re_block_index(length(blocks), by_term),
-      !is.null(sigma_re), re_terms)
+      jfit, args$prior, re_index, attr(args, "re_block_conditioned"),
+      bundle$re_terms)
   }
 
   list(jfit = jfit, fields = fields, hypers = hypers, beta_draws = beta_draws,
@@ -774,35 +740,63 @@ tulpa_bar_field_replicate <- function(adjacency, node, by) {
   invisible(TRUE)
 }
 
-# Front-door fit for inline spatial() varying-coefficient fields. The bar
-# expands to a list of independent CAR blocks (one per design column, the
-# slope columns carrying a per-row svc_weight); a single response is fit as a
-# one-arm joint nested-Laplace model, which is the engine path that threads
-# svc_weight. Returns a tulpa_fit.
-.tulpa_fit_spatial_field <- function(parsed, bundle, data, family, mode, phi,
-                                     sigma_re, n_trials, control, formula,
-                                     call = NULL, phi_axis = NULL) {
-  .bar_field_check_mode(mode, "spatial")
-  if (!is.null(parsed$spatial_var)) {
-    stop("Cannot combine an inline spatial(graph = , formula = ) field with a ",
-         "spatial(col) term. Use one or the other.", call. = FALSE)
-  }
-
+# Inline spatial and temporal designs share one likelihood and latent layout.
+.tulpa_fit_bar_fields <- function(parsed, bundle, data, family, mode, phi,
+                                  sigma_re, n_trials, control, formula, call,
+                                  phi_axis, beta_prior, hyperprior, weights, phi2,
+                                  ziformula, zi_prior_sd) {
   specs <- parsed$spatial_field_blocks
-  blocks <- unlist(lapply(specs, .spatial_field_blocks, data = data),
-                   recursive = FALSE)
-  is_mcar <- length(blocks) == 1L && identical(blocks[[1L]]$type, "mcar")
-  block_names <- if (is_mcar) blocks[[1L]]$field_names
-                 else vapply(blocks, function(b) b$name, character(1))
-
+  times <- parsed$temporal_field_blocks
+  kind <- if (length(specs)) "spatial" else "temporal"
+  .bar_field_check_mode(mode, kind)
+  space <- unlist(lapply(specs, .spatial_field_blocks, data = data),
+                  recursive = FALSE)
+  time <- unlist(lapply(times, .temporal_field_blocks, data = data),
+                 recursive = FALSE)
+  blocks <- c(space, time)
+  nm <- vapply(blocks, function(b) b$name, character(1))
+  is_mcar <- any(vapply(space, function(b) identical(b$type, "mcar"), logical(1)))
+  if (is_mcar && length(space) > 1L) {
+    stop("A coupled spatial design needs one spatial bar term.", call. = FALSE)
+  }
   core <- .bar_field_fit_core(
-    blocks = blocks,
-    block_names = if (is_mcar) blocks[[1L]]$name else block_names,
-    bundle = bundle, parsed = parsed, family = family, phi = phi,
-    n_trials = n_trials, sigma_re = sigma_re, control = control,
-    arm_spatial_idx = blocks[[1L]]$spatial_idx[[1L]], phi_axis = phi_axis)
+    blocks, nm, bundle, family, phi, n_trials, sigma_re, control, phi_axis,
+    beta_prior, hyperprior, weights, phi2, zi_prior_sd)
   jfit <- core$jfit
+  fit <- .bar_field_fit_finalize(
+    jfit, core = core, bundle = bundle, phi = phi, n_trials = n_trials,
+    family = family, formula = formula, call = call,
+    backend = paste0(kind, "_field_nested_laplace"),
+    selection_reason = "Nested Laplace integration over inline field precisions")
+  fit$offset <- bundle$offset
+  fit$obs_weights <- weights
+  fit$phi2 <- phi2
+  fit$beta_prior <- beta_prior
+  fit$zi_model_matrix <- bundle$X_zi
+  fit$zi_design_spec <- bundle$zi_design_spec
+  fit$ziformula <- ziformula
+  fit$bar_fields <- c(.bar_field_record(specs, data, "spatial"),
+                      .bar_field_record(times, data, "temporal"))
+  classes <- character()
+  if (length(time)) {
+    t <- length(space) + seq_along(time)
+    fit$temporal_fields <- core$fields[t]
+    fit$temporal_field_names <- nm[t]
+    fit$temporal_field_hypers <- core$hypers[t]
+    classes <- "tulpa_temporal_field_fit"
+  }
+  if (length(space)) {
+    fit <- .attach_spatial_fields(fit, core, space, is_mcar)
+    classes <- c("tulpa_spatial_field_fit", classes)
+  }
+  class(fit) <- c(classes, "tulpa_fit", oldClass(fit))
+  fit
+}
 
+.attach_spatial_fields <- function(fit, core, blocks, is_mcar) {
+  jfit <- core$jfit
+  idx <- seq_along(blocks)
+  block_names <- if (is_mcar) blocks[[1L]]$field_names else names(core$fields)[idx]
   if (is_mcar) {
     mb <- blocks[[1L]]
     p_fields <- mb$n_fields
@@ -846,29 +840,20 @@ tulpa_bar_field_replicate <- function(adjacency, node, by) {
     names(mcar_summary) <- colnames(D)
     spatial_field_hypers <- NULL
   } else {
-    spatial_fields <- core$fields
+    spatial_fields <- core$fields[idx]
     # The second outer axis of a CAR field is the spatial autocorrelation rho_car.
-    spatial_field_hypers <- lapply(core$hypers, function(h)
+    spatial_field_hypers <- lapply(core$hypers[idx], function(h)
       list(name = h$name, structure = h$structure,
            sigma = h$sigma, rho_car = h$rho))
     names(spatial_field_hypers) <- block_names
     mcar_summary <- NULL
   }
 
-  fit <- .bar_field_fit_finalize(
-    jfit, core = core, bundle = bundle, phi = phi, n_trials = n_trials,
-    family = family, formula = formula, call = call,
-    backend = "spatial_field_nested_laplace",
-    selection_reason = paste(
-      "inline spatial() varying-coefficient field(s); nested Laplace over",
-      "the CAR precisions"))
   fit$spatial_fields <- spatial_fields
   fit$spatial_field_names <- block_names
   fit$spatial_field_hypers <- spatial_field_hypers
   fit$mcar_summary <- mcar_summary
   fit$correlated <- is_mcar
-  fit$bar_fields <- .bar_field_record(specs, data, "spatial")
-  class(fit) <- c("tulpa_spatial_field_fit", "tulpa_fit", oldClass(fit))
   fit
 }
 

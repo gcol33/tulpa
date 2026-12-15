@@ -575,7 +575,7 @@
 #' @keywords internal
 .svc_sampler_spec <- function(spatial, X) {
   idx <- as.integer(spatial$svc_indices)
-  if (is.null(spatial$coords_matrix) || is.null(idx)) {
+  if (is.null(spatial$coords_matrix) || !length(idx)) {
     stop("SVC spec is unvalidated (coords_matrix / svc_indices NULL). ",
          "tulpa() validates it via validate_svc().", call. = FALSE)
   }
@@ -909,7 +909,7 @@
 # message naming the backend that ignored it; an explicit mode keeps the error.
 #' @keywords internal
 .auto_drop_unread_threads <- function(control, sel) {
-  if (is.null(control$n_threads) || isTRUE(sel$explicit) ||
+  if (is.null(control[["n_threads"]]) || isTRUE(sel$explicit) ||
       !identical(BACKEND_REGISTRY[[sel$backend]]$input, "modeldata")) {
     return(control)
   }
@@ -1310,7 +1310,7 @@
                           "tulpa[mode = 'laplace']")
       numerics <- .drop_null(list(max_iter  = control$max_iter,
                                   tol       = control$tol,
-                                  n_threads = control$n_threads))
+                                  n_threads = control[["n_threads"]]))
       if (!is.null(spatial)) {
         # Spatial Laplace: route the field spec through tulpa_laplace(spatial=),
         # which dispatches on spatial$type (icar/car/bym2/spde/gp). At most one
@@ -1765,7 +1765,7 @@
     # size themselves from that same environment. Dropping the knob on the way in
     # is the silent no-op the control check exists to prevent, so it is refused
     # where it is written.
-    if (!is.null(control$n_threads)) {
+    if (!is.null(control[["n_threads"]])) {
       stop(paste0(
         "Backend '", backend, "' does not read `control$n_threads`. A sampler\n",
         "run's OpenMP teams are sized from `control$n_chains` and the\n",
@@ -1830,10 +1830,9 @@
 #' through the tier/mode system (see [inference_mode_info()]), assembles the
 #' arguments that backend needs, and dispatches.
 #'
-#' The fit conditions on the random-effect standard deviations `sigma_re` (and,
-#' for non-Gaussian dispersion, `phi`): both the Laplace (Tier 2) and the
-#' sampler (Tier 1) paths target the posterior given these. Integrating over the
-#' hyperparameters is the role of the nested-Laplace / EM layer.
+#' The conditional Laplace fit uses the supplied random-effect scales.
+#' Nested Laplace integrates over free scales. Hamiltonian Monte Carlo
+#' samples them jointly with the other parameters.
 #'
 #' @section Coverage:
 #' * **No random effects** and **random intercepts** (`(1 | g)`) are supported on
@@ -1915,8 +1914,9 @@
 #'   one; the pointwise log-likelihood behind WAIC and LOO is the censored /
 #'   truncated one. Survival responses with a censoring indicator (Weibull,
 #'   exponential AFT) belong to tulpaObs.
-#' @param data A data frame. Incomplete rows (an `NA` in the response, a
-#'   predictor or a grouping variable) are refused, not dropped.
+#' @param data A data frame with complete predictors and grouping variables.
+#'   A missing response (`NA`) on a nested-Laplace path retains the row for
+#'   prediction and omits its contribution to the likelihood.
 #' @param family The response family: a name from [family_names()]
 #'   (`"binomial"`, `"poisson"`, `"neg_binomial_2"`, `"gaussian"`, `"beta"`,
 #'   ...), a `<family>_<link>` code for a non-default link
@@ -1939,8 +1939,8 @@
 #'   (`"nested_laplace_joint"`), whose outer grid integrates that variance
 #'   beside the random-effect and field scales, the axis laid at its posterior
 #'   mode; `fit$phi` is then its posterior mean and `fit$phi_estimated` is
-#'   `TRUE`. Where that backend cannot carry the call (observation weights,
-#'   zero inflation, `phi2`, a sampler-only field) the selection stands and
+#'   `TRUE`. Where that backend cannot carry the call (for example,
+#'   a sampler-only field) the selection stands and
 #'   `phi` is conditioned on, with a warning.
 #'   Inline `spatial(graph =, formula =)` and `temporal(formula =)` fields
 #'   also use that joint backend under `mode = "laplace"`: an omitted `phi`
@@ -2269,8 +2269,8 @@ tulpa <- function(formula, data,
   if (!is.null(re_prior$eta)) {
     .check_lkj_eta(re_prior$eta, "re_prior$eta", "tulpa()")
   }
-  if (!is.null(re_prior$prior_sigma)) {
-    .check_pc_anchor_pair(re_prior$prior_sigma, "re_prior$prior_sigma",
+  if (!is.null(re_prior[["prior_sigma"]])) {
+    .check_pc_anchor_pair(re_prior[["prior_sigma"]], "re_prior$prior_sigma",
                           "tulpa()")
   }
   hyperprior <- .hp_choice(match.arg(hyperprior))
@@ -2469,41 +2469,24 @@ tulpa <- function(formula, data,
 
   has_latent <- (parsed$n_latent_blocks %||% 0L) > 0L
 
-  # The inline field paths below return before `.tulpa_fitter_args()`, where
-  # `re_prior` is checked against the backend; their joint nested-Laplace
-  # driver reads none of its keys (gcol33/tulpa#893).
-  if ((parsed$n_spatial_field_blocks %||% 0L) > 0L ||
-      (parsed$n_temporal_field_blocks %||% 0L) > 0L) {
+  if (length(parsed$spatial_field_blocks) || length(parsed$temporal_field_blocks)) {
     .check_re_prior_backend(re_prior %||% list(), "nested_laplace_joint")
-  }
-
-  # Inline areal varying-coefficient field(s): spatial(graph = , formula =
-  # ~ ... || cell). Each bar term expands to independent CAR blocks (one per
-  # design column, slope columns carrying a per-row weight) and is fit through
-  # the single-arm joint nested-Laplace path, which threads that weight.
-  if ((parsed$n_spatial_field_blocks %||% 0L) > 0L) {
-    if (!is.null(weights)) {
-      stop("`weights` is not supported on the inline spatial-field path.",
-           call. = FALSE)
+    reason <- .joint_arm_unfit(st_block = spatiotemporal, has_latent = has_latent,
+                               zi = !is.null(X_zi), weights = !is.null(weights))
+    if (!is.null(spatial) || !is.null(temporal) ||
+        !is.null(parsed$spatial_var) || !is.null(parsed$temporal_var)) {
+      reason <- "separate spatial or temporal specifications"
     }
-    return(.tulpa_fit_spatial_field(parsed, bundle, data, family, mode, phi,
-                                    sigma_re, n_trials, control, formula,
-                                    sys.call(), phi_axis = phi_axis))
-  }
-
-  # Inline temporal varying-coefficient field(s): temporal(formula = ~ ... ||
-  # time, structure = ). The temporal mirror of the spatial-field path -- each
-  # bar term expands to independent rw1 / rw2 / ar1 blocks (slope columns
-  # carrying a per-row weight) and is fit through the same single-arm joint
-  # nested-Laplace path.
-  if ((parsed$n_temporal_field_blocks %||% 0L) > 0L) {
-    if (!is.null(weights)) {
-      stop("`weights` is not supported on the inline temporal-field path.",
-           call. = FALSE)
+    if (length(parsed$smooth_terms)) reason <- "smoothers"
+    if (!is.null(warm_start)) reason <- "sampler warm starts"
+    if (!is.null(reason)) {
+      stop("Inline fields cannot be combined with ", reason, ".", call. = FALSE)
     }
-    return(.tulpa_fit_temporal_field(parsed, bundle, data, family, mode, phi,
-                                     sigma_re, n_trials, control, formula,
-                                     sys.call(), phi_axis = phi_axis))
+    return(.tulpa_fit_bar_fields(parsed, bundle, data, family, mode, phi,
+                                 sigma_re, n_trials, control, formula, sys.call(),
+                                 phi_axis, beta_prior %||% .tulpa_default_beta_prior(),
+                                 hyperprior, weights, phi2,
+                                 ziformula, .normalize_zi_prior(zi_prior)))
   }
 
   # Spatial field. The structure arrives via the `spatial=` argument; how it is
@@ -2620,19 +2603,8 @@ tulpa <- function(formula, data,
         }
         spatial_spec <- validate_gp(spatial_spec, data)
       }
-      if (isTRUE(spatial_spec$rsr)) {
-        # A restricted continuous field: the projector is built at the unique
-        # locations the field is indexed by, which validate_gp() has just
-        # resolved (gcol33/tulpa#848).
-        spatial_spec$rsr_design <- .restriction_design(
-          spatial_spec$rsr_formula, data,
-          obs_to_field = as.integer(spatial_spec$obs_to_loc),
-          n_field = as.integer(spatial_spec$n_spatial %||%
-                                 nrow(spatial_spec$unique_coords)),
-          X_default = bundle$X)
-        spatial_spec$rsr_projection <-
-          compute_rsr_projection(spatial_spec$rsr_design)
-      }
+      spatial_spec <- .resolve_spatial_projection(spatial_spec, data, bundle$X)
+
     } else if (sp_lc %in% c(.NL_FRONTDOOR_AREAL, "rsr")) {
       # Areal field: spatial(col) names the per-observation unit. RSR is areal
       # too (it carries an adjacency).
@@ -2661,18 +2633,8 @@ tulpa <- function(formula, data,
       if (sp_lc == "bym2") {
         spatial_spec <- .bym2_spec_scaled(spatial_spec, adj_mat)
       }
-      if (isTRUE(spatial_spec$rsr)) {
-        # The unit-level projector orthogonal to the restrict_to design -- the
-        # whole point of the modifier. dispatch_gibbs_spatial() consumes the
-        # precomputed n_units x n_units projection, and the nested path reads
-        # it through the block's projector (.spatial_spec_to_nl_prior()).
-        spatial_spec$rsr_design <- .restriction_design(
-          spatial_spec$rsr_formula, data,
-          obs_to_field = spatial_spec$spatial_idx,
-          n_field = n_units, X_default = bundle$X)
-        spatial_spec$rsr_projection <-
-          compute_rsr_projection(spatial_spec$rsr_design)
-      }
+      spatial_spec <- .resolve_spatial_projection(spatial_spec, data, bundle$X)
+
     } else {
       stop("Unknown spatial type '", spatial_type, "'. `spatial$type` must be one ",
            "of: areal icar/car/bym2/car_proper, continuous ",
@@ -3011,26 +2973,6 @@ tulpa <- function(formula, data,
       "%s; RE covariance(s) integrated via %s (%d block(s))",
       why, backend, length(re_terms)), notify = FALSE)
   }
-  # Warn once whenever the fit DETERMINES the RE scale itself -- by integrating
-  # it (re_cov_nested / re_cov_gibbs, reached via the redirect above or by
-  # name), by sampling it (gibbs, and every ModelData sampler, which put
-  # log_sigma_re in the latent vector) or by maximizing over it (eb, agq) -- and
-  # a scalar `sigma_re` was also supplied, since it is silently unused there.
-  # `?tulpa` promised this warning for all of them and only two routes gave it
-  # (gcol33/tulpa#669); the list is the registry-derived one so the doc and the
-  # code have a single referent.
-  if (!is.null(sigma_re) && has_re &&
-      sel$backend %in% .re_scale_estimating_backends()) {
-    verb <- switch(sel$backend,
-                   eb = , agq = "estimated",
-                   re_cov_nested = , re_cov_gibbs = "integrated",
-                   "sampled")
-    warning(sprintf(paste0(
-      "`sigma_re` is ignored for mode = '%s': the RE scale is %s, not ",
-      "conditioned on a scalar SD. Drop `sigma_re`, or use mode = 'laplace' to ",
-      "condition on it."), sel$backend, verb), call. = FALSE)
-  }
-
   # The exact-logpost backends (mala / pathfinder / imh_laplace) build their
   # target from build_glmm_logpost(), a fixed-effect + scalar-RE log-posterior
   # with no spatial term: a spatial field reaching one of them is silently
@@ -3347,6 +3289,18 @@ tulpa <- function(formula, data,
       call. = FALSE)
   }
 
+  if (!is.null(sigma_re) && has_re &&
+      sel$backend %in% .re_scale_estimating_backends()) {
+    verb <- switch(sel$backend,
+                   eb = , agq = "estimated",
+                   re_cov_nested = , re_cov_gibbs = "integrated",
+                   "sampled")
+    warning(sprintf(paste0(
+      "`sigma_re` is ignored for mode = '%s': the RE scale is %s, not ",
+      "conditioned on a scalar SD. Drop `sigma_re`, or use mode = 'laplace' to ",
+      "condition on it."), sel$backend, verb), call. = FALSE)
+  }
+
   sigma_re_conditioned <- NULL
   if (K > 0L &&
       !sel$backend %in% c("gibbs", "re_cov_nested", "re_cov_gibbs", "eb", "agq",
@@ -3522,10 +3476,10 @@ tulpa <- function(formula, data,
     fit$n_trials     <- fit$n_trials %||% n_trials
     # Named obs_weights: nested fits already carry grid `$weights`.
     fit$obs_weights  <- weights
-    fit$phi          <- if (joint_arm) .joint_arm_dispersion(fit, phi)$phi
-                        else fit$phi %||% phi
-    if (joint_arm && isTRUE(.joint_arm_dispersion(fit, phi)$phi_estimated)) {
-      fit$phi_estimated <- TRUE
+    if (joint_arm) {
+      fit <- .joint_arm_dispersion(fit, phi)
+    } else {
+      fit$phi <- fit$phi %||% phi
     }
     fit$phi2         <- phi2
     fit$re_design    <- .re_design_of(bundle)
@@ -3560,4 +3514,16 @@ tulpa <- function(formula, data,
     rt[c("group_var", "group_idx", "has_intercept", "slope_matrix",
          "slope_names", "slope_xlevels", "slope_spec", "n_groups", "n_coefs", "levels")]
   })
+}
+
+# Each unique location contributes one row to the restricted design.
+.resolve_spatial_projection <- function(spec, data, X_default = NULL) {
+  if (!isTRUE(spec$rsr)) return(spec)
+  areal <- !is.null(spec$adjacency)
+  idx <- if (areal) spec$spatial_idx else spec$obs_to_loc
+  n <- if (areal) nrow(spec$adjacency) else spec$n_spatial %||% nrow(spec$unique_coords)
+  spec$rsr_design <- .restriction_design(
+    spec$rsr_formula, data, as.integer(idx), as.integer(n), X_default)
+  spec$rsr_projection <- compute_rsr_projection(spec$rsr_design)
+  spec
 }

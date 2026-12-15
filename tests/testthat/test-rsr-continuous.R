@@ -302,3 +302,14 @@ test_that("the restriction buys the MARGINAL association, not a better one", {
   # signal in the field.
   expect_lt(m[["rsr_marg"]], m[["pl_marg"]])
 })
+
+test_that("prior_from_spec resolves the restriction at the field units", {
+  d <- .rsrc_sim(5, n = 20)$d
+  W <- 1 * (abs(outer(1:20, 1:20, "-")) == 1)
+  for (sp in list(spatial_car(W, level = "obs"), spatial_gp(~ lon + lat, nn = 5))) {
+    pr <- prior_from_spec(spatial_rsr(sp, ~ x), d)
+    X <- model.matrix(~ x, d)
+    expect_equal(unname(pr$projector), unname(diag(20) - X %*% solve(crossprod(X), t(X))),
+                 tolerance = 1e-10)
+  }
+})

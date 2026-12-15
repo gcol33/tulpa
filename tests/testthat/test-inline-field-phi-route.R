@@ -55,3 +55,31 @@ for (correlated in c(FALSE, TRUE)) {
     }
   })
 }
+
+test_that("inline Gaussian fields share the offset, weights and fixed prior", {
+  d <- data.frame(y = rep(4, 12), tm = rep(1:4, 3), off = rep(1, 12))
+  for (wt in c(1, 2)) {
+    fit <- tulpa(y ~ offset(off) + temporal(formula = ~ 1 || tm, structure = "rw1"),
+                 d, phi = 1, beta_prior = list(mean = 0, sd = 0.5),
+                 weights = if (wt == 2) rep(wt, 12),
+                 control = list(progress = FALSE, diagnose_k = FALSE))
+    expect_equal(range(fit$modes[, 1]), rep(36 * wt / (12 * wt + 4), 2))
+    expect_equal(as.numeric(fit$offset), d$off)
+  }
+  expect_error(tulpa(y ~ 1, d, re_prior = list(prior_sigma_scale = 1),
+                     mode = "laplace", phi = 1), "not read by backend")
+})
+
+test_that("spatial and temporal bars project one common latent vector", {
+  d <- data.frame(y = rep(4, 12), tm = rep(1:4, 3), off = rep(1, 12),
+                  cell = rep(1:3, each = 4))
+  W <- 1 * (abs(outer(1:3, 1:3, "-")) == 1)
+  fit <- tulpa(y ~ offset(off) + spatial(graph = W, formula = ~ 1 || cell) +
+                 temporal(formula = ~ 1 || tm, structure = "rw1"),
+               d, phi = 1, beta_prior = list(mean = 0, sd = 0.5),
+               control = list(progress = FALSE, diagnose_k = FALSE,
+                              auto_recenter = FALSE, var_of_means_consistency = FALSE))
+  expect_equal(range(fit$modes[, 1]), c(2.25, 2.25))
+  expect_length(fit$bar_fields, 2L)
+  expect_equal(fit$arm_layout$block_start, c(1, 4))
+})
