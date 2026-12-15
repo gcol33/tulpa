@@ -1,5 +1,27 @@
 # tulpa 0.8.0
 
+* Latent-factor predictions at the training rows use paired coefficient,
+  loading and score draws. Each draw has nonnegative diagonal loadings.
+  Models without an intercept retain estimable constant columns.
+* HSGP fields honour Matern smoothness when the covariance family is omitted.
+  Coordinate formulas require column names. SPDE specifications validate
+  their projection matrices and mesh arguments.
+* Nearest-neighbour Gaussian processes use the distance relative to the
+  range even at small coordinate scales. The centered variance gradient
+  includes the effect of the diagonal nugget on the conditional mean.
+* Predictions that omit random effects accept data without the omitted
+  grouping columns. `glance()` reports one row across chains.
+* Tweedie densities support event counts above the signed integer limit.
+* EM fits align named design columns across iterations and imputations.
+  Nested EM blocks use their own fixed-effect priors and observation offsets.
+* Joint models validate axis offsets and multivariate field weights before
+  fitting. Covariance grids check the matrix row limit before allocation.
+* Random-effect quadrature supports models with no fixed coefficients.
+  Simulation checks that named posterior draws are paired across processes.
+* Simulation-based calibration checks every pooled replicate, rejects
+  duplicate labels and computes bands for small samples. The deviation plot
+  shows both sides of each empirical distribution jump.
+
 * A copy spec's `alpha_n` also sets the resolution of a copy axis that the
   placement pass moves. The moved axis had taken the default node count.
 * Crossed and nested groups are labelled `a:b` (they were `a.b`), so groups

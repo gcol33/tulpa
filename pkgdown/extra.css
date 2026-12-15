@@ -1,3 +1,25 @@
+/* Syntax colours on the dark code background. */
+[data-bs-theme="dark"] pre code.sourceCode,
+[data-bs-theme="dark"] pre code.sourceCode span[class] {
+  color: #e6edf3;
+}
+
+[data-bs-theme="dark"] pre code.sourceCode span:is(.co, .op) {
+  color: #b6c2ce;
+}
+
+[data-bs-theme="dark"] pre code.sourceCode span:is(.fu, .kw) {
+  color: #9acaff;
+}
+
+[data-bs-theme="dark"] pre code.sourceCode span:is(.st, .ch) {
+  color: #a4e5ac;
+}
+
+[data-bs-theme="dark"] pre code.sourceCode span:is(.fl, .dv, .cn) {
+  color: #ffc686;
+}
+
 /* Plot styling - match code block borders */
 /* Bootstrap 5 Sandstone uses --bs-border-radius: .375rem for pre/code */
 /* Figures fill the column, flush with the code blocks. Text size is handled */
