@@ -160,6 +160,12 @@ test_that("a constant offset shifts the intercept on every nested driver", {
               beta_prior = list(mean = c(-0.7, 0), sd = weak$sd))
   expect_equal(coef(g1)[[1L]] - coef(g0)[[1L]], -0.7, tolerance = 1e-3)
   expect_equal(coef(g1)[[2L]], coef(g0)[[2L]], tolerance = 1e-5)
-  expect_equal(g1$theta_grid, g0$theta_grid, tolerance = 1e-5)
-  expect_equal(g1$fitted_eta, g0$fitted_eta, tolerance = 1e-5)
+  # Refinement can visit the same cells in different orders. Pair each
+  # predictor and posterior mass with its two hyperparameter coordinates.
+  cells <- function(fit) {
+    i <- order(fit$theta_grid[, "b1.sigma2"], fit$theta_grid[, "b1.lengthscale"])
+    list(grid = fit$theta_grid[i, , drop = FALSE], weight = fit$weights[i],
+         eta = fit$fitted_eta[i, , drop = FALSE])
+  }
+  expect_equal(cells(g1), cells(g0), tolerance = 1e-5)
 })
