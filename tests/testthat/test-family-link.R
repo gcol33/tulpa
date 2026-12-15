@@ -307,3 +307,13 @@ test_that("the cloglog derivative ladder is its own finite difference", {
     expect_equal(unname(lad(e)[1, "mu_eta3"]), unname(d3), tolerance = 1e-6)
   }
 })
+
+test_that("link derivatives retain finite tails and positive inverse arguments", {
+  load_cpp_fixture("family_terms_export_probes")
+  for (eta in c(-45, 45)) {
+    d <- unname(cpp_link_ladder(eta, "logit")[1, -1])
+    expect_equal(d / exp(-abs(eta)), c(1, -sign(eta), 1, -sign(eta)))
+  }
+  expect_equal(unname(cpp_link_ladder(800, "cloglog")[1, ]), c(1, 0, 0, 0, 0))
+  expect_equal(unname(cpp_link_ladder(1e-12, "inverse")[1, 1:2]), c(1e12, -1e24))
+})

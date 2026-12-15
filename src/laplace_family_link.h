@@ -49,12 +49,6 @@ constexpr double kTweedieMuFloor = 1e-10;
 // the log-sum-exp at double precision.
 constexpr double kTweedieSeriesNats = 37.0;
 
-// Hard cap on the tweedie event-count series' term count, belt-and-suspenders
-// against the loop below: the finiteness guards on lam/b/la/lb already stop a
-// non-finite mu from reaching the series at all, so a well-posed input never
-// approaches this many terms.
-constexpr int kTweedieSeriesMaxTerms = 100000;
-
 // Curvature floor on the censored / truncated gaussian arms. Both cores are
 // log-concave in eta, so a non-positive reading is roundoff at a flat tail; the
 // floor is what keeps the Newton Hessian PD there.
@@ -328,20 +322,10 @@ inline bool link_eta_in_domain(double eta, const std::string& link) {
     return eta > 0.0 || !link_has_positive_eta_domain(link);
 }
 
-// Defensive floor for the singular links, NOT a modelling choice. The barrier
-// keeps every accepted iterate interior, so this is reached only where the
-// engine steps without consulting the objective -- the failed-factorization
-// fallback in laplace_newton.h. It is here so that path yields a large finite
-// number rather than propagating Inf/NaN into a Cholesky.
-//
-// The value returned is not meaningful: below the floor mu is CONSTANT in eta
-// while mu_eta and mu_eta2 report -1e20 and 2e30, so the value and its reported
-// derivatives describe different functions. Optimizing against this region reads
-// garbage, which is precisely what the barrier exists to prevent -- do not treat
-// the floor as an extension of the link.
+// Failed Newton proposals can lie outside the positive domain. The
+// objective rejects them. All positive trial values retain their scale.
 inline double safe_pos_eta(double eta) {
-    constexpr double kEtaFloor = 1e-10;
-    return eta < kEtaFloor ? kEtaFloor : eta;
+    return eta > 0.0 ? eta : 1e-10;
 }
 
 // A link whose mu is bounded has a tail that gets small, and the textbook form
@@ -395,13 +379,14 @@ inline double mu_eta_deriv(double eta, const std::string& link) {
         else return 24.0 / (e * e * e * e * e);
     }
     if (link == "logit") {
-        double p;
-        if (eta > 0) { double e = std::exp(-eta); p = 1.0 / (1.0 + e); }
-        else         { double e = std::exp(eta);  p = e / (1.0 + e); }
-        if constexpr (K == 1) return p * (1.0 - p);
-        else if constexpr (K == 2) return p * (1.0 - p) * (1.0 - 2.0 * p);
-        else if constexpr (K == 3) return (1.0 - 6.0 * p + 6.0 * p * p) * p * (1.0 - p);
-        else return (1.0 - 2.0 * p) * (1.0 - 12.0 * p + 12.0 * p * p) * p * (1.0 - p);
+        const double e = std::exp(-std::abs(eta));
+        const double slope = e / ((1.0 + e) * (1.0 + e));
+        const double skew = -std::expm1(-std::abs(eta)) / (1 + e);
+        const double sign = eta > 0 ? -1.0 : 1.0;
+        if constexpr (K == 1) return slope;
+        else if constexpr (K == 2) return sign * skew * slope;
+        else if constexpr (K == 3) return (1.0 - 6.0 * slope) * slope;
+        else return sign * skew * (1.0 - 12.0 * slope) * slope;
     }
     if (link == "probit") {
         if constexpr (K == 1) return tulpa::math::portable_dnorm(eta);
@@ -417,7 +402,9 @@ inline double mu_eta_deriv(double eta, const std::string& link) {
         else return 24.0 * eta * (1.0 - eta * eta) / (M_PI * d * d * d * d);
     }
     if (link == "cloglog") {
+        // At exp(eta) >= 1024 even exp(4*eta - exp(eta)) underflows.
         const double ee = std::exp(eta);
+        if (ee >= 1024.0) return 0.0;
         if constexpr (K == 1) return std::exp(eta - ee);
         else if constexpr (K == 2) return std::exp(eta - ee) * (-std::expm1(eta));
         else if constexpr (K == 3) return std::exp(eta - ee) * (1.0 - 3.0 * ee + ee * ee);
@@ -730,30 +717,52 @@ inline double log_lik_tweedie(double y, double mu, double phi, double p) {
     const double b  = std::pow(mu, 1.0 - p) / (phi * (p - 1.0));
     if (!std::isfinite(lam) || !(b > 0.0) || !std::isfinite(b)) return R_NegInf;
     const double la = std::log(lam), lb = std::log(b), ly = std::log(y);
+    const double jmax = std::pow(y, 2.0 - p) / (phi * (2.0 - p));
+    const double n0 = std::max(1.0, std::round(jmax));
+    // Above half the mantissa bits, absorbing the Poisson and gamma
+    // normalizers into each term protects the residual from cancellation.
+    const bool normalized = std::max(n0, n0 * a) >= 0x1p26;
+    // At mean y the event rate is jmax. Exponential tilting back to mu
+    // adds a constant independent of n, so it cannot hide tail decay.
+    const double r = std::log(mu) - ly;
+    const double tilt = normalized ? -jmax * (std::expm1((2-p)*r)
+                                     + a * std::expm1((1-p)*r)) : 0.0;
     auto logterm = [&](double n) {
+        if (normalized) {
+            // The Poisson and gamma deviances share lambda/n - 1.
+            // Their log(n) terms cancel before either is rounded.
+            const double d = (jmax - n) / n;
+            return 0.5 * std::log(a) - math::log_two_pi - ly
+                - math::stirling_remainder(n) - math::stirling_remainder(n * a)
+                - (1.0 + a) * n * math::log1pmx(d);
+        }
         return n * la - tulpa::math::portable_lgamma(n + 1.0) + n * a * lb
              + (n * a - 1.0) * ly - tulpa::math::portable_lgamma(n * a);
     };
-    const double jmax = std::pow(y, 2.0 - p) / (phi * (2.0 - p));
-    const double n0 = std::max(1.0, std::round(jmax));
-    std::vector<double> terms;
-    double lmax = logterm((double)n0);
-    if (!std::isfinite(lmax)) return R_NegInf;
-    terms.push_back(lmax);
-    for (int direction : {1, -1}) {
-        for (int j = 1; j < kTweedieSeriesMaxTerms; ++j) {
-            const double n = n0 + direction * j;
-            if (n < 1) break;
+    double peak = logterm(n0);
+    if (!std::isfinite(peak)) return R_NegInf;
+    double sum = 1.0, residual = 0.0;
+    for (double step : {1.0, -1.0}) {
+        for (double n = n0; ; ) {
+            if (n + step == n) return R_NegInf;
+            n += step;
+            if (n < 1.0) break;
             const double lt = logterm(n);
             if (!std::isfinite(lt)) break;
-            terms.push_back(lt);
-            if (lt > lmax) lmax = lt;
-            if (lt < lmax - kTweedieSeriesNats) break;
+            if (lt > peak) {
+                sum *= std::exp(peak - lt);
+                residual = 0.0;
+                peak = lt;
+            }
+            const double term = std::exp(lt - peak) - residual;
+            const double next = sum + term;
+            residual = (next - sum) - term;
+            sum = next;
+            if (lt < peak - kTweedieSeriesNats) break;
         }
     }
-    double s = 0.0;
-    for (double lt : terms) s += std::exp(lt - lmax);
-    return lmax + std::log(s) - lam - b * y;
+    const double value = peak + std::log(sum);
+    return normalized ? value + tilt : value - lam - b * y;
 }
 
 // ---------------------------------------------------------------------------
@@ -1412,6 +1421,33 @@ inline IntervalGaussian interval_gaussian_core(double lower, double upper,
     const double zl = lo_open ? R_NegInf : (lower - eta) * inv_s;
     const double zu = hi_open ? R_PosInf : (upper - eta) * inv_s;
 
+    // For narrow intervals integrate the density and its two centered
+    // moments directly. With half-width h and midpoint m, the exponent
+    // varies by at most h*(abs(m)+h). The five-point Gauss-Legendre
+    // rule integrates powers through nine on the rescaled interval.
+    if (!lo_open && !hi_open) {
+        const double width = upper - lower;
+        const double h = 0.5 * width * inv_s;
+        const double m = zl + h;
+        if (h * (1.0 + std::abs(m)) <= 0.01) {
+            constexpr double nodes[] = {0.5384693101056831, 0.9061798459386640};
+            constexpr double weights[] = {0.4786286704993665, 0.2369268850561891};
+            double s0 = 0.5688888888888889, s1 = 0.0, s2 = 0.0;
+            for (int j = 0; j < 2; ++j) {
+                const double t = h * nodes[j];
+                const double w = weights[j] * std::exp(-0.5 * t * t);
+                const double pair = 2 * w * std::cosh(m * t);
+                s0 += pair;
+                s1 -= 2 * w * t * std::sinh(m * t);
+                s2 += pair * t * t;
+            }
+            const double shift = s1 / s0;
+            const double log_mass = portable_dnorm_log(m) + std::log(width)
+                                  - std::log(sigma) + std::log(0.5 * s0);
+            return {log_mass, (m + shift) * inv_s,
+                    (1.0 - s2 / s0 + shift * shift) * inv_s * inv_s};
+        }
+    }
     // log P = log(Phi(zu) - Phi(zl)), differenced in whichever tail keeps its
     // exponent: below the median both pieces are read from the lower tail,
     // above it both from the upper, and a straddling interval carries mass of
@@ -1512,9 +1548,10 @@ inline TruncatedGaussian truncated_gaussian_core(double y, double t_lower,
                                                  double t_upper, double eta,
                                                  double sigma) {
     const double inv_s = 1.0 / sigma;
-    const double z = (y - eta) * inv_s;
-    const double ll_gauss = -0.5 * std::log(2.0 * M_PI * sigma * sigma)
-                            - 0.5 * z * z;
+    if (!(t_lower < t_upper) || y < t_lower || y > t_upper)
+        return {R_NegInf, 0.0, kCensoredCurvFloor};
+    const double z = math::normal_standardize(y, eta, sigma);
+    const double ll_gauss = math::normal_log_density_standardized(z, sigma);
     if (!R_finite(t_lower) && !R_finite(t_upper)) {
         return { ll_gauss, z * inv_s, inv_s * inv_s };
     }

@@ -167,3 +167,12 @@ test_that("open outer classes (+/-Inf bounds) match a one-sided tail", {
     expect_equal(full[["ll"]], 0)
     expect_equal(full[["grad"]], 0)
 })
+
+test_that("a positive narrow interval retains its Gaussian mass and score", {
+  load_cpp_fixture("interval_gaussian")
+  for (eta in c(0, 5, -12)) {
+    terms <- cpp_interval_gaussian_terms(-1e-20, 1e-20, eta, 1)
+    expect_equal(unname(terms), c(dnorm(eta, log = TRUE) + log(2e-20), -eta, 1),
+                 tolerance = 1e-13)
+  }
+})

@@ -81,16 +81,15 @@ test_that("tweedie log-density normalizes and matches its moments", {
 })
 
 test_that("Tweedie event counts can cross the signed integer limit", {
-  p <- 1.04
-  lambda <- 2^31
-  phi <- 1 / (lambda * (2 - p))
-  a <- (2 - p) / (p - 1)
-  n <- lambda + (-100000:100000)
-  ref <- log(sum(dpois(n, lambda) * dgamma(1, n * a, rate = lambda * a)))
-  # The unnormalized log terms have magnitude above 10^10.
-  values <- c(tulpa:::.tweedie_loglik(1, 1, phi, p),
-              tulpa:::cpp_family_terms(1, 1L, 0, "tweedie", phi, p)[["log_lik"]])
-  expect_lt(max(abs(values - ref)), 3e-4)
+  # Fourier inversion of the standardized compound Poisson law at its
+  # mean, integrated at 55 decimal digits for two different series widths.
+  for (p in c(1.04, 1.5)) {
+    phi <- 1 / (2^31 * (2 - p))
+    ref <- if (p == 1.04) 9.804431768173154 else 9.478269175107195
+    values <- c(tulpa:::.tweedie_loglik(1, 1, phi, p),
+                tulpa:::cpp_family_terms(1, 1L, 0, "tweedie", phi, p)[["log_lik"]])
+    expect_lt(max(abs(values - ref)), 1e-10)
+  }
 })
 
 test_that("C++ tweedie kernel matches the R registry", {

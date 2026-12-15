@@ -604,7 +604,7 @@
 # Terms expand from the dominating index j_max = y^(2-p) / (phi (2-p))
 # (Dunn & Smyth 2005), upward then downward, until they fall 37 nats below the
 # running maximum.
-.tweedie_series <- function(mu, y, phi, p) {
+.tweedie_series <- function(mu, y, phi, p, density = FALSE) {
   mu  <- pmin(rep_len(mu, length(y)), 1e10)   # broadcast; clamp eta overflow
   lam <- mu^(2 - p) / (phi * (2 - p))
   a   <- (2 - p) / (p - 1)
@@ -613,15 +613,21 @@
   nbar   <- numeric(length(y))
   for (i in which(y > 0)) {
     s <- .tweedie_series_at(y[i], lam[i], a, b[i],
-                            y[i]^(2 - p) / (phi * (2 - p)))
+                            y[i]^(2 - p) / (phi * (2 - p)), density, log(mu[i]) - log(y[i]), p)
     logsum[i] <- s$logsum
     nbar[i]   <- s$nbar
   }
   list(lam = lam, a = a, b = b, logsum = logsum, nbar = nbar)
 }
 
-.tweedie_series_at <- function(y, lam, a, b, jmax) {
-  logterm <- function(n) {
+.tweedie_series_at <- function(y, lam, a, b, jmax, density, r, p) {
+  # Keep the normalizers inside the sum when subtraction would lose
+  # half the mantissa. The same weights yield the conditional count.
+  normalized <- max(1, round(jmax)) * max(1, a) >= 2^26
+  logterm <- if (normalized) function(n) {
+    stats::dpois(n, jmax, log = TRUE) +
+      stats::dgamma(y, n * a, scale = y / (a * jmax), log = TRUE)
+  } else function(n) {
     n * log(lam) - lgamma(n + 1) + n * a * log(b) +
       (n * a - 1) * log(y) - lgamma(n * a)
   }
@@ -653,14 +659,18 @@
     }
   }
   w <- exp(terms - lmax)
-  list(logsum = lmax + log(sum(w)), nbar = sum(ns * w) / sum(w))
+  value <- lmax + log(sum(w))
+  if (normalized) value <- value - jmax * (expm1((2 - p) * r) + a * expm1((1 - p) * r))
+  if (density && !normalized) value <- value - lam - b * y
+  if (!density && normalized) value <- value + lam + b * y
+  list(logsum = value, nbar = sum(ns * w) / sum(w))
 }
 
 # Tweedie log-density at mean mu (vectorized over observations). y = 0 has the
 # exact Poisson-zero mass; y > 0 is the series above minus lambda and b y.
 .tweedie_loglik <- function(mu, y, phi, p) {
-  s   <- .tweedie_series(mu, y, phi, p)
-  out <- s$logsum - s$lam - s$b * y
+  s   <- .tweedie_series(mu, y, phi, p, density = TRUE)
+  out <- s$logsum
   out[y == 0] <- -s$lam[y == 0]
   out[y < 0]  <- -Inf                      # outside the support
   out

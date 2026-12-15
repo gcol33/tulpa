@@ -80,3 +80,10 @@ test_that("truncated-normal moment identities hold (MLE target)", {
     expect_equal(eta - sg * lambda, mean(draws), tolerance = 5e-3)              # E[t | t <= u]
     expect_equal(sg^2 * (1 - lambda * (a + lambda)), var(draws), tolerance = 5e-3)  # Var[t | t <= u]
 })
+
+test_that("truncation assigns zero probability outside its support", {
+  load_cpp_fixture("truncated_gaussian")
+  for (y in c(-2, 2)) {
+    expect_equal(cpp_truncated_gaussian_terms(y, 1, 0, 1, -1)[["ll"]], -Inf)
+  }
+})
