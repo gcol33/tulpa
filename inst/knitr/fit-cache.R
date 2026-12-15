@@ -35,6 +35,25 @@ local({
   }
   chunks <- knitr::knit_code$get()
   source_hashes <- vapply(chunks, hash, character(1))
+  write_cache <- function() {
+    dir.create(dirname(cache_file), recursive = TRUE, showWarnings = FALSE)
+    tmp <- paste0(cache_file, ".tmp")
+    saveRDS(cache, tmp, compress = "xz", refhook = ref_write)
+    if (!file.copy(tmp, cache_file, overwrite = TRUE)) stop("Cannot write fit cache")
+    unlink(tmp)
+  }
+  # A chunk that no longer carries `fit` replays nothing, so its entry is
+  # dropped from the file the build writes.
+  if (building) {
+    fit_labels <- names(chunks)[vapply(chunks, function(x)
+      !is.null(attr(x, "chunk_opts")$fit), logical(1))]
+    stale <- setdiff(names(cache$chunks), fit_labels)
+    if (length(stale)) {
+      cache$chunks[stale] <- NULL
+      message(sprintf("Dropping %s / %s", article, paste(stale, collapse = ", ")))
+      write_cache()
+    }
+  }
   evaluate <- knitr::knit_hooks$get("evaluate")
   if (!is.null(attr(evaluate, "tulpa.evaluate"))) {
     evaluate <- attr(evaluate, "tulpa.evaluate")
@@ -75,11 +94,7 @@ local({
       hash = stamp, objects = objects, output = output,
       seed = get0(".Random.seed", globalenv()),
       seconds = proc.time()[["elapsed"]] - started)
-    dir.create(dirname(cache_file), recursive = TRUE, showWarnings = FALSE)
-    tmp <- paste0(cache_file, ".tmp")
-    saveRDS(cache, tmp, compress = "xz", refhook = ref_write)
-    if (!file.copy(tmp, cache_file, overwrite = TRUE)) stop("Cannot write fit cache")
-    unlink(tmp)
+    write_cache()
     message(sprintf("Cache %s: %.1f KiB; chunk %.2f seconds", article,
                     file.info(cache_file)$size / 1024,
                     cache$chunks[[label]]$seconds))

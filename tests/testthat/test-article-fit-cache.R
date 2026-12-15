@@ -82,4 +82,10 @@ test_that("article caches replay output and objects without fitting", {
   options(tulpa.fit_cache.build = FALSE)
   knit()
   expect_identical(readLines("example.md"), before)
+  options(tulpa.fit_cache.build = TRUE)
+  writeLines(sub("invalid-fit, fit=TRUE, error=TRUE", "invalid-fit, error=TRUE",
+                 compact_code, fixed = TRUE), "example.Rmd")
+  knit()
+  cache <- readRDS("fits/example.rds", refhook = function(key) new.env())
+  expect_setequal(names(cache$chunks), "fit")
 })
