@@ -176,8 +176,12 @@ result.
 
 The posterior experiment rests on two premises, each of which silently
 invalidates the result when broken. The augmented posterior must condition on
-BOTH data sets, so a \code{pool()} returning no more than the replicate (or no
-more than the observed data) is refused. And the replicate must be
+both data sets. For each replicate the pooling check examines the longest
+numeric vector in each input. It accepts pooled data that contain those
+values or have a numeric vector long enough for both inputs. A "verified"
+result records this check. Duplicating one input can pass the length check.
+Check that \code{pool()} preserves both inputs and their multiplicities.
+The replicate must also be
 conditionally independent of the observed data given theta, which for a
 hierarchical model whose group effects are integrated out means FRESH groups.
 Supply \code{group_ids} and the observable half of that is verified -- the group

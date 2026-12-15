@@ -358,6 +358,7 @@ sbc_crps <- function(dist, y) {
 sbc_crossing_prob <- function(g, h, tail_tol = 1e-18) {
   n <- length(g)
   stopifnot(n >= 1L, length(h) == n, all(g <= h))
+  if (any(h <= 0 | g >= 1)) return(0)
   pts <- sort(unique(c(g, h)))
   pts <- pts[pts > 0 & pts < 1]
   if (!length(pts)) return(1)
@@ -405,16 +406,20 @@ sbc_crossing_prob <- function(g, h, tail_tol = 1e-18) {
 # inside the band has ecdf_lo(t) <= F_n(t) <= ecdf_hi(t) for every t).
 sbc_ecdf_band <- function(n, level = 0.95, type = c("beta", "ks"), tol = 1e-7) {
   type <- match.arg(type)
-  key <- sprintf("%s|%d|%.10f", type, n, level)
+  key <- sprintf("%s|%d|%.17g|%.17g", type, n, level, tol)
   if (!is.null(.sbc_band_cache[[key]])) return(.sbc_band_cache[[key]])
   alpha <- 1 - level
   f <- function(par) {
     bd <- .sbc_bounds(n, type, par)
     sbc_crossing_prob(bd$g, bd$h) - level
   }
-  rng <- if (identical(type, "beta")) c(alpha / (4 * n), alpha) else
-    c(0.2 / sqrt(n), min(0.999, 4 / sqrt(n)))
-  par <- stats::uniroot(f, rng, tol = tol)$root
+  # A KS band has empty interior at width 1/(2n) and covers all samples at 1.
+  rng <- if (identical(type, "beta")) c(0, alpha) else c(0.5 / n, 1)
+  lower <- if (type == "ks") -level else 1 - level
+  # A single uniform order statistic has a central interval of width level.
+  par <- if (n == 1L) {
+    if (type == "beta") alpha else (1 + level) / 2
+  } else stats::uniroot(f, rng, f.lower = lower, tol = tol)$root
   bd <- .sbc_bounds(n, type, par)
   at <- sort(unique(c(0, bd$g, bd$h, 1)))
   out <- list(n = n, level = level, type = type, par = par,
@@ -487,8 +492,10 @@ sbc_ecdf_test <- function(u) {
 # order: one list(arm, quantity, dist) per predictive the run scores.
 .sbc_entries <- function(arms, quantities = NULL) {
   out <- list()
+  if (length(arms)) .check_unique_labels(names(arms), "SBC arms")
   for (a in names(arms)) {
     qs <- arms[[a]]
+    if (length(qs)) .check_unique_labels(names(qs), paste("quantities in", a))
     nms <- if (is.null(quantities)) names(qs) else intersect(quantities, names(qs))
     for (q in nms) {
       if (is.null(qs[[q]])) next
@@ -512,6 +519,10 @@ recov_sbc <- function(simulator, fitter, n_seed, quantities = NULL,
   for (s in seq_len(n_seed)) {
     d <- simulator(seed_off + s)
     entries <- .sbc_entries(fitter(d), quantities)
+    if (!length(entries)) {
+      stop("fitter() returned no scored quantity at seed ", seed_off + s, ".",
+           call. = FALSE)
+    }
     U <- uniforms(length(entries))
     per <- lapply(seq_along(entries), function(j) {
       e <- entries[[j]]
@@ -596,14 +607,11 @@ recov_sbc <- function(simulator, fitter, n_seed, quantities = NULL,
 # simultaneous band, and the mean CRPS with its standard error.
 sbc_report <- function(res, level = 0.95) {
   key <- unique(res[, c("arm", "quantity")])
-  bands <- new.env(parent = emptyenv())
   out <- do.call(rbind, lapply(seq_len(nrow(key)), function(i) {
     sel <- res$arm == key$arm[i] & res$quantity == key$quantity[i]
     u <- res$pit[sel]
     n <- length(u)
-    bk <- as.character(n)
-    if (is.null(bands[[bk]])) bands[[bk]] <- sbc_ecdf_band(n, level)
-    band <- bands[[bk]]
+    band <- sbc_ecdf_band(n, level)
     tr <- sbc_ecdf_test(u)
     tf <- sbc_ecdf_test(sbc_fold(u))
     cr <- res$crps[sel]
@@ -808,7 +816,7 @@ recov_posterior_sbc <- function(model, n_seed, quantities = NULL,
 #   conditionally independent of the observed data given theta, which for a
 #   hierarchical model means FRESH groups; that is checked whenever the caller
 #   supplies `group_ids`, and reported as unverified when it does not. Both
-#   checks ride the first `pool()` call, so neither costs a fit.
+#   checks inspect the data returned by each `pool()` call.
 # ---------------------------------------------------------------------------
 
 # Simulator probes for the proper-prior guard. Ten seeds because the check is
@@ -1002,18 +1010,16 @@ recov_posterior_sbc <- function(model, n_seed, quantities = NULL,
   "verified (disjoint group labels)"
 }
 
-# Both posterior premises ride the first `pool()` call, so neither costs a fit.
+# Group labels and observation counts can vary between replicates.
 .sbc_guard_model <- function(model, state) {
   base_pool <- model$pool
   if (!is.function(base_pool)) return(model)
   model$pool <- function(obs, rep) {
     pooled <- base_pool(obs, rep)
-    if (!state$checked) {
-      .sbc_check_pooling(obs, rep, pooled)
-      state$fresh_groups <- .sbc_check_fresh_groups(model$group_ids, obs, rep,
-                                                    pooled)
-      state$checked <- TRUE
-    }
+    .sbc_check_pooling(obs, rep, pooled)
+    state$fresh_groups <- .sbc_check_fresh_groups(model$group_ids, obs, rep,
+                                                  pooled)
+    state$checked <- TRUE
     pooled
   }
   model
@@ -1093,8 +1099,12 @@ recov_posterior_sbc <- function(model, n_seed, quantities = NULL,
 #'
 #' The posterior experiment rests on two premises, each of which silently
 #' invalidates the result when broken. The augmented posterior must condition on
-#' BOTH data sets, so a `pool()` returning no more than the replicate (or no
-#' more than the observed data) is refused. And the replicate must be
+#' both data sets. For each replicate the pooling check examines the longest
+#' numeric vector in each input. It accepts pooled data that contain those
+#' values or have a numeric vector long enough for both inputs. A "verified"
+#' result records this check. Duplicating one input can pass the length check.
+#' Check that `pool()` preserves both inputs and their multiplicities.
+#' The replicate must also be
 #' conditionally independent of the observed data given theta, which for a
 #' hierarchical model whose group effects are integrated out means FRESH groups.
 #' Supply `group_ids` and the observable half of that is verified -- the group
@@ -1197,11 +1207,11 @@ sbc.character <- function(object = c("prior_predictive", "posterior"),
                           flat_prior = character(), level = 0.95, seed = 0L,
                           n_ref = NULL, control = list(), ...) {
   experiment <- match.arg(object)
-  ctl <- utils::modifyList(list(progress = FALSE, rand_seed = NULL),
-                           as.list(control))
-  n_sim <- as.integer(n_sim)
-  stopifnot(length(n_sim) == 1L, n_sim >= 2L,
-            length(level) == 1L, level > 0, level < 1)
+  tulpa_check_control(control, c("progress", "rand_seed"), "sbc")
+  ctl <- control
+  n_sim <- .check_count(n_sim, "n_sim", min = 2L)
+  if (!is.null(n_ref)) n_ref <- .check_count(n_ref, "n_ref")
+  stopifnot(length(level) == 1L, level > 0, level < 1)
   args <- list(n_seed = n_sim, quantities = quantities,
                seed_off = as.integer(seed), progress = isTRUE(ctl$progress))
   if (!is.null(ctl$rand_seed)) args$rand_seed <- ctl$rand_seed
@@ -1410,25 +1420,30 @@ plot.tulpa_sbc <- function(x, arm = NULL, quantity = NULL, folded = FALSE, ...) 
     n <- length(u)
     band <- x$bands[[as.character(n)]]
     if (is.null(band)) band <- sbc_ecdf_band(n, x$level)
-    at <- band$ecdf_at
-    us <- sort(u)
-    # The ECDF DIFFERENCE, which is the standard SBC read: a calibrated sample
-    # wanders around zero inside the band.
-    graphics::plot(range(at), range(c(band$ecdf_lo - at, band$ecdf_hi - at)),
+    lower <- .sbc_ecdf_path(band$h)
+    upper <- .sbc_ecdf_path(band$g)
+    observed <- .sbc_ecdf_path(u)
+    graphics::plot(c(0, 1), range(lower$y, upper$y, observed$y),
                    type = "n", xlab = "PIT", ylab = "ECDF - uniform")
     graphics::title(main = sprintf("%s / %s%s", r$arm[i], r$quantity[i],
                                    if (folded) " (folded)" else ""),
                     line = 1.9, cex.main = 1)
     graphics::mtext(.sbc_panel_note(r, i, folded),
                     side = 3, line = 0.5, cex = 0.75)
-    graphics::polygon(c(at, rev(at)),
-                      c(band$ecdf_lo - at, rev(band$ecdf_hi - at)),
+    graphics::polygon(c(lower$x, rev(upper$x)),
+                      c(lower$y, rev(upper$y)),
                       col = grDevices::grey(0.9), border = NA)
     graphics::abline(h = 0, col = "grey40")
-    graphics::lines(c(0, us, 1), c(0, seq_len(n) / n, 1) - c(0, us, 1),
-                    type = "s")
+    graphics::lines(observed)
   }
   invisible(x)
+}
+
+# Between jumps the empirical CDF is constant, so its deviation from
+# the uniform CDF has slope -1. Include both limits at every jump.
+.sbc_ecdf_path <- function(u) {
+  x <- c(0, rep(sort(u), each = 2L), 1)
+  list(x = x, y = rep(0:length(u) / length(u), each = 2L) - x)
 }
 
 #' @rdname diagnostics

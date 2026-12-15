@@ -399,3 +399,33 @@ test_that("a fit's reliability table carries the calibration verdict alongside",
   expect_error(diagnostics(fit, sbc = "not an sbc result"),
                "takes a `tulpa_sbc`")
 })
+
+test_that("each posterior replicate is checked for pooling", {
+  model <- list(pool = function(obs, rep) if (rep == 3) rep else c(obs, rep))
+  checked <- tulpa:::.sbc_guard_model(model, new.env())
+  expect_identical(checked$pool(1, 2), c(1, 2))
+  expect_error(checked$pool(1, 3), "observed data")
+})
+
+test_that("each arm and quantity contributes once per simulation", {
+  sim <- function(seed) list(theta = c(mu = seed))
+  arm <- list(mu = sbc_normal(0, 1))
+  run <- function(arms, ...) sbc("prior_predictive", simulator = sim,
+                                  fitter = function(d) arms, ...)
+  expect_error(run(list(a = arm, a = arm), n_sim = 3), "unique")
+  expect_error(run(list(a = c(arm, arm)), n_sim = 3), "unique")
+  expect_error(run(list(a = arm), n_sim = 2.5), "n_sim")
+  expect_error(run(list(a = arm), control = list(typo = TRUE)), "typo")
+})
+
+test_that("small simultaneous bands and ECDF jumps agree with exact limits", {
+  expect_equal(tulpa:::sbc_crossing_prob(0, 0), 0)
+  expect_equal(tulpa:::sbc_crossing_prob(1, 1), 0)
+  expect_equal(tulpa:::sbc_ecdf_band(1, type = "ks")$par, 0.975)
+  expect_equal(tulpa:::sbc_ecdf_band(1, level = 0.93)$coverage, 0.93)
+  expect_equal(tulpa:::sbc_ecdf_band(2, type = "ks")$coverage, 0.95,
+               tolerance = 1e-6)
+  path <- tulpa:::.sbc_ecdf_path(c(0.75, 0.25))
+  expect_equal(path$x, c(0, 0.25, 0.25, 0.75, 0.75, 1))
+  expect_equal(path$y, c(0, -0.25, 0.25, -0.25, 0.25, 0))
+})

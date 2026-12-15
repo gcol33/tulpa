@@ -320,10 +320,10 @@ so each has a guard, and each guard's conclusion travels on the result.
 str(pres$premises)
 ```
 
-**The augmented posterior conditions on both data sets.** Fitting the
-replicate alone is ordinary SBC under a hand-made prior. `sbc()` refuses a
-`pool()` returning no more than the replicate, or no more than the observed
-data.
+The augmented posterior conditions on both data sets. For each replicate,
+`sbc()` checks the values or length of the longest numeric vectors. A pool
+that duplicates the observed rows can pass the length check. Check that
+`pool()` includes each observed and simulated row exactly once.
 
 **The replicate is conditionally independent of `y_obs` given theta.** The
 nested tier integrates the random effects out, so `theta` carries no per-group
