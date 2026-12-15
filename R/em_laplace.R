@@ -149,19 +149,14 @@
 
   # Optional `prior` field. When present, the block is fit via
   # tulpa_nested_laplace() with hyperparameter integration instead of
-# plain tulpa_laplace(). Must be a single-block prior list (has a
+  # plain tulpa_laplace(). Must be a single-block prior list (has a
   # `type` field) or a multi-block list (list of single-block lists).
   if (!is.null(block$prior)) {
     if (!is.list(block$prior) || length(block$prior) == 0L) {
       stop(sprintf("%s: `prior` must be a non-empty list", prefix),
            call. = FALSE)
     }
-    is_single <- !is.null(block$prior$type)
-    is_multi  <- !is_single &&
-      all(vapply(block$prior,
-                 function(p) is.list(p) && !is.null(p$type),
-                 logical(1)))
-    if (!is_single && !is_multi) {
+    if (is.null(block$prior$type) && !.is_multi_block_prior(block$prior)) {
       stop(sprintf(
         "%s: `prior` must be a single-block list (with `type`) or a list-of-blocks (each with `type`)",
         prefix), call. = FALSE)
@@ -172,41 +167,29 @@
 }
 
 
-# ----------------------------------------------------------------------------
-# Fit one validated block via tulpa_laplace(), forwarding family / offset
-# / phi / re_list / spatial / weights from the block in every EM and correction
-# phase. The full latent precision is requested for conditional MH proposals.
-# ----------------------------------------------------------------------------
+# The driver prior is a default for plain non-spatial Laplace blocks.
+.em_block_args <- function(block, beta_prior = NULL) {
+  args <- list(
+    y = block$y, X = block$X, family = block$family,
+    n_trials = block$n_trials %||% rep(1L, length(block$y)),
+    offset = block$offset,
+    beta_prior = block$beta_prior %||% beta_prior
+  )
+  if (!is.null(block$phi)) args$phi <- block$phi
+  args
+}
+
 .fit_block_via_laplace <- function(block, n_threads, return_hessian = TRUE,
                                    beta_prior = NULL, return_joint_hessian = FALSE) {
-  n_trials <- if (is.null(block$n_trials)) {
-    rep(1L, length(block$y))
-  } else {
-    block$n_trials
-  }
-
-  # Per-block `beta_prior` overrides the EM-level default. The default is
-  # applied only to non-spatial blocks (the spatial solvers carry their own
-  # fixed-effect prior); an explicit per-block `beta_prior` on a spatial block
-  # is forwarded and errors in tulpa_laplace().
-  bp <- block$beta_prior
-  if (is.null(bp) && is.null(block$spatial)) bp <- beta_prior
-
-  args <- list(
-    y         = block$y,
-    n_trials = n_trials,
-    X         = block$X,
+  if (!is.null(block$spatial)) beta_prior <- NULL
+  args <- c(.em_block_args(block, beta_prior), list(
     re_list   = if (is.null(block$re_list)) list() else block$re_list,
-    family    = block$family,
     spatial   = block$spatial,
     weights   = block$weights,
-    offset    = block$offset,
     n_threads = as.integer(n_threads),
-    return_hessian = isTRUE(return_hessian),
-    beta_prior = bp
-  )
+    return_hessian = isTRUE(return_hessian)
+  ))
   if (isTRUE(return_joint_hessian)) args$return_joint_hessian <- TRUE
-  if (!is.null(block$phi)) args$phi <- block$phi
 
   do.call(tulpa_laplace, args)
 }
@@ -218,33 +201,16 @@
 # the weighted mean of the per-cell modes, so .fits_to_param_vec()'s
 # convergence check reads one latent vector per block as for a plain Laplace
 # fit.
-#
-# `weights` / `offset` / multi-term `re_list` are not currently supported by
-# tulpa_nested_laplace(); fail loudly if a block sets them. The expected
-# pattern from callers is to absorb obs-level weighting into the response
-# (e.g. pseudo-binomial encoding) before handing the block to the engine.
 # ----------------------------------------------------------------------------
 .fit_block_via_nested_laplace <- function(block, n_threads) {
   if (!is.null(block$weights)) {
     stop("`weights` on a nested-Laplace block is not supported. ",
-         "Encode the weights into the response (e.g. pseudo-binomial) ",
-         "or route the block through plain Laplace.", call. = FALSE)
-  }
-  if (!is.null(block$offset)) {
-    stop("`offset` on a nested-Laplace block is not supported. ",
-         "Bake the offset into a covariate column or route the block ",
-         "through plain Laplace.", call. = FALSE)
+         "Use plain Laplace for weighted observations.", call. = FALSE)
   }
   if (!is.null(block$spatial)) {
     stop("Set `prior` (not `spatial`) on a nested-Laplace block. ",
          "The latent structure is passed via the `prior` field; the ",
          "`spatial` field is for single-Laplace blocks only.", call. = FALSE)
-  }
-
-  n_trials <- if (is.null(block$n_trials)) {
-    rep(1L, length(block$y))
-  } else {
-    block$n_trials
   }
 
   # RE terms. The first term rides the kernel's built-in iid RE slot
@@ -292,15 +258,11 @@
     prior <- c(field_blocks, extra_re_blocks)
   }
 
-  args <- list(
-    y           = block$y,
-    n_trials    = n_trials,
-    X           = block$X,
+  args <- c(.em_block_args(block), list(
     prior       = prior,
     re_idx      = re_idx,
     n_re_groups = n_re_groups,
     sigma_re    = sigma_re,
-    family      = block$family,
     # Retain the per-grid fixed-effect Hessians so a grid-marginalized H_beta is
     # available for the MI correction's SE pooling. An
     # M-step fit is one iterate of the EM objective, so the outer Pareto-k
@@ -311,8 +273,7 @@
       list(n_threads = as.integer(n_threads), keep_grid_hessians = TRUE,
            diagnose_k = FALSE),
       block$control %||% list())
-  )
-  if (!is.null(block$phi)) args$phi <- block$phi
+  ))
   # Model-supplied likelihood (an external pointer to a tulpa::NestedLikelihood).
   # When a block carries one, the nested inner solve routes its per-observation
   # score / Fisher weight / log-lik through that spec instead of the built-in
@@ -359,8 +320,6 @@
 .fit_em_block <- function(block, n_threads, return_hessian = TRUE,
                           beta_prior = NULL, return_joint_hessian = FALSE) {
   if (!is.null(block$prior)) {
-    # Nested-Laplace blocks carry their own prior spec; `beta_prior` (a plain
-    # fixed-effect penalty) does not apply and is ignored here.
     .fit_block_via_nested_laplace(block, n_threads = n_threads)
   } else {
     .fit_block_via_laplace(block, n_threads = n_threads,
@@ -448,7 +407,8 @@
 #' objective: it asks for the exact binomial density at a non-integer
 #' response, whose normalizer `lchoose(n, y)` is not zero there and depends on
 #' `w`. On the weighted encoding the block's `log_marginal` is the Laplace
-#' marginal of `Q`, an EM objective that increases across iterations.
+#' marginal of `Q` at the current weights. Changing the weights changes
+#' the objective, so this marginal can decrease between iterations.
 #' @section Standard errors:
 #' Each entry of `fits` carries `beta` (the fixed effects) and `se`, read off
 #' that block's M-step curvature `H_beta`. That curvature is the
@@ -601,8 +561,9 @@
 #'   Gaussian sigma). Gibbs correction requires `NULL` and fixed block
 #'   hyperparameters.
 #' @param beta_prior Optional Gaussian prior on the fixed effects, applied to
-#'   every block fit via [tulpa_laplace()] (i.e. blocks without a `prior`
-#'   field). `NULL` (default) takes the engine default `N(0, 2.5^2)`. Otherwise a list
+#'   plain [tulpa_laplace()] blocks without a `spatial` field. For a nested
+#'   block, set `beta_prior` alongside its latent `prior` in `m_step_encode`.
+#'   `NULL` (default) takes the engine default `N(0, 2.5^2)`. Otherwise a list
 #'   with `sd` (required) and optional `mean`; see [tulpa_laplace()]. The same
 #'   prior flows into the MI / Gibbs correction refits, so penalized
 #'   corrections come for free. A block may override the default by setting its
@@ -727,6 +688,7 @@ tulpa_em_laplace <- function(e_step, m_step_encode,
   if (!is.function(m_step_encode)) {
     stop("`m_step_encode` must be a function", call. = FALSE)
   }
+  m_step_encode <- .em_design_encoder(m_step_encode)
   # `spatial` / `re_list` are not read at the driver level: latent structure is
   # per-submodel, supplied as a `spatial` / `re_list` field on each block the
   # m_step_encode() callback returns. Passing them here would be silently

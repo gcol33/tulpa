@@ -112,8 +112,9 @@ Gaussian sigma). Gibbs correction requires \code{NULL} and fixed block
 hyperparameters.}
 
 \item{beta_prior}{Optional Gaussian prior on the fixed effects, applied to
-every block fit via \code{\link[=tulpa_laplace]{tulpa_laplace()}} (i.e. blocks without a \code{prior}
-field). \code{NULL} (default) takes the engine default \code{N(0, 2.5^2)}. Otherwise a list
+plain \code{\link[=tulpa_laplace]{tulpa_laplace()}} blocks without a \code{spatial} field. For a nested
+block, set \code{beta_prior} alongside its latent \code{prior} in \code{m_step_encode}.
+\code{NULL} (default) takes the engine default \code{N(0, 2.5^2)}. Otherwise a list
 with \code{sd} (required) and optional \code{mean}; see \code{\link[=tulpa_laplace]{tulpa_laplace()}}. The same
 prior flows into the MI / Gibbs correction refits, so penalized
 corrections come for free. A block may override the default by setting its
@@ -205,7 +206,8 @@ A fractional \code{y} on a binomial block is refused, and is not the same
 objective: it asks for the exact binomial density at a non-integer
 response, whose normalizer \code{lchoose(n, y)} is not zero there and depends on
 \code{w}. On the weighted encoding the block's \code{log_marginal} is the Laplace
-marginal of \code{Q}, an EM objective that increases across iterations.
+marginal of \code{Q} at the current weights. Changing the weights changes
+the objective, so this marginal can decrease between iterations.
 }
 
 \section{Standard errors}{

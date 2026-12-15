@@ -176,6 +176,19 @@ test_that("MCEM compares the same submodels when the encoder reorders blocks", {
                "same set")
 })
 
+test_that("MCEM pools a named coefficient in the same position in every draw", {
+  skip_on_cran()
+  X <- cbind(one = 1, x = -2:2)
+  sampler <- function(fits, n_mc) list(1:2, 2:1)
+  encoder <- function(cols) list(m = list(
+    y = 2 + 5 * X[, "x"], X = X[, cols], family = "gaussian"))
+  fit <- tulpa_em_mc(sampler, encoder, n_mc = 2L, max_iter = 1L, verbose = FALSE)
+  ref <- fit$draws[[1]]$m
+  expect_equal(fit$fits$m$beta, ref$beta)
+  expect_equal(fit$fits$m$mode, ref$mode)
+  expect_equal(fit$fits$m$se, ref$se)
+})
+
 test_that("e_step_sample receives the pooled point estimate per submodel", {
   skip_on_cran()
   d <- simulate_mixture(n = 120L, seed = 503L)

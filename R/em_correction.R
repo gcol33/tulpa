@@ -70,11 +70,45 @@
 }
 
 
-# ----------------------------------------------------------------------------
-# Fit one draw: encode + per-block validate + Laplace fit + attach (beta, se).
-# `weights` here is the *user's weights object* (hard z, or continuous --
-# this helper doesn't care, m_step_encode handles both forms).
-# ----------------------------------------------------------------------------
+# A submodel's first design defines the coordinates of the point estimate
+# returned to the E-step. The block's own prior follows its local columns.
+.em_design_encoder <- function(encode) {
+  force(encode)
+  layouts <- new.env(parent = emptyenv())
+  function(weights, ...) {
+    blocks <- encode(weights, ...)
+    if (!is.list(blocks)) return(blocks)
+    keys <- names(blocks) %||% paste0("submodel_", seq_along(blocks))
+    for (k in seq_along(blocks)) {
+      block <- blocks[[k]]
+      key <- keys[k]
+      if (!is.list(block) || !is.matrix(block$X) || is.na(key) || !nzchar(key)) next
+      cols <- colnames(block$X)
+      layout <- layouts[[key]]
+      if (is.null(layout)) {
+        layouts[[key]] <- list(columns = cols)
+        next
+      }
+      ref <- layout$columns
+      if (identical(cols, ref)) next
+      if (anyNA(cols) || anyDuplicated(cols) || anyDuplicated(ref) ||
+          !setequal(cols, ref)) {
+        stop("Inconsistent or ambiguous design columns for submodel '", key, "'.",
+             call. = FALSE)
+      }
+      idx <- match(ref, cols)
+      block$X <- block$X[, idx, drop = FALSE]
+      if (!is.null(block$beta_prior)) {
+        bp <- .normalize_beta_prior(block$beta_prior, length(cols))
+        block$beta_prior <- lapply(bp, `[`, idx)
+      }
+      blocks[[k]] <- block
+    }
+    blocks
+  }
+}
+
+# The encoder accepts either latent draws or continuous weights.
 .fit_one_draw <- function(weights, m_step_encode, label_prefix = "",
                           n_threads = 1L, beta_prior = NULL, ...) {
   blocks <- .em_encode_blocks(weights, m_step_encode, label_prefix, ...)

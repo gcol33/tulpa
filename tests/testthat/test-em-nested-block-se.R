@@ -6,6 +6,23 @@
 
 skip_on_cran()
 
+test_that("a nested EM block uses its fixed-effect prior and offset", {
+  block <- list(
+    y = numeric(4), X = matrix(1, 4, 1), family = "gaussian", phi = 1,
+    prior = list(type = "iid", obs_idx = 1:4, n_units = 4L, sigma_grid = 1),
+    beta_prior = list(mean = 3, sd = 0.5))
+  intercept <- function(b) {
+    fit <- tulpa_em_laplace(
+      function(fits) list(weights = rep(1, 4)), function(weights) list(m = b),
+      max_iter = 1L, n_louis = 0L, verbose = FALSE)
+    fit$fits$m$mode[[1L]]
+  }
+  # Independent unit-variance field and residual give precision 1/2 per row.
+  expect_equal(intercept(block), 12 / (4 + 2), tolerance = 1e-7)
+  block$offset <- rep(1, 4)
+  expect_equal(intercept(block), (12 - 2) / (4 + 2), tolerance = 1e-7)
+})
+
 test_that("a nested-prior EM block attaches a finite grid-marginalized H_beta (#204)", {
   skip_on_cran()
   set.seed(3)

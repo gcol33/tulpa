@@ -316,6 +316,20 @@ test_that("bad family string raises a clear error", {
 })
 
 
+test_that("imputations preserve the EM design and the block's local prior", {
+  skip_on_cran()
+  X <- cbind(one = 1, x = -2:2)
+  encoder <- function(cols) list(m = list(
+    y = 2 + 5 * X[, "x"], X = X[, cols], family = "gaussian",
+    beta_prior = list(mean = c(0, 3)[cols], sd = c(2, 0.1)[cols])))
+  fit <- tulpa_em_laplace(
+    function(fits) list(weights = 1:2), encoder, draw_z = rev,
+    max_iter = 1L, n_louis = 0L, correction = "mi", n_imputations = 2L,
+    verbose = FALSE)
+  expect_equal(fit$pooled$m$mean, fit$fits$m$beta)
+  expect_equal(fit$pooled$m$se, fit$fits$m$se)
+})
+
 test_that("correction = 'mi' runs n_imputations draws and pools via Rubin", {
   skip_on_cran_budget()
   capture_env <- new.env()

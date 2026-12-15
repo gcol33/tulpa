@@ -40,7 +40,8 @@ Identical to the contract used by \code{\link[=tulpa_em_laplace]{tulpa_em_laplac
 block is a list with required fields \code{y}, \code{X}, \code{family}, and
 optional \code{n_trials}, \code{offset}, \code{phi}, \code{re_list}, \code{spatial},
 \code{weights}. See \code{?tulpa_em_laplace} for the full spec. A submodel has to
-keep one latent layout (the length of its mode vector) across draws.
+keep one latent layout across draws. Named fixed-effect columns are
+aligned to the first design. Unnamed columns must keep their order.
 Every draw and iteration must carry the same set of submodels.}
 
 \item{n_mc}{Initial number of Monte-Carlo draws per iteration
@@ -167,11 +168,11 @@ the precision the draws have to reach; \code{history$mcse} reports
 \code{n_mc_max} and \code{delta} still at that noise level warns: the cap, not the
 EM, is what stopped it.
 
-Each M-step fits every draw on its own and averages the per-draw
-estimates. The fixed point is therefore the mean of the complete-data
-estimators under \code{p(z | y, theta)}, which agrees with the EM fixed point
-(the maximizer of the averaged complete-data log-likelihood) to first
-order in \code{1/n}.
+Each M-step averages the estimates from separate complete-data fits.
+Maximizing the average complete-data log-likelihood can give a different
+estimate when the draws carry different amounts of information.
+For example, two quadratic log-likelihoods with maxima at 0 and 2 and
+precisions 1 and 9 give a mean estimate of 1. Their average peaks at 1.8.
 
 This is an engine block, not a front door: model packages call it
 programmatically, so its tuning knobs (\code{max_iter}, \code{tol}, \code{n_mc})

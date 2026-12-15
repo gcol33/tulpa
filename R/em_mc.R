@@ -54,11 +54,11 @@
 #' `n_mc_max` and `delta` still at that noise level warns: the cap, not the
 #' EM, is what stopped it.
 #'
-#' Each M-step fits every draw on its own and averages the per-draw
-#' estimates. The fixed point is therefore the mean of the complete-data
-#' estimators under `p(z | y, theta)`, which agrees with the EM fixed point
-#' (the maximizer of the averaged complete-data log-likelihood) to first
-#' order in `1/n`.
+#' Each M-step averages the estimates from separate complete-data fits.
+#' Maximizing the average complete-data log-likelihood can give a different
+#' estimate when the draws carry different amounts of information.
+#' For example, two quadratic log-likelihoods with maxima at 0 and 2 and
+#' precisions 1 and 9 give a mean estimate of 1. Their average peaks at 1.8.
 #'
 #' This is an engine block, not a front door: model packages call it
 #' programmatically, so its tuning knobs (`max_iter`, `tol`, `n_mc`)
@@ -95,7 +95,8 @@
 #'   block is a list with required fields `y`, `X`, `family`, and
 #'   optional `n_trials`, `offset`, `phi`, `re_list`, `spatial`,
 #'   `weights`. See `?tulpa_em_laplace` for the full spec. A submodel has to
-#'   keep one latent layout (the length of its mode vector) across draws.
+#'   keep one latent layout across draws. Named fixed-effect columns are
+#'   aligned to the first design. Unnamed columns must keep their order.
 #'   Every draw and iteration must carry the same set of submodels.
 #' @param n_mc Initial number of Monte-Carlo draws per iteration
 #'   (default `10L`).
@@ -237,6 +238,7 @@ tulpa_em_mc <- function(e_step_sample, m_step_encode,
     stop("`m_step_encode` must be a function(weights, ...).",
          call. = FALSE)
   }
+  m_step_encode <- .em_design_encoder(m_step_encode)
   n_mc <- .check_count(n_mc, "n_mc", min = 2L)
   n_mc_max <- .check_count(n_mc_max, "n_mc_max", min = n_mc)
   max_iter <- .check_count(max_iter, "max_iter")
