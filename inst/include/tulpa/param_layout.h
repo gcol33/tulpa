@@ -121,8 +121,8 @@ struct ParamLayout {
     //
     // When data.spde_data.joint_hypers == false (legacy fixed-hyper mode,
     // e.g. the inner Laplace inside cpp_nested_laplace_spde), the block
-    // params[spde_w_start..spde_w_end) holds w directly and the hyper slots
-    // stay at -1; Q is built once at ModelData setup from the fixed (kappa,
+    // the field slots hold w directly, or z when nc_fixed is true.
+    // The hyperparameter slots stay at -1; Q is built once at ModelData setup from the fixed (kappa,
     // tau_spde) on SpdeModelData and reused every gradient call.
     bool is_spde = false;
     int spde_w_start = -1, spde_w_end = -1;

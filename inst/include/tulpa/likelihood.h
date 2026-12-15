@@ -137,7 +137,7 @@ using LlEtaWeightsFn = double(*)(
 
 // ============================================================================
 // FullGradFn: fully hand-coded gradient + log-posterior for the entire
-// parameter vector. Optional override for the auto N→A→A_r→H progression
+// parameter vector. Optional override for the auto N -> A_r -> H progression
 // when a model package ships a tuned hand-coded gradient (e.g. ratio
 // likelihoods porting their pre-tulpa H-kernel verbatim).
 //
@@ -170,9 +170,8 @@ using FullGradFn = void(*)(
 //
 // Model packages create one of these and pass it to tulpa's fitting functions.
 //
-// LAYOUT RULE: append-only. Existing fields keep their relative order so
-// model packages compiled against an earlier ABI continue to bind. New
-// optional fields go at the end and default to nullptr / safe values.
+// Append new fields with safe defaults. A layout change requires an ABI
+// version bump and a rebuild of consumers.
 // ============================================================================
 struct LikelihoodSpec {
     // ABI version this spec was compiled against (set automatically)

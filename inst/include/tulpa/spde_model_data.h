@@ -10,10 +10,8 @@
 // Lifecycle:
 //   1. Caller builds the FEM matrices (C0_diag, G1 CSC) + projection A (CSC)
 //      from a fmesher/tulpaMesh mesh, plus the Matern smoothness nu.
-//   2. Caller supplies the (kappa, tau_spde) at which Q is built; these are
-//      fixed across the chain.
-//   3. tulpa builds Q once at ModelData setup, caches Q_x + log|Q|, and
-//      reuses them across every gradient evaluation.
+//   2. A fixed (kappa, tau_spde) determines a cached Q and log determinant.
+//      Joint sampling updates the Cholesky factor at each new pair.
 
 #ifndef TULPA_SPDE_MODEL_DATA_H
 #define TULPA_SPDE_MODEL_DATA_H

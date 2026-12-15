@@ -11,8 +11,7 @@
 //
 // SMC has a separate cross-DLL entry — see tulpa/smc_api.h (tulpa_smc_fit).
 // The shim builds log_prior / log_likelihood closures from compute_log_prior
-// + compute_log_lik_only and supports a user-supplied SmcMutationFn function
-// pointer (nullptr falls back to a built-in RWM kernel scaling by 1/sqrt(beta)).
+// + compute_log_lik_only. A null mutation pointer selects the HMC bridge.
 
 #ifndef TULPA_SGHMC_API_H
 #define TULPA_SGHMC_API_H
@@ -50,7 +49,7 @@ struct SGSamplerShimResult {
 
 // ----------------------------------------------------------------------------
 // SGHMC: stochastic gradient HMC with friction term and minibatch noise
-// correction. Tier 1 (exact MCMC) at scale.
+// correction. A finite step size introduces discretization bias (Tier 3).
 //
 //   batch_size   : minibatch size; clamped internally to N if larger.
 //   epsilon      : initial step size (learning rate).

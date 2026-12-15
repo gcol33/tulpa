@@ -453,7 +453,7 @@ struct ModelData {
     double gp_sigma2_prior_U = 1.0;
     double gp_sigma2_prior_alpha = 0.01;
     // PC prior on the range: P(phi < gp_phi_prior_U) = gp_phi_prior_alpha.
-    // phi is the range itself (every kernel is exp(-d / phi)), so the d = 2
+    // phi is the range parameter, so the d = 2
     // density in pc_prior.h applies to it directly. -1.0 means unset; the R
     // layer requires the anchors rather than inventing them, matching the SPDE
     // field's prior_range contract.
@@ -515,9 +515,8 @@ struct ModelData {
 
     // SPDE (Stochastic PDE Matern, Lindgren–Rue 2011). Active when
     // spatial_type == SpatialType::SPDE. Holds the FEM topology, per-obs
-    // projection A, and the Q built at fixed (kappa, tau_spde). Joint NUTS
-    // over (log_kappa, log_tau_spde) is deferred to a follow-on arc that
-    // first extends arena AD with a sparse-Cholesky adjoint.
+    // projection A, and either fixed precision or joint range and scale
+    // parameters for the non-centred field.
     SpdeModelData spde_data;
     bool has_spde = false;
 
