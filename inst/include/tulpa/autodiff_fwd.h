@@ -54,8 +54,9 @@ public:
     }
 
     Dual& operator/=(const Dual& rhs) {
-        grad = (grad * rhs.val - val * rhs.grad) / (rhs.val * rhs.val);
-        val /= rhs.val;
+        const double ratio = val / rhs.val;
+        grad = (grad - ratio * rhs.grad) / rhs.val;
+        val = ratio;
         return *this;
     }
 
@@ -106,9 +107,8 @@ inline Dual operator*(const Dual& a, const Dual& b) {
 }
 
 inline Dual operator/(const Dual& a, const Dual& b) {
-    // d(a/b) = (da*b - a*db) / b^2
-    double b2 = b.val * b.val;
-    return Dual(a.val / b.val, (a.grad * b.val - a.val * b.grad) / b2);
+    Dual out = a;
+    return out /= b;
 }
 
 // ============================================================================
@@ -148,9 +148,7 @@ inline Dual operator*(double a, const Dual& b) {
 }
 
 inline Dual operator/(double a, const Dual& b) {
-    // d(a/b) = -a * db / b^2
-    double b2 = b.val * b.val;
-    return Dual(a / b.val, -a * b.grad / b2);
+    return Dual(a) / b;
 }
 
 // ============================================================================
@@ -190,8 +188,7 @@ inline Dual operator*(int a, const Dual& b) {
 }
 
 inline Dual operator/(int a, const Dual& b) {
-    double b2 = b.val * b.val;
-    return Dual(static_cast<double>(a) / b.val, -a * b.grad / b2);
+    return static_cast<double>(a) / b;
 }
 
 // ============================================================================
@@ -229,14 +226,11 @@ inline Dual exp(const Dual& x) {
 }
 
 inline Dual log(const Dual& x) {
-    return Dual(std::log(x.val), x.grad / std::max(x.val, 1e-15));
+    return Dual(std::log(x.val), x.grad / x.val);
 }
 
 inline Dual safe_log(const Dual& x) {
-    if (x.val <= 0.0) {
-        return Dual(-1e10, 0.0);
-    }
-    return Dual(std::log(x.val), x.grad / std::max(x.val, 1e-15));
+    return x.val <= 0.0 ? Dual(-1e10, 0.0) : log(x);
 }
 
 inline Dual sqrt(const Dual& x) {
@@ -353,20 +347,8 @@ inline Dual fmax(const Dual& a, double b) {
 
 // Log-sum-exp for numerical stability
 inline Dual log_sum_exp(const Dual& a, const Dual& b) {
-    // log(exp(a) + exp(b))
-    // = max(a,b) + log(1 + exp(min(a,b) - max(a,b)))
-    double max_val = std::max(a.val, b.val);
-    // Both arguments -inf (two underflowed mixture components) makes every
-    // difference below inf - inf = NaN. The double core returns max_val there.
-    if (!std::isfinite(max_val)) return Dual(max_val, 0.0);
-    double exp_a = std::exp(a.val - max_val);
-    double exp_b = std::exp(b.val - max_val);
-    double sum_exp = exp_a + exp_b;
-    double val = max_val + std::log(sum_exp);
-    // d(lse) = (exp(a)*da + exp(b)*db) / (exp(a) + exp(b))
-    //        = (exp(a-max)*da + exp(b-max)*db) / (exp(a-max) + exp(b-max))
-    double grad = (exp_a * a.grad + exp_b * b.grad) / sum_exp;
-    return Dual(val, grad);
+    const auto p = tulpa::math::log_sum_pair(a.val, b.val);
+    return Dual(p.value, p.left * a.grad + p.right * b.grad);
 }
 
 // Sin/cos/tan if needed
@@ -446,11 +428,7 @@ inline Dual dot_product_mixed(const double* x, const Dual* y, int n) {
 }
 
 inline Dual dot_product_mixed(const double* x, const std::vector<Dual>& y, int n) {
-    Dual sum(0.0, 0.0);
-    for (int i = 0; i < n; i++) {
-        sum += x[i] * y[i];
-    }
-    return sum;
+    return dot_product_mixed(x, y.data(), n);
 }
 
 // Sum of Dual vector

@@ -27,6 +27,7 @@
 #include <vector>
 #include <algorithm>
 #include <functional>
+#include <new>
 #include "portable_math.h"
 
 namespace tulpa {
@@ -120,7 +121,7 @@ private:
 public:
     Arena(int32_t initial_capacity = DEFAULT_CAPACITY)
         : size_(0), block_(nullptr) {
-        allocate(initial_capacity);
+        allocate(std::max<int32_t>(initial_capacity, 1));
     }
 
     ~Arena() { delete[] block_; }
@@ -145,6 +146,7 @@ public:
         int32_t* old_ob  = old_oa + old_cap;
 
         // Allocate new block (2x capacity)
+        if (old_cap > std::numeric_limits<int32_t>::max() / 2) throw std::bad_alloc();
         allocate(old_cap * 2);
 
         // Copy existing data
@@ -258,8 +260,8 @@ public:
     // ----- Backward pass (reverse-mode gradient accumulation) -----
 
     void backward(int32_t root) {
-        // Zero adjoints up to root, then seed root with 1.0
-        std::memset(adjoints_, 0, static_cast<size_t>(root + 1) * sizeof(double));
+        // Nodes after the root are independent of it and have zero adjoints.
+        std::memset(adjoints_, 0, static_cast<size_t>(size_) * sizeof(double));
         adjoints_[root] = 1.0;
 
         // Reset CB scratch — backward() can be called more than once on
@@ -366,7 +368,7 @@ public:
 };
 
 // ============================================================================
-// Var: lightweight autodiff variable (12 bytes: Arena* + int32_t)
+// Var: arena pointer and node index
 // ============================================================================
 //
 // Scalar interface:
@@ -448,7 +450,7 @@ inline Var operator/(const Var& a, const Var& b) {
     // d(a/b)/da = 1/b, d(a/b)/db = -a/b^2
     Var r;
     r.arena_ = ar;
-    r.idx_ = ar->add_binary(av / bv, a.idx_, b.idx_, 1.0 / bv, -av / (bv * bv));
+    r.idx_ = ar->add_binary(av / bv, a.idx_, b.idx_, 1.0 / bv, -(av / bv) / bv);
     return r;
 }
 
@@ -515,7 +517,7 @@ inline Var operator/(double a, const Var& b) {
     // d(a/b)/db = -a/b^2
     Var r;
     r.arena_ = ar;
-    r.idx_ = ar->add_unary(a / bv, b.idx_, -a / (bv * bv));
+    r.idx_ = ar->add_unary(a / bv, b.idx_, -(a / bv) / bv);
     return r;
 }
 
@@ -605,11 +607,8 @@ inline Var exp(const Var& a) {
 inline Var log(const Var& a) {
     Arena* ar = a.arena_;
     double av = a.val();
-    // d(log(x))/dx = 1/x, with the same clamped rule the tape and fwd overloads
-    // carry: at or below zero the value is the constant -1e10, so the partial is
-    // 0 rather than 1/1e-15, which would put a 1e15 multiplier into the adjoint
-    // on a region the value reports as flat.
-    double d_val = (av > 0.0) ? 1.0 / std::max(av, 1e-15) : 0.0;
+    // The sentinel is constant on the nonpositive half-line.
+    double d_val = (av > 0.0) ? 1.0 / av : 0.0;
     double log_val = (av > 0.0) ? std::log(av) : -1e10;
     Var r;
     r.arena_ = ar;
@@ -682,26 +681,10 @@ inline Var log_sum_exp(const Var& a, const Var& b) {
     Arena* ar = a.arena_;
     double av = a.val();
     double bv = b.val();
-    double max_val = std::max(av, bv);
-    // Both arguments -inf makes every shifted exponent inf - inf = NaN, and the
-    // softmax weights below would store that NaN as the partials. The double
-    // core (linalg_fast.h) returns max_val there; so does this, with zero
-    // pull-back to either argument.
-    if (!std::isfinite(max_val)) {
-        Var lse_r;
-        lse_r.arena_ = ar;
-        lse_r.idx_ = ar->add_binary(max_val, a.idx_, b.idx_, 0.0, 0.0);
-        return lse_r;
-    }
-    double result_val = max_val + std::log(std::exp(av - max_val) + std::exp(bv - max_val));
-
-    // Softmax weights: d(lse)/da = exp(a) / (exp(a)+exp(b))
-    double w_a = std::exp(av - result_val);
-    double w_b = std::exp(bv - result_val);
-
+    const auto p = tulpa::math::log_sum_pair(av, bv);
     Var r;
     r.arena_ = ar;
-    r.idx_ = ar->add_binary(result_val, a.idx_, b.idx_, w_a, w_b);
+    r.idx_ = ar->add_binary(p.value, a.idx_, b.idx_, p.left, p.right);
     return r;
 }
 
@@ -833,11 +816,7 @@ inline Var dot_product_mixed(const double* x, const Var* y, int n) {
 }
 
 inline Var dot_product_mixed(const double* x, const std::vector<Var>& y, int n) {
-    Var sum(0.0);
-    for (int i = 0; i < n; i++) {
-        sum += x[i] * y[i];
-    }
-    return sum;
+    return dot_product_mixed(x, y.data(), n);
 }
 
 }  // namespace arena

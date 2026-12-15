@@ -6,6 +6,7 @@
 #include <functional>
 #include <stdexcept>
 #include <vector>
+#include "portable_math.h"
 
 namespace tulpa {
 
@@ -129,8 +130,8 @@ struct LogRangeCoordinate {
         if (!(value < log_upper) || (lower > 0.0 && !(value > std::log(lower))))
             throw std::domain_error("Initial GP range must lie strictly inside its uniform prior bounds");
         const double numerator = lower == 0.0 ? value :
-            value + std::log1p(-std::exp(std::log(lower) - value));
-        const double denominator = log_upper + std::log1p(-std::exp(value - log_upper));
+            value + math::log1m_exp(value - std::log(lower));
+        const double denominator = log_upper + math::log1m_exp(log_upper - value);
         return numerator - denominator;
     }
 

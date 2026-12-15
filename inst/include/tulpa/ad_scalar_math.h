@@ -80,15 +80,7 @@ safe_log(T x) {
 template<typename T>
 inline typename std::enable_if<is_fwd_dual<T>::value, T>::type
 safe_log(const T& x) {
-    // One rule for all scalar instantiations (see the double overload above):
-    // value log(x) above zero and the constant -1e10 at or below it, partial
-    // 1 / max(x, 1e-15) above zero and 0 at or below it. A clamped VALUE is
-    // locally constant, so its derivative is 0; carrying 1/1e-15 there instead
-    // hands an HMC trajectory a 1e15 adjoint on a flat region, and the double
-    // finite-difference reference the AD paths are checked against sees the
-    // flat one.
-    if (x.val <= 0.0) return fwd::Dual(-1e10, 0.0);
-    return fwd::Dual(std::log(x.val), x.grad / std::max(x.val, 1e-15));
+    return fwd::safe_log(x);
 }
 
 // log - arena::Var version
@@ -288,27 +280,36 @@ template<> struct PrecisionUnary<arena::Var> {
     }
 };
 
-// Half-Cauchy prior on sigma (log scale): -log(1 + (sigma/scale)^2) + log(sigma)
+// Keep the exponent nonpositive on both branches.
 template<typename T>
-inline T log_prior_half_cauchy(const T& log_sigma, double scale, const T& sigma) {
-    T ratio = sigma / scale;
-    return -safe_log(T(1.0) + ratio * ratio) + log_sigma;
+inline T softplus(const T& x) {
+    if (x > T(0.0)) return x + log1p_fn(safe_exp(T(0.0) - x));
+    return log1p_fn(safe_exp(x));
+}
+
+// Half-Cauchy density on log sigma, including the scale Jacobian.
+// Factoring out the larger scale avoids squaring an unbounded ratio.
+template<typename T>
+inline T log_prior_half_cauchy(const T& log_sigma, double scale) {
+    const T z = log_sigma - T(std::log(scale));
+    return log_sigma - tulpa::math::softplus(T(2.0) * z);
 }
 
 template<typename T>
-inline T log_prior_half_cauchy(const T& log_sigma, double scale) {
-    return log_prior_half_cauchy(log_sigma, scale, safe_exp(log_sigma));
+inline T log_prior_half_cauchy(const T& log_sigma, double scale, const T&) {
+    return log_prior_half_cauchy(log_sigma, scale);
 }
 
 inline double log_prior_half_cauchy_gradient(double sigma, double scale) {
-    const double r = sigma / scale, r2 = r*r;
-    return -2.0*r2/(1.0+r2) + 1.0;
+    const double r = sigma > scale ? scale / sigma : sigma / scale;
+    const double slope = (1.0 - r*r) / (1.0 + r*r);
+    return sigma > scale ? -slope : slope;
 }
 
 // log(2 / (pi scale)), the constant log_prior_half_cauchy leaves out: the
 // half-Cauchy(0, scale) density on sigma is 2 / (pi scale (1 + (sigma/scale)^2)).
 inline double log_prior_half_cauchy_log_normalizer(double scale) {
-    return std::log(2.0 / (3.14159265358979323846 * scale));
+    return std::log(2.0 / 3.14159265358979323846) - std::log(scale);
 }
 
 }  // namespace math

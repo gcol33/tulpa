@@ -168,17 +168,22 @@ public:
     block_count = 0;
   }
 
+  static bool valid_sample(double elbo, const Eigen::VectorXd& grad) {
+    return std::isfinite(elbo) && grad.allFinite();
+  }
+
   // Check if converged, returns convergence reason or empty string
   std::string check(double elbo, const Eigen::VectorXd& grad) {
+    // A missing objective or gradient breaks the observation window.
+    if (!valid_sample(elbo, grad)) {
+      reset();
+      return "";
+    }
     // Check gradient norm
     if (grad.norm() < tol_grad) {
       return "gradient_norm";
     }
     observe_gradient(grad);
-
-    // A non-finite ELBO carries no information about the plateau; it neither
-    // extends the run's span nor enters the window.
-    if (!std::isfinite(elbo)) return "";
 
     if (!has_best || elbo > best_elbo)  best_elbo = elbo;
     if (!has_best || elbo < worst_elbo) worst_elbo = elbo;

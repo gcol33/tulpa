@@ -60,6 +60,13 @@ inline bool vi_adam_step(Params& params,
     return true;
   }
 
+  // An invalid Monte Carlo sample contributes no update to the Adam moments.
+  if (!checker.valid_sample(elbo, grad_flat)) {
+    result.iterations = iter + 1;
+    Rcpp::checkUserInterrupt();
+    return false;
+  }
+
   Eigen::VectorXd params_flat = params.flatten();
   params_flat = optimizer.step_clipped(params_flat, grad_flat, state,
                                       config.max_grad_norm);

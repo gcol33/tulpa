@@ -34,6 +34,12 @@ test_that("a small gradient norm stops the run whatever the ELBO does", {
   expect_equal(res$iteration, 1L)
 })
 
+test_that("a nonfinite objective or gradient breaks a convergence window", {
+  expect_false(replay(-Inf, matrix(0, 1, 1))$stopped)
+  g <- matrix(c(-1, 1, -1, 1, NaN), ncol = 1)
+  expect_false(replay(c(1:4, -10), g, patience = 4)$stopped)
+})
+
 skip_on_cran_budget()
 
 test_that("the stopping rule is invariant to an ELBO offset", {

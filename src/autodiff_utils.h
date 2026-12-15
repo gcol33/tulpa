@@ -80,19 +80,6 @@ inline T log1m_exp_fn(const T& a) {
     return log1p_fn(T(0.0) - safe_exp(T(0.0) - a));
 }
 
-// log(1 + exp(x)), finite for every finite x. Splitting at zero keeps the
-// exponent negative in both branches, so log1p always sees a small argument and
-// the leading x is carried outside the log rather than through it: the naive
-// log(1 + exp(x)) overflows to +Inf at x > 709.78 where the value is close to
-// x, and log(1 + exp(-|x|)) at the other end is exact where exp(x) alone would
-// drop the -exp(2x)/2 term. Its derivative is the logistic sigmoid, so it
-// differentiates as accurately as it evaluates.
-template<typename T>
-inline T softplus(const T& x) {
-    if (x > T(0.0)) return x + log1p_fn(safe_exp(T(0.0) - x));
-    return log1p_fn(safe_exp(x));
-}
-
 // log(dphi/du) for phi = lower + (upper-lower) inv_logit(u).
 template<typename T>
 inline T log_jacobian_bounded(const T& u, double lower, double upper) {

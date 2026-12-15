@@ -58,6 +58,10 @@ TULPA_HD inline T lgamma_ratio_count_correction(int y, const T& phi) {
 template <typename T, class Math = CountScalarMath>
 TULPA_HD inline T beta_binomial_log_pmf(int y, int n, const T& p, const T& q, const T& phi,
                                double log_choose) {
+  if (Math::value(p) == 0.0 || Math::value(q) == 0.0) {
+    const bool certain = Math::value(p) == 0.0 ? y == 0 : y == n;
+    return T(certain ? 0.0 : -std::numeric_limits<double>::infinity());
+  }
   return T(log_choose) + T(y)*Math::log(p) + T(n-y)*Math::log(q)
       + lgamma_ratio_count_correction<T,Math>(y,p*phi)
       + lgamma_ratio_count_correction<T,Math>(n-y,q*phi)
@@ -137,6 +141,7 @@ TULPA_HD inline T negbin_log_pmf_log(int y, const T& eta, const T& log_phi,
 // The count normalizer can arrive from a per-count lookup table.
 template <typename T, class Math = CountScalarMath>
 TULPA_HD inline T negbin_log_pmf(int y, const T& mu, const T& phi, const T& rising, double log_factorial) {
+  if (y == 0) return negbin_log_p0<T, Math>(mu, phi);
   const T s = Math::log1p(mu / phi);
   return rising - T(log_factorial) + T(y) * (Math::log(mu) - Math::log(phi) - s) - phi * s;
 }
