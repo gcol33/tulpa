@@ -861,12 +861,16 @@ test_that("k_quality_k_trace records the chase round by round (gcol33/tulpa#131)
 
 test_that("k_refine = 'grid' refines the integration grid driven by bad k and lowers the outer k (gcol33/tulpa#131)", {
     skip_if_not_slow()
-    # A grid that sits below the field's posterior support: the first fit does not
-    # reach the good band, so the k_quality ladder must REFINE THE INTEGRATION GRID
-    # (not spend more diagnostic draws) and re-integrate, driven by the bad k.
-    # A dense 91 x 92 grid on this fixture puts log(sigma) at mean -1.25,
-    # SD 0.35 (sigma near 0.29), so the declared nodes sit 2.5 to 5 posterior
-    # SDs below it.
+    # On a 91 x 92 tensor with the declared copy slab (5% above alpha = 1),
+    # the log(sigma) posterior has mean -1.247 and SD 0.349. The three
+    # declared sigma nodes lie 2.5 to 5 posterior SDs below this mean.
+    check_spread <- function(fit) {
+        w <- fit$weights
+        ls <- log(fit$theta_grid[, "b1.sigma"])
+        m <- sum(w * ls)
+        expect_lt(abs(m - (-1.247)), 0.1)
+        expect_lt(abs(sqrt(sum(w * (ls - m)^2)) - 0.349), 0.05)
+    }
     sim <- .jpk_sim(seed = 21, sigma = 1.2)
     adj <- .chain_csr(sim$n_s)
     prior <- list(type = "icar", n_spatial_units = adj$n_spatial_units,
@@ -879,12 +883,21 @@ test_that("k_refine = 'grid' refines the integration grid driven by bad k and lo
     ctrl <- list(k_quality = "good", k_samples = 800L, k_max_rounds = 3L,
                  axis_refine = c(b1.sigma = "extend", b1.alpha = "extend"))
 
-    # k_refine = "none": the band is reported but not chased -- no escalation, the
-    # grid is left untouched (k_quality_rounds stays 0).
+    # The consistency pass can resolve the collapsed endpoint before k is
+    # measured. Check its quadrature independently of the k-driven pass.
+    consistent <- tulpa_nested_laplace_joint(responses = arms, prior = prior,
+                    control = modifyList(ctrl, list(k_refine = "none")))
+    expect_true("b1.sigma" %in% consistent$var_of_means_consistency_info$axes)
+    check_spread(consistent)
+
+    # Start both k comparisons from the declared nine cells.
+    ctrl$var_of_means_consistency <- FALSE
     fit0 <- tulpa_nested_laplace_joint(responses = arms, prior = prior,
               control = modifyList(ctrl, list(k_refine = "none")))
     expect_identical(fit0$k_quality_rounds, 0L)
     base_cells <- nrow(fit0$theta_grid)
+    expect_equal(base_cells, 9L)
+    expect_false(fit0$k_quality_reached)
 
     # k_refine = "grid" (the default): the bad k drives integration-grid
     # refinement, re-fitting and re-diagnosing until the band is reached.
@@ -910,12 +923,7 @@ test_that("k_refine = 'grid' refines the integration grid driven by bad k and lo
                      fit1$pareto_k)
     expect_identical(fit0$k_quality_k_trace, fit0$pareto_k)
 
-    # The refined grid integrates the posterior the dense grid reads.
-    w <- fit1$weights
-    ls <- log(fit1$theta_grid[, "b1.sigma"])
-    m <- sum(w * ls)
-    expect_lt(abs(m - (-1.247)), 0.1)
-    expect_lt(abs(sqrt(sum(w * (ls - m)^2)) - 0.349), 0.05)
+    check_spread(fit1)
 })
 
 test_that("the outer k-hat target is the density the grid integrates, copy slab included", {

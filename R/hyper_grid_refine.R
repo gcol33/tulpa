@@ -512,7 +512,8 @@
 .hyper_propose_edge_close <- function(spec, marg, mode,
                                       gap_var = .nl_diag("at_mode_gap_var"),
                                       tails = NULL,
-                                      tail_mass = .nl_diag("edge_tail_mass")) {
+                                      tail_mass = .nl_diag("edge_tail_mass"),
+                                      close_gaps = TRUE) {
   if (is.null(mode) || !is.finite(mode$sd_u) || mode$sd_u <= 0) return(numeric(0))
   vals <- as.numeric(marg$vals)
   cont <- is.finite(vals) & !.hyper_is_atom_level(vals, spec)
@@ -543,7 +544,7 @@
   if (n >= 2L && isTRUE(tails[2L] > tail_mass)) {
     k <- c(k, x[n] + .hyper_edge_step(dens[n], dens[n - 1L], x[n] - x[n - 1L]))
   }
-  for (j in seq_len(n - 1L)) {
+  if (close_gaps) for (j in seq_len(n - 1L)) {
     L <- x[j + 1L] - x[j]
     if (L <= 1.5) next
     if (is.finite(dens[j]) &&
@@ -1208,25 +1209,21 @@
     # the fit carries one and against the grid's own marginal otherwise, so an
     # outer node holding a share of the axis is followed out on every door,
     # not only after a placement refit.
-    # Without a mode, a collapsed axis's grid spread is the node spacing rather
-    # than the posterior's, so it is bisected first and followed out only once
-    # its marginal spreads over `min_ess` levels -- unless its density peaks on
-    # an outermost level, which bisection hands to these rounds
-    # (`.hyper_marginal_end_peaked()`): its mass is spread over the levels
-    # inward of that end, and waiting for the ESS left such an axis on its
-    # declared span. An AR(1) rho laid on the default levels 0 to 0.97 held
-    # 0.45 of its posterior on rho = 0 at an ESS of 2.85, and the fit read the
-    # 2.5% bound at -0.186 against a dense reference's -0.665
-    # (gcol33/tulpa#1285).
+    # A collapsed end peak gives the direction of extension. Its weighted
+    # spread can be arbitrarily small, so stepping inward by that spread
+    # clusters levels at the edge. Reserve the interior levels for bisection
+    # until the marginal resolves or a placement supplies the scale.
     edge_close <- function(rd) {
-      m <- at_mode %||% if (rd$ess >= min_ess ||
-                            (.hyper_axis_may_extend(spec) &&
-                             .hyper_marginal_end_peaked(spec, rd$marg$vals,
-                                                        rd$marg$log_marg)))
-        .hyper_marginal_mode(spec, rd$marg)
+      resolved <- !is.null(at_mode) || rd$ess >= min_ess
+      if (!resolved && !(.hyper_axis_may_extend(spec) &&
+                         .hyper_marginal_end_peaked(spec, rd$marg$vals,
+                                                    rd$marg$log_marg))) {
+        return(numeric(0))
+      }
+      m <- at_mode %||% .hyper_marginal_mode(spec, rd$marg)
       if (is.null(m)) return(numeric(0))
       .hyper_propose_edge_close(
-        spec, rd$marg, m,
+        spec, rd$marg, m, close_gaps = resolved,
         tails = .hyper_axis_tail_mass(theta_grid, log_marginal, rd$lm_eff,
                                       refining_axis, axis, spec))
     }

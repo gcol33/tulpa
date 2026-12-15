@@ -1,5 +1,9 @@
 # tulpa 0.8.0
 
+* When nearly all posterior mass lies on an endpoint, grid refinement
+  follows the tail and bisects interior gaps until the marginal spread
+  can guide the spacing of new levels.
+
 * For models with only latent factors, `coef()` returns an empty vector and
   `confint()` returns a two-column matrix with zero rows.
 
