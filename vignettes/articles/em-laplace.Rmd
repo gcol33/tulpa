@@ -381,13 +381,16 @@ standard errors. An optional `m_step_extra` receives all draws at once.
 A likelihood that stores its own observations needs `m_step_stack` to
 construct its averaged block.
 
-```{r em-mc, eval = FALSE}
+```{r em-mc, fit = "fit_mc"}
 e_step_sample <- function(fits, n_mc, ...) {
   w <- cb$e_step(fits)$weights
   lapply(seq_len(n_mc), function(s) rbinom(length(w), 1, w))
 }
 set.seed(3)
 fit_mc <- tulpa_em_mc(e_step_sample, cb$m_step_encode, verbose = FALSE)
+```
+
+```{r em-mc-results}
 mc_tab <- with(fit_mc$pooled, rbind(est = c(occ$mean, abund$mean),
                                     se = c(occ$se, abund$se)))
 colnames(mc_tab) <- coef_names
