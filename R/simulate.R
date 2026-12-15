@@ -30,7 +30,11 @@ NULL
 #'     level of a grouping variable in `data` must be one the fit estimated
 #'     (matched by level), and a fit that carries no random-effect posterior
 #'     is an error rather than a set of zero effects. To simulate NEW groups,
-#'     pass `theta` as a list with `u` drawn for them.
+#'     pass `theta` as a list with `u` drawn for them. Each family extra
+#'     uses the draw of the same name. In named lists of draw blocks,
+#'     row names identify draws. Unlabelled blocks follow the stored order.
+#'     The simulator reports which extras
+#'     lack a draw and samples those from their family priors.
 #'   - `NULL`: equivalent to a single prior draw (shortcut).
 #' @param n_sims Number of simulated datasets. When `theta` is a fit, draws are
 #'   subsampled (or recycled) to `n_sims`. Default 1.
@@ -74,9 +78,10 @@ tulpa_simulate <- function(formula, family, data,
   fit_source <- NULL
   sims <- .simulate_draws(formula, family, data, n_sims, "tulpa_simulate",
     function(s, built) {
-      if (s == 1L && identical(theta_source, "fit") &&
-          !.sim_fit_is_named_list(theta)) {
-        fit_source <<- .sim_fit_source(theta, built, n_sims)
+      if (s == 1L && identical(theta_source, "fit")) {
+        fit_source <<- if (.sim_fit_is_named_list(theta)) {
+          .sim_named_source(theta$draws, built, family)
+        } else .sim_fit_source(theta, built, n_sims)
       }
       switch(theta_source,
         "list" = validate_theta(theta, built, family),
@@ -179,13 +184,12 @@ tulpa_family <- function(name,
   if (!is.function(simulate_fn)) {
     stop("`simulate_fn` must be a function", call. = FALSE)
   }
-  if (!is.character(process_names) || length(process_names) < 1L) {
-    stop("`process_names` must be a non-empty character vector", call. = FALSE)
-  }
+  .check_unique_labels(process_names, "process_names")
   if (length(extra_params) > 0L) {
-    if (is.null(names(extra_params)) || any(names(extra_params) == "")) {
+    if (!is.list(extra_params) || is.null(names(extra_params))) {
       stop("`extra_params` must be a named list", call. = FALSE)
     }
+    .check_unique_labels(names(extra_params), "extra_params")
     for (nm in names(extra_params)) {
       if (!inherits(extra_params[[nm]], "tulpa_prior")) {
         stop(sprintf("extra_params$%s must be a tulpa_prior object", nm),
@@ -197,7 +201,8 @@ tulpa_family <- function(name,
     link_inv <- stats::setNames(rep(list(identity), length(process_names)),
                                 process_names)
   } else {
-    if (length(link_inv) != length(process_names)) {
+    if (!is.list(link_inv) || length(link_inv) != length(process_names) ||
+        (!is.null(names(link_inv)) && !setequal(names(link_inv), process_names))) {
       stop("`link_inv` must have one entry per process", call. = FALSE)
     }
     for (f in link_inv) {
@@ -205,6 +210,7 @@ tulpa_family <- function(name,
                                 call. = FALSE)
     }
     if (is.null(names(link_inv))) names(link_inv) <- process_names
+    link_inv <- link_inv[process_names]
   }
 
   structure(
@@ -487,12 +493,62 @@ validate_theta <- function(theta, built, family) {
 }
 
 
+.sim_fit_extras <- function(family, read, sim_index) {
+  extras <- list()
+  missing <- character()
+  for (nm in names(family$extra_params)) {
+    value <- read(nm)
+    if (is.null(value)) {
+      missing <- c(missing, nm)
+      value <- rprior(family$extra_params[[nm]], 1)
+    }
+    extras[[nm]] <- value
+  }
+  if (sim_index == 1L && length(missing)) {
+    message("tulpa_simulate(): drawing ", paste(missing, collapse = ", "),
+            " from family priors because the fit has no matching draws.")
+  }
+  extras
+}
+
+# Match labelled blocks once, before cycling through the joint draws.
+.sim_named_source <- function(draws, built, family) {
+  .check_unique_labels(names(draws), "posterior draw blocks")
+  beta_slots <- paste0("beta_", names(built))
+  if (length(built) == 1L && is.null(draws[[beta_slots]])) beta_slots <- "beta"
+  re_slots <- unlist(lapply(names(built), function(p) {
+    paste0("u_", p, "_", seq_along(built[[p]]$re_terms), recycle0 = TRUE)
+  }))
+  slots <- intersect(c(beta_slots, re_slots, names(family$extra_params)), names(draws))
+  n <- NROW(draws[[beta_slots[1L]]])
+  if (is.null(draws[[beta_slots[1L]]])) {
+    stop("Cannot find beta draws for process '", names(built)[1L], "' in fit", call. = FALSE)
+  }
+  ids <- NULL
+  for (slot in slots) {
+    mat <- draws[[slot]]
+    if (is.null(mat)) next
+    if (!n || NROW(mat) != n) {
+      stop("tulpa_simulate(): `", slot, "` must have one row per posterior ",
+           "draw (expected ", n, ", got ", NROW(mat), ").", call. = FALSE)
+    }
+    labels <- if (is.matrix(mat)) rownames(mat) else names(mat)
+    if (is.null(labels)) next
+    .check_unique_labels(labels, paste("draw IDs in", slot))
+    if (is.null(ids)) ids <- labels
+    idx <- match(ids, labels)
+    if (anyNA(idx)) stop("Inconsistent posterior draw IDs in ", slot, ".", call. = FALSE)
+    draws[[slot]] <- if (is.matrix(mat)) mat[idx, , drop = FALSE] else mat[idx]
+  }
+  list(draws = draws, beta_slots = beta_slots, n = n)
+}
+
 # Pull a parameter draw from a fitted tulpa_fit object. Handles both the
 # multi-process named-list `$draws` (beta_<proc> / u_<proc>_<j>) and the
 # single-process draws matrix a tulpa() engine fit produces; `fit_source` is
 # the latter's `.sim_fit_source()`, computed once per simulate call.
 #' @keywords internal
-theta_from_fit <- function(fit, sim_index, built, family, fit_source = NULL) {
+theta_from_fit <- function(fit, sim_index, built, family, fit_source) {
   draws <- fit$draws
 
   # A tulpa() engine fit stores $draws as a matrix for a single process (or
@@ -500,38 +556,31 @@ theta_from_fit <- function(fit, sim_index, built, family, fit_source = NULL) {
   # multi-process path below expects. Its fixed and random effects were
   # resolved once, up front, by `.sim_fit_source()`.
   if (!.sim_fit_is_named_list(fit)) {
-    src <- fit_source %||% .sim_fit_source(fit, built)
+    src <- fit_source
     r <- ((sim_index - 1L) %% nrow(src$beta)) + 1L
     u_blocks <- lapply(src$u_cols, function(cols) {
       matrix(src$re[r, cols], nrow = nrow(cols), ncol = ncol(cols))
     })
     cn <- colnames(draws)
-    extras <- list()
-    for (nm in names(family$extra_params)) {
-      extras[[nm]] <- if (!is.null(src$keep) && nm %in% cn) {
-        draws[src$keep[r], nm]
-      } else {
-        rprior(family$extra_params[[nm]], 1)
-      }
-    }
+    extras <- .sim_fit_extras(family, function(nm) {
+      if (!is.null(src$keep) && nm %in% cn) draws[src$keep[r], nm]
+    }, sim_index)
     pn <- names(built)
     return(list(beta = stats::setNames(list(src$beta[r, ]), pn),
                 u = stats::setNames(list(u_blocks), pn),
                 sigma = NULL, extras = extras))
   }
 
-  pick_row <- function(mat) {
+  process_names <- names(built)
+  draws <- fit_source$draws
+  beta_slots <- fit_source$beta_slots
+  idx <- ((sim_index - 1L) %% fit_source$n) + 1L
+  pick_row <- function(slot) {
+    mat <- draws[[slot]]
     if (is.null(mat)) return(NULL)
-    if (is.matrix(mat)) {
-      idx <- ((sim_index - 1L) %% nrow(mat)) + 1L
-      mat[idx, , drop = TRUE]
-    } else {
-      idx <- ((sim_index - 1L) %% length(mat)) + 1L
-      mat[idx]
-    }
+    if (is.matrix(mat)) mat[idx, , drop = TRUE] else mat[idx]
   }
 
-  process_names <- names(built)
   beta <- vector("list", length(process_names))
   names(beta) <- process_names
   u    <- vector("list", length(process_names))
@@ -539,8 +588,7 @@ theta_from_fit <- function(fit, sim_index, built, family, fit_source = NULL) {
 
   for (k in seq_along(process_names)) {
     pname <- process_names[[k]]
-    beta_slot <- draws[[paste0("beta_", pname)]] %||% draws$beta
-    beta_row <- pick_row(beta_slot)
+    beta_row <- pick_row(beta_slots[k])
     if (is.null(beta_row)) {
       stop(sprintf("Cannot find beta draws for process '%s' in fit", pname),
            call. = FALSE)
@@ -563,7 +611,7 @@ theta_from_fit <- function(fit, sim_index, built, family, fit_source = NULL) {
           "`%s` for term %d of process '%s'. Pass `theta` as a list whose ",
           "`u` sets them."), u_slot_name, j, pname), call. = FALSE)
       }
-      u_row <- as.numeric(pick_row(u_slot))
+      u_row <- as.numeric(pick_row(u_slot_name))
       if (length(u_row) != re$n_groups * re$n_coefs) {
         stop(sprintf(paste0(
           "tulpa_simulate(): `%s` has %d entries per draw; the formula's term ",
@@ -576,14 +624,7 @@ theta_from_fit <- function(fit, sim_index, built, family, fit_source = NULL) {
     u[[k]] <- u_blocks
   }
 
-  extras <- list()
-  for (nm in names(family$extra_params)) {
-    extras[[nm]] <- pick_row(draws[[nm]])
-    if (is.null(extras[[nm]])) {
-      extras[[nm]] <- rprior(family$extra_params[[nm]], 1)
-    }
-  }
-
+  extras <- .sim_fit_extras(family, pick_row, sim_index)
   list(beta = beta, u = u, sigma = NULL, extras = extras)
 }
 
@@ -728,7 +769,11 @@ theta_from_fit <- function(fit, sim_index, built, family, fit_source = NULL) {
     th <- theta_at(s, built)
     eta <- build_eta(built, th, family$link_inv, apply_link = FALSE)
     sim_args <- c(list(eta = eta, params = th$extras, n_obs = n_obs), list(...))
-    y[[s]] <- do.call(family$simulate_fn, sim_args)
+    response <- do.call(family$simulate_fn, sim_args)
+    if (is.null(response)) {
+      stop(where, ": simulate_fn returned NULL for draw ", s, ".", call. = FALSE)
+    }
+    y[[s]] <- response
     theta[[s]] <- th
     linpred[[s]] <- eta
   }

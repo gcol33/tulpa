@@ -41,7 +41,11 @@ data are therefore simulated conditional on the fitted groups: every
 level of a grouping variable in \code{data} must be one the fit estimated
 (matched by level), and a fit that carries no random-effect posterior
 is an error rather than a set of zero effects. To simulate NEW groups,
-pass \code{theta} as a list with \code{u} drawn for them.
+pass \code{theta} as a list with \code{u} drawn for them. Each family extra
+uses the draw of the same name. In named lists of draw blocks,
+row names identify draws. Unlabelled blocks follow the stored order.
+The simulator reports which extras
+lack a draw and samples those from their family priors.
 \item \code{NULL}: equivalent to a single prior draw (shortcut).
 }}
 

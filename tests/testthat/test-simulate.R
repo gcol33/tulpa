@@ -242,3 +242,48 @@ test_that("a model without random effects simulates from theta without `u`", {
                               data.frame(x = 1:4, g = c(1, 1, 2, 2)), theta = th),
                "u")
 })
+
+test_that("a named posterior recycles complete joint draws", {
+  fam <- tulpa_family("extra", function(eta, params, n_obs, ...) {
+    eta[[1]] + params$z
+  }, extra_params = list(z = prior_normal()))
+  run <- function(z) {
+    fit <- structure(list(draws = list(beta_y = cbind(1:3, 0), z = z)),
+                     class = "tulpa_fit")
+    tulpa_simulate(y ~ x, fam, data.frame(x = 1:4), theta = fit, n_sims = 4)
+  }
+  expect_equal(vapply(run(11:13)$y, function(y) y[1], numeric(1)), c(12, 14, 16, 12))
+  expect_error(run(11:12), "one row per posterior draw")
+  expect_message(run(NULL), "drawing z from family priors")
+})
+
+test_that("each simulated process uses its own coefficient block", {
+  family <- tulpa_family("pair", function(eta, ...) eta, process_names = c("a", "b"))
+  run <- function(draws) {
+    fit <- structure(list(draws = draws), class = "tulpa_fit")
+    tulpa_simulate(y ~ x, family, data.frame(x = 1:4), theta = fit)
+  }
+  a <- matrix(c(1, 0), 1)
+  b <- matrix(c(0, 1), 1)
+  expect_error(run(list(beta = a)), "process 'a'")
+  expect_error(run(list(beta_a = a, beta_a = b)), "unique")
+  expect_equal(unname(run(list(beta_b = b, beta_a = a))$y[[1]]$b), 1:4)
+  aa <- rbind(first = c(1, 0), second = c(2, 0))
+  bb <- rbind(second = c(20, 0), first = c(10, 0))
+  expect_equal(unname(run(list(beta_b = bb, beta_a = aa))$y[[1]]$b), rep(10, 4))
+  rownames(bb)[1] <- "other"
+  expect_error(run(list(beta_a = aa, beta_b = bb)), "draw IDs")
+  family$simulate_fn <- function(...) NULL
+  expect_error(run(list(beta_a = a, beta_b = b)), "NULL for draw 1")
+})
+
+test_that("simulation families identify every process and extra by name", {
+  family <- function(...) tulpa_family("test", function(...) NULL, ...)
+  expect_error(family(process_names = c("a", "a")), "unique")
+  expect_error(family(process_names = c("a", NA)), "unique")
+  expect_error(family(extra_params = list(a = prior_normal(), a = prior_normal())),
+               "unique")
+  expect_error(family(process_names = "x", link_inv = list(y = exp)), "process")
+  f <- family(process_names = c("a", "b"), link_inv = list(b = exp, a = identity))
+  expect_identical(f$link_inv, list(a = identity, b = exp))
+})
