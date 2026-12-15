@@ -9,9 +9,10 @@
     nn <- vapply(adj, length, integer(1))
     W <- matrix(0, n, n)
     for (i in seq_len(n)) W[i, adj[[i]]] <- 1
-    ev <- eigen(diag(nn) - W, symmetric = TRUE)
-    k <- seq_len(n - 1L)
-    u <- as.numeric(ev$vectors[, k] %*% (rnorm(n - 1L) / sqrt(ev$values[k])))
+    # Give the constant direction unit precision, then project it out.
+    # Cholesky fixes the draw independently of the basis of tied eigenspaces.
+    u <- drop(backsolve(chol(diag(nn) - W + 1 / n), rnorm(n)))
+    u <- u - mean(u)
     x <- rnorm(n)
     list(n = n, x = x, y = 0.2 + 0.5 * x + 2 * u + rnorm(n, 0, 0.3),
          prior = list(type = "icar", n_spatial_units = n,

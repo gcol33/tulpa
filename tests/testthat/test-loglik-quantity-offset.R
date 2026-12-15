@@ -146,9 +146,9 @@ test_that("a constant offset shifts the intercept on every nested driver", {
                                     control = ctl),
                "offset")
 
-  # The joint driver (HSGP), reached through the front door, under the same
-  # vague fixed-effect prior the direct calls above state: a proper prior on the
-  # intercept moves with the fold itself.
+  # A cellwise comparison requires the same posterior, including the prior.
+  # With beta0' = beta0 - 0.7 the intercept prior shifts by -0.7 too.
+  # Otherwise the adaptive grids can select different cells.
   dd <- data.frame(y = y, x = x, lon = site / S, lat = (site %% 3) / 3,
                    c0 = 0, c1 = 0.7)
   g0 <- tulpa(y ~ x + offset(c0), data = dd, family = "poisson",
@@ -156,7 +156,10 @@ test_that("a constant offset shifts the intercept on every nested driver", {
               mode = "nested_laplace", beta_prior = weak)
   g1 <- tulpa(y ~ x + offset(c1), data = dd, family = "poisson",
               spatial = spatial_gp(coords = ~ lon + lat, approx = "hsgp"),
-              mode = "nested_laplace", beta_prior = weak)
+              mode = "nested_laplace",
+              beta_prior = list(mean = c(-0.7, 0), sd = weak$sd))
   expect_equal(coef(g1)[[1L]] - coef(g0)[[1L]], -0.7, tolerance = 1e-3)
+  expect_equal(coef(g1)[[2L]], coef(g0)[[2L]], tolerance = 1e-5)
+  expect_equal(g1$theta_grid, g0$theta_grid, tolerance = 1e-5)
   expect_equal(g1$fitted_eta, g0$fitted_eta, tolerance = 1e-5)
 })
