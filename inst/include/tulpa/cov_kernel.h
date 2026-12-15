@@ -72,7 +72,7 @@ inline double cov_value(double d, double sigma2, double phi, CovType cov_type) {
 // polynomial's is not, so it takes sigma2 explicitly.
 inline double cov_dphi(double d, double phi, double cov_val, double sigma2,
                         CovType cov_type) {
-  if (d < 1e-10) return 0.0;
+  if (d == 0.0) return 0.0;
   switch (cov_type) {
     case CovType::EXPONENTIAL:
       // k = s2*exp(-d/phi) -> dk/dphi = k*d/phi^2

@@ -64,6 +64,22 @@ skip_on_cran()
     sigma2 = sigma2, phi_gp = phi_gp, cov_type = cov_type)
 }
 
+test_that("changing distance units preserves both NNGP conditionals", {
+  skip_on_cran()
+  load_cpp_fixture("pg_nngp_conditional")
+  conditional <- function(scale) {
+    fx <- .nngp_scatter_fixture(5L, 2L, 472L)
+    fx$coords <- fx$coords * scale
+    fx$nn_dist <- fx$nn_dist * scale
+    w <- seq_len(fx$ng) / 10
+    lap <- .nngp_scatter(fx, w, phi_gp = scale)
+    pg <- cpp_test_pg_nngp_conditional(
+      fx$coords, fx$nn_idx, fx$nn_dist, fx$nn_order, fx$ng, fx$nn, w, 0.9, scale)
+    list(alpha = lap$alpha, cv = lap$cv, B = pg$B, F = pg$F)
+  }
+  expect_equal(conditional(1e-12), conditional(1), tolerance = 1e-12)
+})
+
 test_that("the NNGP prior scatter reproduces (I-A)' D^-1 (I-A)", {
   skip_on_cran()
   for (ng in c(60L, 150L)) {

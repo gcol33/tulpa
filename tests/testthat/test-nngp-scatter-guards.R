@@ -71,6 +71,8 @@ test_that("a malformed nn_order is refused rather than written through", {
   expect_error(.guard_call(fx, nn_order = bad), "nn_order[[]4[]]")
   bad[4L] <- -1L
   expect_error(.guard_call(fx, nn_order = bad), "nn_order[[]4[]]")
+  bad[4L] <- bad[3L]
+  expect_error(.guard_call(fx, nn_order = bad), "permutation")
 })
 
 test_that("the neighbour tables and coordinates are checked against n_spatial", {
@@ -84,6 +86,8 @@ test_that("the neighbour tables and coordinates are checked against n_spatial", 
                "nrow[(]coords[)]")
   expect_error(.guard_call(fx, sigma2 = 0), "sigma2")
   expect_error(.guard_call(fx, phi_gp = -1), "phi_gp")
+  expect_error(.guard_call(fx, phi_gp = Inf), "phi_gp")
+  expect_error(.guard_call(fx, w = numeric(0)), "field length")
 })
 
 test_that("an out-of-range nn_idx entry ends the run instead of being indexed", {

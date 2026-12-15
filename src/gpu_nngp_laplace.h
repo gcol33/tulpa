@@ -46,19 +46,6 @@ struct NngpNeighbours {
         : coords(xy), indices(idx), distances(dist), order(ord.begin(), ord.end()) {}
 };
 
-// Covariance value at distance `d`.
-//
-// PRECONDITION: sigma2 > 0 and phi > 0. Both Matern branches divide by phi, so
-// phi = 0 sends x to infinity and returns inf * 0 = NaN, and a negative phi
-// makes the exponential branch diverge and both Matern branches negative, which
-// takes the assembled neighbour matrix out of the PSD cone before it reaches
-// the Cholesky. batch_nngp_scatter, the only caller, rejects both at entry, so
-// no covariance is ever formed from a non-positive parameter.
-inline double nngp_cov_gpu(double d, double sigma2, double phi, int cov_type) {
-    if (d < 1e-10) return sigma2;
-    return cov_value(d, sigma2, phi, static_cast<CovType>(cov_type));
-}
-
 // Batch-compute all NNGP conditional means, variances, and (optionally) the
 // conditional regression weights `alpha`.
 //

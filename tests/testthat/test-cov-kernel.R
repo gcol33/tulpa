@@ -55,6 +55,17 @@ test_that("the derivative vanishes at zero distance for every kernel", {
 
 skip_on_cran()
 
+test_that("a change of distance units preserves the log-range derivative", {
+  load_cpp_fixture("cov_kernel_equiv")
+  for (ct in COV) {
+    h <- 1e-6
+    slope <- (cpp_test_compute_cov(0.5, 1, exp(h), ct) -
+              cpp_test_compute_cov(0.5, 1, exp(-h), ct)) / (2 * h)
+    expect_equal(1e-12 * cpp_test_dcov_dphi(5e-13, 1, 1e-12, ct),
+                 slope, tolerance = 1e-8)
+  }
+})
+
 test_that("dcov_dphi matches a numerical derivative of compute_cov", {
   skip_on_cran()
   load_cpp_fixture("cov_kernel_equiv")

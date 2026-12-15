@@ -272,11 +272,12 @@ inline VecchiaGrad vecchia_cond_grad(
     const double* c, const double* dc, const double* dC,
     const double* w_nb, double w_obs, double sigma2, double phi,
     double nugget, double var_floor, VarFloor floor_mode) {
-  double mu = 0.0, c_alpha = 0.0, alpha_sq = 0.0;
+  double mu = 0.0, c_alpha = 0.0, alpha_sq = 0.0, alpha_beta = 0.0;
   for (int j = 0; j < n_nb; j++) {
     mu += alpha[j] * w_nb[j];
     c_alpha += c[j] * alpha[j];
     alpha_sq += alpha[j] * alpha[j];
+    alpha_beta += alpha[j] * beta[j];
   }
   // The value kernel reports the FLOORED variance, so the hyperparameter
   // derivatives are of the floored quantity: where the floor binds, v no longer
@@ -291,8 +292,10 @@ inline VecchiaGrad vecchia_cond_grad(
   double dll_dv = 0.5 * (r * r / v - 1.0) / v;
   // v = sigma2 + nugget - c' (sigma2 R + nugget I)^-1 c with c = sigma2 r, so
   // dv / d log sigma2 = sigma2 - c' alpha - nugget ||alpha||^2.
-  double dlog_sigma2 =
-      dll_dv * floor_slope * (sigma2 - c_alpha - nugget * alpha_sq);
+  // d alpha / d log sigma2 = nugget C^-1 alpha, so the conditional
+  // mean contributes even when the conditional variance is floored.
+  double dlog_sigma2 = r_over_v * nugget * alpha_beta
+      + dll_dv * floor_slope * (sigma2 - c_alpha - nugget * alpha_sq);
 
   double alpha_dc = 0.0, dc_beta = 0.0;
   for (int j = 0; j < n_nb; j++) {

@@ -50,6 +50,18 @@ test_that("gp() offers no solver argument", {
 
 skip_on_cran()
 
+test_that("the centered GP score includes the nugget's effect on the conditional mean", {
+  load_cpp_fixture("helpers")
+  nb <- build_nngp_neighbor_data(cbind(c(0, 0.3, 0.5), 0), 2L)
+  probe <- function(u) cpp_test_gp_solver_dispatch(
+    c(1, -0.5, 0.3) * 1e-4, 1e-8 * exp(u), 1, nb$coords_ord,
+    nb$nn_idx, nb$nn_dist, as.vector(aperm(nb$nn_neighbor_dist, 3:1)),
+    0:2, 0:2, 0L, "cholesky", 1e-10, 500L)
+  h <- 1e-5
+  score <- (probe(h)$log_lik - probe(-h)$log_lik) / (2 * h)
+  expect_equal(probe(0)$grad_log_sigma2, score, tolerance = 1e-7)
+})
+
 test_that("CG and Cholesky NNGP solvers agree on log-lik and gradients", {
   skip_on_cran()
   load_cpp_fixture("helpers")

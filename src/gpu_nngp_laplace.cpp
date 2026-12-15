@@ -4,6 +4,7 @@
 #include <RcppEigen.h>
 #include "tulpa_stop.h"
 #include "gpu_nngp_laplace.h"
+#include "nngp_order.h"
 
 namespace tulpa {
 
@@ -29,22 +30,16 @@ void batch_nngp_scatter(
         tulpa::stop("batch_nngp_scatter: n_spatial (%d) and nn (%d) must be "
                    "non-negative.", {n_spatial, nn});
     }
-    if (!(sigma2 > 0.0) || !(phi_gp > 0.0)) {
+    if (!(sigma2 > 0.0) || !(phi_gp > 0.0) ||
+        !std::isfinite(sigma2) || !std::isfinite(phi_gp)) {
         tulpa::stop("batch_nngp_scatter: sigma2 (%g) and phi_gp (%g) must both "
-                   "be positive.", {sigma2, phi_gp});
+                   "be positive and finite.", {sigma2, phi_gp});
     }
-    if (nn_order.size() != n_spatial) {
-        tulpa::stop("batch_nngp_scatter: length(nn_order) (%d) must equal "
-                   "n_spatial (%d).",
-                   {static_cast<int>(nn_order.size()), n_spatial});
+    check_nngp_order(nn_order, n_spatial);
+    if (w.size() < static_cast<std::size_t>(n_spatial)) {
+        tulpa::stop("batch_nngp_scatter: field length must be at least n_spatial.");
     }
-    for (int i = 0; i < n_spatial; i++) {
-        const int o = nn_order[i];
-        if (o < 0 || o >= n_spatial) {
-            tulpa::stop("batch_nngp_scatter: nn_order[%d] is %d; must be a "
-                       "0-based location index in [0, %d).", {i + 1, o, n_spatial});
-        }
-    }
+    const CovType kernel = static_cast<CovType>(cov_type);
     if (nn_idx.nrow() != n_spatial || nn_idx.ncol() != nn) {
         tulpa::stop("batch_nngp_scatter: nn_idx is %d x %d; must be %d x %d.",
                    {static_cast<int>(nn_idx.nrow()),
@@ -93,7 +88,7 @@ void batch_nngp_scatter(
         std::vector<double> c(nn, 0.0);
 
         for (int j = 0; j < n_nb; j++) {
-            c[j] = nngp_cov_gpu(nn_dist(i, j), sigma2, phi_gp, cov_type);
+            c[j] = cov_value(nn_dist(i, j), sigma2, phi_gp, kernel);
         }
         for (int j1 = 0; j1 < n_nb; j1++) {
             int o1 = nn_order[nn_idx(i, j1) - 1];
@@ -105,7 +100,7 @@ void batch_nngp_scatter(
             for (int j2 = j1 + 1; j2 < n_nb; j2++) {
                 int o2 = nn_order[nn_idx(i, j2) - 1];
                 double d12 = tulpa_linalg::coords_dist(coords, o1, o2);
-                double cv = nngp_cov_gpu(d12, sigma2, phi_gp, cov_type);
+                double cv = cov_value(d12, sigma2, phi_gp, kernel);
                 C[j1 * nn + j2] = cv;
                 C[j2 * nn + j1] = cv;
             }
