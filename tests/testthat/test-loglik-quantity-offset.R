@@ -160,12 +160,19 @@ test_that("a constant offset shifts the intercept on every nested driver", {
               beta_prior = list(mean = c(-0.7, 0), sd = weak$sd))
   expect_equal(coef(g1)[[1L]] - coef(g0)[[1L]], -0.7, tolerance = 1e-3)
   expect_equal(coef(g1)[[2L]], coef(g0)[[2L]], tolerance = 1e-5)
-  # Refinement can visit the same cells in different orders. Pair each
-  # predictor and posterior mass with its two hyperparameter coordinates.
-  cells <- function(fit) {
-    i <- order(fit$theta_grid[, "b1.sigma2"], fit$theta_grid[, "b1.lengthscale"])
-    list(grid = fit$theta_grid[i, , drop = FALSE], weight = fit$weights[i],
-         eta = fit$fitted_eta[i, , drop = FALSE])
+  # The two hyperparameter posteriors are identical. Each fit places its grid
+  # levels at the outer mode its own mode-find reached, which stops once a
+  # Newton step falls below a small fraction of a posterior SD, so the levels
+  # agree to that tolerance and the posterior reads agree to well within it.
+  # The lengthscale has no finite posterior mean, so compare log moments.
+  log_moments <- function(fit) {
+    lt <- log(fit$theta_grid)
+    m <- colSums(fit$weights * lt)
+    list(mean = m, sd = sqrt(colSums(fit$weights * sweep(lt, 2L, m)^2)))
   }
-  expect_equal(cells(g1), cells(g0), tolerance = 1e-5)
+  m0 <- log_moments(g0); m1 <- log_moments(g1)
+  expect_lt(max(abs(m1$mean - m0$mean) / m0$sd), 0.02)
+  expect_equal(m1$sd, m0$sd, tolerance = 0.02)
+  expect_lt(max(abs(log(g1$theta_median / g0$theta_median)) / m0$sd), 0.02)
+  expect_lt(abs(g1$log_evidence - g0$log_evidence), 0.01)
 })
