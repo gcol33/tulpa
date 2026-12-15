@@ -268,6 +268,14 @@ struct LaplaceResult {
   std::string         cila_fallback;
 };
 
+// An infeasible grid cell carries zero mass and retains the warm start.
+inline LaplaceResult infeasible_cell(const std::vector<double>& previous, int n_x) {
+  LaplaceResult result;
+  if (static_cast<int>(previous.size()) == n_x) result.mode = previous;
+  else result.mode.assign(n_x, 0.0);
+  return result;
+}
+
 // Attach a flat column-major buffer as a [rows x cols] NumericMatrix under
 // `name`, when both dimensions are positive and the buffer holds exactly
 // rows * cols values; otherwise the field is left off.

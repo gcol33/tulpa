@@ -76,7 +76,7 @@ test_that("the joint converter names the missing field too", {
   e
 }
 
-.nlreq_branch_sources <- function(fn, types) {
+.nlreq_branches <- function(fn, types) {
   out <- list()
   walk <- function(e) {
     if (!is.call(e)) return(invisible(NULL))
@@ -85,17 +85,13 @@ test_that("the joint converter names the missing field too", {
       return(invisible(NULL))
     }
     if (identical(e[[1L]], as.name("if"))) {
-      lits <- Filter(is.character, as.list(all.vars(e[[2L]], functions = FALSE)))
       lits <- unlist(lapply(as.list(e[[2L]]), function(z) {
         if (is.character(z)) z else if (is.call(z)) {
           Filter(is.character, as.list(z))
         } else NULL
       }), use.names = FALSE)
       hits <- intersect(unlist(lits), types)
-      if (length(hits)) {
-        src <- paste(deparse(e[[3L]]), collapse = "\n")
-        for (t in hits) out[[t]] <<- paste(c(out[[t]], src), collapse = "\n")
-      }
+      for (t in hits) out[[t]] <<- c(out[[t]], list(e[[3L]]))
       if (length(e) >= 4L) walk(e[[4L]])
       return(invisible(NULL))
     }
@@ -105,21 +101,36 @@ test_that("the joint converter names the missing field too", {
   out
 }
 
-.nlreq_fields <- function(src) {
-  m <- regmatches(src, gregexpr("p\\$[A-Za-z_][A-Za-z0-9_.]*", src))[[1L]]
-  m2 <- regmatches(src, gregexpr('p\\[\\["[^"]+"\\]\\]', src))[[1L]]
-  unique(c(sub("^p\\$", "", m), sub('^p\\[\\["(.*)"\\]\\]$', "\\1", m2)))
-}
-
-.nlreq_guarded <- function(src, f) {
-  any(vapply(c(sprintf("is.null(p$%s)", f),
-               sprintf("p$%s %%||%%", f),
-               sprintf("isTRUE(p$%s)", f),
-               sprintf("identical(p$%s,", f)),
-             function(pat) grepl(pat, src, fixed = TRUE), logical(1)))
+.nlreq_fields <- function(branches) {
+  read <- guarded <- character()
+  walk <- function(e, guard = FALSE) {
+    if (!is.call(e)) return(invisible(NULL))
+    op <- if (is.symbol(e[[1L]])) as.character(e[[1L]]) else ""
+    if (length(e) == 3L && identical(e[[2L]], quote(p)) &&
+        (op == "$" || (op == "[[" && is.character(e[[3L]])))) {
+      field <- as.character(e[[3L]])
+      if (guard) guarded <<- c(guarded, field) else read <<- c(read, field)
+      return(invisible(NULL))
+    }
+    for (i in seq_along(e)[-1L]) {
+      if (is.call(e[[i]])) {
+        walk(e[[i]], i == 2L && op %in% c("is.null", "%||%", "isTRUE", "identical"))
+      }
+    }
+  }
+  for (branch in branches) walk(branch)
+  setdiff(read, guarded)
 }
 
 skip_on_cran()
+test_that("the field audit distinguishes optional reads from unconditional indexing", {
+  branch <- quote({
+    if (!is.null(p$optional)) use(p$optional)
+    use(p[["required"]], p$other, "p$literal")
+  })
+  expect_setequal(.nlreq_fields(list(branch)), c("required", "other"))
+})
+
 test_that("every registry entry accepts a complete block and names each missing field", {
   skip_on_cran()
   reg <- tulpa:::.NL_REGISTRY
@@ -169,15 +180,20 @@ test_that("each converter branch reads only declared or defensively-read fields"
     joint = tulpa:::.joint_block_spec_of_type
   )
   for (path in names(targets)) {
-    branches <- .nlreq_branch_sources(targets[[path]], types)
+    branches <- .nlreq_branches(targets[[path]], types)
     expect_gt(length(branches), 0L)
     for (t in names(branches)) {
-      src <- branches[[t]]
+      exprs <- branches[[t]]
+      if (path == "joint" && t %in% c("hsgp", "hsgp_mo")) {
+        exprs <- c(exprs, list(.nlreq_uninstrument(body(tulpa:::.joint_hsgp_phi))))
+      }
+      if (path == "joint" && t %in% c("mcar", "miid")) {
+        exprs <- c(exprs, list(.nlreq_uninstrument(body(tulpa:::.joint_field_weights))))
+      }
       declared <- unique(unlist(reg[[t]]$required[c("axis", path)],
                                 use.names = FALSE))
-      read <- .nlreq_fields(src)
-      read <- read[!vapply(read, function(f) .nlreq_guarded(src, f), logical(1))]
-      undeclared <- setdiff(read, c(declared, allow[[t]]))
+      read <- .nlreq_fields(exprs)
+      undeclared <- setdiff(read, c("type", declared, allow[[t]]))
       expect_identical(
         undeclared, character(0),
         info = paste0(path, " / ", t, ": undeclared unconditional field(s) ",

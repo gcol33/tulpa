@@ -249,6 +249,60 @@
     rep_len(as.integer(spec$n_obs_per_arm), n_arms)
 }
 
+# A varying coefficient scales each basis row by its arm's covariate.
+# Prediction needs the same training basis as the joint precision solve.
+.joint_hsgp_phi <- function(p, n_arms, arms, block_index) {
+    label <- paste0("Block ", block_index, " (type '", p$type, "'): ")
+    if (!is.list(p$phi) || length(p$phi) != n_arms) {
+        stop(label, "`phi` must be a list of length n_arms (", n_arms, ").",
+             call. = FALSE)
+    }
+    svc <- NULL
+    if (!is.null(p$svc_column)) {
+        svc <- p$svc_column
+        if (tolower(p$type) != "hsgp" || is.null(arms)) {
+            stop(label, "`svc_column` requires a joint hsgp block with arms.",
+                 call. = FALSE)
+        }
+        if (!.is_scalar_num(svc) || svc < 1 || svc != trunc(svc)) {
+            stop(label, "`svc_column` must be a single positive integer ",
+                 "(1-based column index into each arm's X).", call. = FALSE)
+        }
+    }
+    phi <- p$phi
+    for (k in seq_len(n_arms)) {
+        M <- as.matrix(phi[[k]])
+        storage.mode(M) <- "double"
+        if (!is.null(svc)) {
+            Xk <- arms[[k]]$X
+            if (svc > ncol(Xk)) {
+                stop(label, "`svc_column` = ", svc, " exceeds ncol(arm ", k,
+                     "$X) = ", ncol(Xk), ".", call. = FALSE)
+            }
+            if (nrow(M) != nrow(Xk)) {
+                stop(label, "nrow(phi[[", k, "]]) (", nrow(M),
+                     ") must equal nrow(arm ", k, "$X) (", nrow(Xk),
+                     ") when svc_column is set.", call. = FALSE)
+            }
+            M <- M * as.numeric(Xk[, svc])
+        }
+        phi[[k]] <- M
+    }
+    phi
+}
+
+.joint_field_weights <- function(p, idx, block_index) {
+    n_fields <- .check_count(p$n_fields, "n_fields")
+    if (!is.list(p$field_weight) || length(p$field_weight) != n_fields) {
+        stop("Block ", block_index, " (type '", p$type, "'): `field_weight` must be ",
+             "a list of length n_fields (", n_fields, ").", call. = FALSE)
+    }
+    lapply(seq_len(n_fields), function(a) {
+        .multi_block_svc_weight(p$field_weight[[a]], lengths(idx), length(idx),
+                                block_index)
+    })
+}
+
 .joint_block_spec_of_type <- function(p, n_arms, block_index, arms = NULL) {
     type <- tolower(p$type)
     projected <- .nl_block_is_projected(p)
@@ -293,15 +347,8 @@
         spatial_idx <- .multi_block_per_arm_idx(p$spatial_idx, n_arms,
                                                   block_index, "spatial_idx",
                                                   arm_n_obs, p$n_spatial_units)
-        n_fields <- as.integer(p$n_fields)
-        if (length(p$field_weight) != n_fields) {
-            stop("Block ", block_index, " (type 'mcar'): `field_weight` must be ",
-                 "a list of length n_fields (", n_fields, ").", call. = FALSE)
-        }
-        field_weight <- lapply(seq_len(n_fields), function(a) {
-            .multi_block_svc_weight(p$field_weight[[a]], lengths(spatial_idx),
-                                    n_arms, block_index)
-        })
+        field_weight <- .joint_field_weights(p, spatial_idx, block_index)
+        n_fields <- length(field_weight)
         out <- list(
             type            = "mcar",
             spatial_idx     = spatial_idx,
@@ -383,20 +430,12 @@
         obs_idx <- .multi_block_per_arm_idx(p$obs_idx, n_arms,
                                               block_index, "obs_idx",
                                               arm_n_obs, p$n_groups)
-        n_fields <- as.integer(p$n_fields)
-        if (length(p$field_weight) != n_fields) {
-            stop("Block ", block_index, " (type 'miid'): `field_weight` must be ",
-                 "a list of length n_fields (", n_fields, ").", call. = FALSE)
-        }
-        field_weight <- lapply(seq_len(n_fields), function(a) {
-            .multi_block_svc_weight(p$field_weight[[a]], lengths(obs_idx),
-                                    n_arms, block_index)
-        })
+        field_weight <- .joint_field_weights(p, obs_idx, block_index)
         list(
             type         = "miid",
             obs_idx      = obs_idx,
             n_groups     = as.integer(p$n_groups),
-            n_fields     = n_fields,
+            n_fields     = length(field_weight),
             field_weight = field_weight
         )
     } else if (type == "tgmrf") {
@@ -421,91 +460,27 @@
                                                  arm_n_obs)
         }
         out
-    } else if (type == "hsgp") {
-        # HSGP block: shared eigenvalues + per-arm Phi basis matrices.
-        # Axes are (sigma2, lengthscale).
-        #
-        # Optional `svc_column`: 1-based index into each arm's `X`. When
-        # set, the block becomes a spatially-varying coefficient:
-        #     eta_i += X[i, svc_column] * f(s_i)
-        # Implemented by row-scaling the per-arm basis at fit-time
-        #     phi_scaled[k][i, m] = phi[k][i, m] * X[k][i, svc_column]
-        # and passing the scaled phi to the existing DENSE_BASIS factory.
-        # Multi-scale composition (1.6c) falls out by declaring multiple
-        # type='hsgp' blocks in the same prior_list.
-        if (!is.list(p$phi) || length(p$phi) != n_arms) {
-            stop("Block ", block_index, " (type 'hsgp'): `phi` must be a ",
-                 "list of length n_arms (", n_arms, ").", call. = FALSE)
-        }
-        phi <- lapply(p$phi, function(M) {
-            M <- as.matrix(M); storage.mode(M) <- "double"; M
-        })
-        if (!is.null(p$svc_column)) {
-            if (is.null(arms)) {
-                stop("Block ", block_index, " (type 'hsgp'): `svc_column` ",
-                     "requires the joint multi-block dispatcher path ",
-                     "(arms not available here).", call. = FALSE)
-            }
-            svc <- as.integer(p$svc_column)
-            if (length(svc) != 1L || is.na(svc) || svc < 1L) {
-                stop("Block ", block_index, " (type 'hsgp'): `svc_column` ",
-                     "must be a single positive integer (1-based column ",
-                     "index into each arm's X).", call. = FALSE)
-            }
-            for (k in seq_len(n_arms)) {
-                Xk <- arms[[k]]$X
-                if (svc > ncol(Xk)) {
-                    stop("Block ", block_index, " (type 'hsgp'): ",
-                         "`svc_column` = ", svc, " exceeds ncol(arm ", k,
-                         "$X) = ", ncol(Xk), ".", call. = FALSE)
-                }
-                if (nrow(phi[[k]]) != nrow(Xk)) {
-                    stop("Block ", block_index, " (type 'hsgp'): ",
-                         "nrow(phi[[", k, "]]) (", nrow(phi[[k]]),
-                         ") must equal nrow(arm ", k, "$X) (", nrow(Xk),
-                         ") when svc_column is set.", call. = FALSE)
-                }
-                phi[[k]] <- phi[[k]] * as.numeric(Xk[, svc])
-            }
-        }
-        out <- list(
-            type           = "hsgp",
-            m_total        = as.integer(p$m_total),
-            phi            = phi,
-            n_obs_per_arm  = as.integer(p$n_obs_per_arm),
-            eigenvalues    = as.numeric(p$eigenvalues),
-            kernel         = .hsgp_kernel_code(.hsgp_block_kernel(p))
-        )
-        if (!is.null(p$training_phi)) out$training_phi <- p$training_phi
-        if (!is.null(p$observation_space)) out$observation_space <- p$observation_space
-        out
-    } else if (type == "hsgp_mo") {
-        # Multi-output (co-regionalization) HSGP block. K = n_arms
-        # correlated latent fields share basis + eigenvalues; coefficients are
-        # cross-output-correlated via Sigma. First ship restricts K == 2 with
-        # axes (sigma_1, sigma_2, rho, ell), all raw.
-        if (n_arms != 2L) {
+    } else if (type %in% c("hsgp", "hsgp_mo")) {
+        if (type == "hsgp_mo" && n_arms != 2L) {
             stop("Block ", block_index, " (type 'hsgp_mo'): ",
                  "requires n_arms == 2 (got ", n_arms, "). Multi-output HSGP ",
                  "with K > 2 needs an LKJ-cholesky correlation ",
                  "parameterization on the outer grid, which is not supported.",
                  call. = FALSE)
         }
-        if (!is.list(p$phi) || length(p$phi) != n_arms) {
-            stop("Block ", block_index, " (type 'hsgp_mo'): `phi` must be a ",
-                 "list of length n_arms (", n_arms, ").", call. = FALSE)
-        }
-        phi <- lapply(p$phi, function(M) {
-            M <- as.matrix(M); storage.mode(M) <- "double"; M
-        })
-        list(
-            type           = "hsgp_mo",
+        out <- list(
+            type           = type,
             m_total        = as.integer(p$m_total),
-            phi            = phi,
+            phi            = .joint_hsgp_phi(p, n_arms, arms, block_index),
             n_obs_per_arm  = as.integer(p$n_obs_per_arm),
             eigenvalues    = as.numeric(p$eigenvalues),
             kernel         = .hsgp_kernel_code(.hsgp_block_kernel(p))
         )
+        if (type == "hsgp") {
+            if (!is.null(p$training_phi)) out$training_phi <- p$training_phi
+            if (!is.null(p$observation_space)) out$observation_space <- p$observation_space
+        }
+        out
     } else if (type == "spde") {
         # SPDE block: per-arm sparse barycentric projector A and shared FEM
         # mesh (C0_diag, G1). Axes are (range, sigma). Optional rational
@@ -1136,7 +1111,7 @@
 # a time, so the atom / continuum reading of a copy scale's zero is that axis's
 # own. Single source of truth for the main dispatch and the Pareto-k
 # re-evaluation.
-.joint_multi_add_hp <- function(log_marginal, joint_grid, axis_offsets, B,
+.joint_multi_add_hp <- function(log_marginal, joint_grid,
                                 fn_sigma, fn_alpha, fn_phi = NULL,
                                 blocks = NULL, families = NULL,
                                 copy_atom_mass = .TULPA_COPY_ATOM_MASS,
@@ -1363,8 +1338,7 @@
 # `pareto_k` / `pareto_k_is_ess` stay NA, and the placement mode the
 # auto-recenter rescues read (`outer_mode_*`, `.joint_attach_placement()`) is
 # attached either way.
-.joint_attach_pareto_k_multi <- function(res, call_kernel,
-                                         axis_offsets, B, arm_names,
+.joint_attach_pareto_k_multi <- function(res, call_kernel, arm_names,
                                          fn_sigma, fn_alpha, fn_phi = NULL,
                                          max_iter, tol,
                                          diagnose_k = TRUE,
@@ -1415,7 +1389,7 @@
             max_iter_        = k_max_iter,
             tol_             = max(knobs$tol, as.numeric(tol)),
             inner_refresh_   = knobs$refresh))
-        .joint_multi_add_hp(r$log_marginal, theta_mat, axis_offsets, B,
+        .joint_multi_add_hp(r$log_marginal, theta_mat,
                             fn_sigma, fn_alpha, fn_phi,
                             blocks = hp_blocks, families = hp_families,
                             copy_atom_mass = copy_atom_mass,
@@ -1431,7 +1405,7 @@
             phi_grid_per_arm = .joint_multi_phi_per_arm(theta_mat, arm_names),
             n_threads_outer  = n_to,
             x_init_per_cell  = .joint_rows_of(place_warm, nrow(theta_mat))))
-        lp <- .joint_multi_add_hp(r$log_marginal, theta_mat, axis_offsets, B,
+        lp <- .joint_multi_add_hp(r$log_marginal, theta_mat,
                                   fn_sigma, fn_alpha, fn_phi,
                                   blocks = hp_blocks, families = hp_families,
                                   copy_atom_mass = copy_atom_mass,
@@ -1797,7 +1771,7 @@
             r <- .joint_with_quiet_opts(call_kernel(
                 theta_mat, x_init = ccd_warm,
                 n_threads_outer = n_threads_outer))
-            lp <- .joint_multi_add_hp(r$log_marginal, theta_mat, axis_offsets, B,
+            lp <- .joint_multi_add_hp(r$log_marginal, theta_mat,
                                       fn_sigma, fn_alpha, fn_phi,
                                       blocks = prepared, families = hp_families,
                                       copy_atom_mass = copy_atom_mass,
@@ -1909,7 +1883,7 @@
                 phi_grid_per_arm = .joint_multi_phi_per_arm(theta_mat, arm_names),
                 n_threads_outer = n_threads_outer))
             list(log_marginal = .joint_multi_add_hp(
-                     r$log_marginal, theta_mat, axis_offsets, B,
+                     r$log_marginal, theta_mat,
                      fn_sigma, fn_alpha, fn_phi,
                      blocks = prepared, families = hp_families,
                      copy_atom_mass = copy_atom_mass,
@@ -2140,7 +2114,7 @@
                     fixed_block = TRUE,
                     n_threads_outer = n_threads_outer))
                 list(log_marginal = .joint_multi_add_hp(
-                         r$log_marginal, theta_mat, axis_offsets, B,
+                         r$log_marginal, theta_mat,
                          fn_sigma, fn_alpha, fn_phi,
                      blocks = prepared, families = hp_families,
                      copy_atom_mass = copy_atom_mass,
@@ -2474,8 +2448,7 @@
     # k-hat to the fit its placement lays, as it leaves its refinement.
     k_to <- pareto_k_threads %||%
         .tulpa_pareto_k_threads(n_threads_outer, n_threads, diagnose_draws, NULL)
-    res <- .joint_attach_pareto_k_multi(res, call_kernel,
-                                        axis_offsets, B, arm_names,
+    res <- .joint_attach_pareto_k_multi(res, call_kernel, arm_names,
                                         fn_sigma, fn_alpha, fn_phi,
                                         max_iter, tol,
                                         diagnose_k = diagnose_k && !deferred,

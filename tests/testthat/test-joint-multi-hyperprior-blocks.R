@@ -70,7 +70,6 @@ test_that("each block's copy-scale atom is read on its own axis", {
     fx <- hpb_grid_two()
     fn <- tulpa:::.joint_parse_hyperprior(hpb_pc(4, 0.01), "prior_alpha")
     got <- tulpa:::.joint_multi_add_hp(numeric(nrow(fx$grid)), fx$grid,
-                                       fx$axis_offsets, fx$B,
                                        fn_sigma = NULL, fn_alpha = fn,
         declared = tulpa:::.hp_declare(fx$grid, colnames(fx$grid)))
     both_zero <- fx$grid[, "b1.alpha"] == 0 & fx$grid[, "b2.alpha"] == 0
@@ -92,7 +91,7 @@ test_that("a grid carrying one axis of a role folds what the whole view did", {
         hpb_pc_contrib(g[, "b1.alpha"], 4, 0.01, atom = TRUE) +
         hpb_pc_contrib_tau(g[, "b2.tau"], 3, 0.01)
 
-    got <- tulpa:::.joint_multi_add_hp(lm0, g, fx$axis_offsets, fx$B,
+    got <- tulpa:::.joint_multi_add_hp(lm0, g,
                                        fn_sigma = fs, fn_alpha = fa,
         declared = tulpa:::.hp_declare(g, colnames(g)))
     expect_equal(got, unname(ref), tolerance = 1e-12)
@@ -102,7 +101,7 @@ test_that("no hyperprior leaves log_marginal untouched", {
     fx <- hpb_grid_two()
     lm0 <- as.numeric(seq_len(nrow(fx$grid)))
     expect_identical(
-        tulpa:::.joint_multi_add_hp(lm0, fx$grid, fx$axis_offsets, fx$B,
+        tulpa:::.joint_multi_add_hp(lm0, fx$grid,
                                     fn_sigma = NULL, fn_alpha = NULL,
         declared = tulpa:::.hp_declare(fx$grid, colnames(fx$grid))),
         lm0)
@@ -110,7 +109,7 @@ test_that("no hyperprior leaves log_marginal untouched", {
     fs <- tulpa:::.joint_parse_hyperprior(hpb_pc(3, 0.01), "prior_sigma")
     g <- fx$grid[, c("b1.alpha", "b2.alpha"), drop = FALSE]
     expect_identical(
-        tulpa:::.joint_multi_add_hp(lm0, g, c(0L, 1L, 2L), 2L,
+        tulpa:::.joint_multi_add_hp(lm0, g,
                                     fn_sigma = fs, fn_alpha = NULL,
         declared = tulpa:::.hp_declare(g, colnames(g))),
         lm0)
@@ -322,7 +321,7 @@ test_that("one spec on two copy blocks folds BOTH alpha axes", {
     fx <- hpb_grid_two()
     fn <- tulpa:::.joint_parse_hyperprior(hpb_pc(4, 0.01), "prior_alpha")
     lm0 <- numeric(nrow(fx$grid))
-    got <- tulpa:::.joint_multi_add_hp(lm0, fx$grid, fx$axis_offsets, fx$B,
+    got <- tulpa:::.joint_multi_add_hp(lm0, fx$grid,
                                        fn_sigma = NULL, fn_alpha = fn,
         declared = tulpa:::.hp_declare(fx$grid, colnames(fx$grid)))
 
@@ -344,7 +343,7 @@ test_that("a per-block spec folds each named block's own density", {
              list(block = 2, prior = hpb_pc(1, 0.05))),
         "prior_alpha")
     lm0 <- numeric(nrow(fx$grid))
-    got <- tulpa:::.joint_multi_add_hp(lm0, fx$grid, fx$axis_offsets, fx$B,
+    got <- tulpa:::.joint_multi_add_hp(lm0, fx$grid,
                                        fn_sigma = NULL, fn_alpha = fn,
         declared = tulpa:::.hp_declare(fx$grid, colnames(fx$grid)))
     c1 <- hpb_pc_contrib(fx$grid[, "b1.alpha"], 4, 0.01, atom = TRUE)
@@ -355,7 +354,7 @@ test_that("a per-block spec folds each named block's own density", {
     fn1 <- tulpa:::.joint_parse_hyperprior(
         list(list(block = 2, prior = hpb_pc(1, 0.05))),
         "prior_alpha")
-    got1 <- tulpa:::.joint_multi_add_hp(lm0, fx$grid, fx$axis_offsets, fx$B,
+    got1 <- tulpa:::.joint_multi_add_hp(lm0, fx$grid,
                                         fn_sigma = NULL, fn_alpha = fn1,
         declared = tulpa:::.hp_declare(fx$grid, colnames(fx$grid)))
     expect_equal(got1, unname(c2))

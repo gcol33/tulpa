@@ -196,3 +196,41 @@ test_that("a short per-arm svc_weight is refused on the same footing", {
     expect_match(err, "svc_weight", fixed = TRUE)
     expect_match(err, "holds 2 entries but arm 1 has 3", fixed = TRUE)
 })
+
+test_that("multivariate field weights cover each observation of each arm", {
+    arm <- .bsg_arm(matrix(1, 3, 1))
+    for (bs in list(c(list(type = "mcar", spatial_idx = list(1:3)), .bsg_adj()),
+                    list(type = "miid", obs_idx = list(1:3), n_groups = 3L))) {
+        bs$n_fields <- 1L
+        bs$field_weight <- list(list(c(1, 2)))
+        expect_error(.bsg_pattern(list(arm), bs), "field_weight.*holds 2 entries")
+        bs$field_weight <- list(list())
+        expect_error(.bsg_pattern(list(arm), bs), "field_weight.*n_arms")
+        bs$field_weight <- list(list(rep(1, 3)))
+        bs$n_fields <- 1.5
+        expect_error(tulpa:::.joint_block_spec_for_cpp(bs, 1L, 1L), "n_fields")
+    }
+})
+
+test_that("covariance grids validate their dimensions before allocation", {
+    for (type in c("mcar", "miid")) {
+        grid <- function(n, g = NULL) tulpa:::.nl_block_axis_grid(
+            list(type = type, n_fields = n, logchol_grid = g))$grid
+        expect_error(grid(1.5), "n_fields")
+        expect_error(grid(6L), "matrix row limit")
+        expect_error(grid(2L, matrix(0, 0, 3)), "non-empty")
+        expect_error(grid(2L, matrix(Inf, 1, 3)), "finite")
+        expect_identical(dim(grid(6L, matrix(0, 1, 21))), c(1L, 21L))
+        expect_identical(grid(2L), tulpa:::.mcar_default_logchol_grid(2L))
+    }
+})
+
+test_that("the joint grid uses zero-based cumulative axis counts", {
+    arm <- .bsg_arm(matrix(1, 3, 1))
+    bs <- c(list(type = "icar", spatial_idx = list(1:3)), .bsg_adj())
+    pattern <- function(offsets) cpp_test_joint_pattern(
+        list(arm), -1L, -1L, list(bs), matrix(0.5), offsets)
+    expect_error(pattern(1:2), "start at zero")
+    expect_error(pattern(c(0L, NA_integer_)), "nondecreasing")
+    expect_error(pattern(c(0L, 2L)), "theta_grid")
+})

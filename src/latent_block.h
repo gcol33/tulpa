@@ -397,6 +397,14 @@ struct LatentBlock {
         add_prior_sparse;
 };
 
+inline std::vector<double> block_mixing_coefficients(
+    const std::vector<LatentBlock>& blocks, int k_grid) {
+    std::vector<double> values;
+    values.reserve(blocks.size());
+    for (const auto& block : blocks) values.push_back(block.d_fac_at(k_grid));
+    return values;
+}
+
 // Does this block set force the sparse Newton path regardless of n_x?
 //
 // Two reasons a block cannot go through the dense scatter:

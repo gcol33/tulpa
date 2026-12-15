@@ -126,6 +126,10 @@ struct SpecLatentLayout {
     std::vector<int> block_size;           // [n_blocks]
 
     int n_x = 0;
+
+    std::vector<double> mixing_coefficients(int k_grid) const {
+        return blocks ? block_mixing_coefficients(*blocks, k_grid) : std::vector<double>{};
+    }
 };
 
 // Build the per-Laplace SpecLatentLayout from the (already-populated)
@@ -506,11 +510,7 @@ template<class T> inline void compute_eta_spec(
 
     // Per-block grid-mixing coefficient d_fac(k_grid) (BYM2/IID reparam; 1.0
     // for plain indexed blocks). Constant across observations, so cache once.
-    std::vector<double> d_fac_cache(L.n_blocks, 1.0);
-    for (int b = 0; b < L.n_blocks; b++) {
-        const LatentBlock& blk = (*L.blocks)[b];
-        d_fac_cache[b] = blk.d_fac_at(k_grid);
-    }
+    const auto d_fac_cache = L.mixing_coefficients(k_grid);
     // A basis block's field is formed once per evaluation on the numeric path.
     // A symbolic predictor (the device projection plan) keeps the per-row
     // basis evaluation, since its coefficients are not numbers.
@@ -818,11 +818,7 @@ inline void scatter_spec(
     // Block grid-mixing coefficients d_fac(k_grid) (cached once) and per-obs
     // active-unit scratch (compacted latent index of the unit obs i loads onto,
     // or -1).
-    std::vector<double> blk_dfac(L.n_blocks, 1.0);
-    for (int b = 0; b < L.n_blocks; b++) {
-        const LatentBlock& blk = (*L.blocks)[b];
-        blk_dfac[b] = blk.d_fac_at(k_grid);
-    }
+    const auto blk_dfac = L.mixing_coefficients(k_grid);
     // Per-obs flat list of latent contributions (compacted latent index,
     // effective weight d_fac * a). One entry per INDEXED_SINGLE block (weight
     // d_fac), several per INDEXED_MULTI block (one per FEM mesh node, weight
@@ -947,6 +943,17 @@ inline void scatter_spec(
             }
             w_l_vec[l] = w_l;
         }
+        auto add_beta_cross = [&](int row, double loading) {
+            for (int l = 0; l < np; ++l) {
+                const ProcessData& pl = data.processes[l];
+                if (pl.p == 0 || w_l_vec[l] == 0.0) continue;
+                const double* xl = pl.X_flat.data() + (std::ptrdiff_t)i * pl.p;
+                const double weight = loading * w_l_vec[l];
+                const int offset = L.latent_offset[l];
+                for (int m = 0; m < pl.p; ++m)
+                    H.add(row, offset + m, weight * xl[m]);
+            }
+        };
         for (int t = 0; t < K; t++) {
             int g = g_term[t]; if (g < 0) continue;
             const ReTermSlot& s = L.re_terms[t];
@@ -955,20 +962,7 @@ inline void scatter_spec(
             for (int c = 0; c < q; c++) {
                 const double zc = z_term[t][c];
                 if (zc == 0.0) continue;
-                const int r = re_row_base + c;
-                for (int l = 0; l < np; l++) {
-                    const ProcessData& pl = data.processes[l];
-                    if (pl.p == 0) continue;
-                    const double w_l = w_l_vec[l];
-                    if (w_l == 0.0) continue;
-                    const double* xl =
-                        pl.X_flat.data() + (std::ptrdiff_t)i * pl.p;
-                    const double zc_w = zc * w_l;
-                    const int off_l = L.latent_offset[l];
-                    for (int m = 0; m < pl.p; m++) {
-                        H.add(r, off_l + m, zc_w * xl[m]);
-                    }
-                }
+                add_beta_cross(re_row_base + c, zc);
             }
         }
 
@@ -1050,18 +1044,7 @@ inline void scatter_spec(
                 if (basis_owner[idx_c] < 0) grad[idx_c] += a_c * s_grad;
 
                 // block x beta (block row > beta col -> lower triangle)
-                for (int l = 0; l < np; l++) {
-                    const ProcessData& pl = data.processes[l];
-                    if (pl.p == 0) continue;
-                    const double w_l = w_l_vec[l];
-                    if (w_l == 0.0) continue;
-                    const double* xl = pl.X_flat.data() + (std::ptrdiff_t)i * pl.p;
-                    const double a_w = a_c * w_l;
-                    const int off_l = L.latent_offset[l];
-                    for (int m = 0; m < pl.p; m++) {
-                        H.add(idx_c, off_l + m, a_w * xl[m]);
-                    }
-                }
+                add_beta_cross(idx_c, a_c);
 
                 if (s_hess != 0.0) {
                     // block x RE (block row > re row -> lower triangle)

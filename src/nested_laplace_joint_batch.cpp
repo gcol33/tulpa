@@ -304,21 +304,13 @@ Rcpp::List run_multi_block_nested_laplace_joint_batch(
         }
         if (!feasible) {
             for (int s = 0; s < B; s++) {
-                LaplaceResult bad;
-                bad.mode = (static_cast<int>(prev_mode[s].size()) == n_x)
-                           ? prev_mode[s] : std::vector<double>(n_x, 0.0);
-                bad.log_marginal = -std::numeric_limits<double>::infinity();
-                bad.n_iter = 0;
-                bad.converged = false;
-                bad.log_det_Q = 0.0;
-                cell_results[s][kg] = bad;
+                cell_results[s][kg] = infeasible_cell(prev_mode[s], n_x);
                 prev_mode[s] = cell_results[s][kg].mode;
             }
             continue;
         }
 
-        std::vector<double> d_fac_cache((int) blocks.size());
-        for (int b = 0; b < (int) blocks.size(); b++) d_fac_cache[b] = blocks[b].d_fac_at(kg);
+        const auto d_fac_cache = block_mixing_coefficients(blocks, kg);
 
         // The loading vectors a_r = d eta_r / d x at this cell, the same request
         // the single-species entry builds: the design and the block amplitudes

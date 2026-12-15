@@ -772,16 +772,18 @@ tulpa_nested_laplace <- function(y, n_trials, X, prior = NULL,
 # grid without column names takes the layout's names, so every reader of the
 # outer grid finds its axes by name.
 .mcar_logchol_grid <- function(p) {
-  n_fields <- as.integer(p$n_fields)
+  n_fields <- .check_count(p$n_fields, "n_fields")
   g <- p$logchol_grid
   if (is.null(g)) return(.mcar_default_logchol_grid(n_fields))
-  nm <- .mcar_logchol_names(n_fields)
-  if (!is.matrix(g) || ncol(g) != length(nm)) {
-    stop("`logchol_grid` has ", NCOL(g), " column(s); ", n_fields,
-         " coupled fields have ", length(nm), " log-Cholesky coordinates (",
-         paste(nm, collapse = ", "), ").", call. = FALSE)
+  if (!is.matrix(g) || !is.numeric(g) || !nrow(g) || any(!is.finite(g))) {
+    stop("`logchol_grid` must be a non-empty finite numeric matrix.", call. = FALSE)
   }
-  if (is.null(colnames(g))) colnames(g) <- nm
+  n_coord <- n_fields * (n_fields + 1) / 2
+  if (ncol(g) != n_coord) {
+    stop("`logchol_grid` has ", NCOL(g), " column(s); ", n_fields,
+         " coupled fields have ", n_coord, " log-Cholesky coordinates.", call. = FALSE)
+  }
+  if (is.null(colnames(g))) colnames(g) <- .mcar_logchol_names(n_fields)
   g
 }
 
@@ -797,6 +799,11 @@ tulpa_nested_laplace <- function(y, n_trials, X, prior = NULL,
   p <- as.integer(p)
   sig <- .nl_grid_axis(if (p == 2L) "mcar_sd" else "mcar_sd_wide")
   cor <- .nl_grid_axis(if (p == 2L) "mcar_rho" else "mcar_pcor")
+  n_cells <- length(sig)^p * length(cor)^(p * (p - 1) / 2)
+  if (n_cells > .Machine$integer.max) {
+    stop("The default grid for ", p, " fields exceeds R's matrix row limit. ",
+         "Supply a smaller `logchol_grid`.", call. = FALSE)
+  }
   nm <- .mcar_logchol_names(p)
   is_diag <- unlist(lapply(seq_len(p), function(j) (j:p) == j))
   axes <- lapply(is_diag, function(d) if (d) log(sig) else atanh(cor))
@@ -805,6 +812,20 @@ tulpa_nested_laplace <- function(y, n_trials, X, prior = NULL,
   attr(out, "log_jac") <- NULL
   dimnames(out) <- list(NULL, nm)
   out
+}
+
+# The covariance of coupled fields has the same coordinates on a graph
+# (MCAR) and over independent groups (MIID).
+.nl_covariance_block <- function(index_fields) {
+  list(
+    required = list(axis = "n_fields",
+                    joint = c(index_fields, "n_fields", "field_weight")),
+    defaults = function(p, a) {
+      p$logchol_grid <- .mcar_logchol_grid(p)
+      p
+    },
+    theta = function(p) list(grid = p$logchol_grid, names = colnames(p$logchol_grid))
+  )
 }
 
 .NL_REGISTRY <- list(
@@ -867,41 +888,8 @@ tulpa_nested_laplace <- function(y, n_trials, X, prior = NULL,
     )
   ),
 
-  mcar = list(
-    # Separable multivariate CAR (p coupled areal fields sharing Sigma (x) Q^-1).
-    # Multi-block-only (like iid): the coupled inner solve lives in the joint
-    # driver. The outer axes are the p(p+1)/2 log-Cholesky coordinates of Sigma.
-    required = list(axis = "n_fields",
-                    joint = c(.NL_REQ_AREAL, "n_fields", "field_weight")),
-    defaults = function(p, a) {
-      p$logchol_grid <- .mcar_logchol_grid(p)
-      p
-    },
-    theta = function(p) {
-      g <- p$logchol_grid
-      list(grid = g, names = colnames(g))
-    }
-  ),
-
-  miid = list(
-    # Multivariate IID: p coupled per-group coefficient
-    # fields sharing a free Sigma -- the non-spatial sibling of mcar (Q = I, so
-    # no graph). Multi-block-only (like mcar / iid): the coupled inner solve
-    # lives in the joint driver. The outer axes are the same p(p+1)/2
-    # log-Cholesky coordinates of Sigma; only the per-field precision (I vs
-    # D - W) differs, which does not change the outer grid, so the default grid
-    # is reused from mcar.
-    required = list(axis = "n_fields",
-                    joint = c("obs_idx", "n_groups", "n_fields", "field_weight")),
-    defaults = function(p, a) {
-      p$logchol_grid <- .mcar_logchol_grid(p)
-      p
-    },
-    theta = function(p) {
-      g <- p$logchol_grid
-      list(grid = g, names = colnames(g))
-    }
-  ),
+  mcar = .nl_covariance_block(.NL_REQ_AREAL),
+  miid = .nl_covariance_block(c("obs_idx", "n_groups")),
 
   nngp = list(
     # spatial_idx / nn_order / cov_type are defaulted on the single-block path,
