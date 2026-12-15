@@ -134,9 +134,9 @@ that estimate asks for. In its Phase B five functions per dimension are
 added and the field fitted again until the refit passes the diagnostic and
 is stable against the fit before it: the paper names the lengthscale
 estimate and the predictive accuracy as what has to be stable and gives no
-threshold, and stable is read here as the refitted posterior mean of the
-lengthscale, and of the linear predictor at every observation, lying inside
-the previous fit's 95\% interval. \code{m} never shrinks below a size already
+threshold. The refitted posterior median lengthscale and the posterior mean
+linear predictor at each observation must lie inside their respective
+95\% intervals from the previous fit. \code{m} never shrinks below a size already
 fitted and stops at 50. A supplied \code{m} or \code{c} is kept as given, and a
 supplied \code{m} ends the procedure after Phase A.
 \code{\link[=diagnostics]{diagnostics()}} reports when the posterior median lengthscale lies outside

@@ -171,28 +171,7 @@ validate_svc <- function(svc, data, X) {
 
   N <- nrow(data)
 
-  # Check coordinate columns exist
-  for (cv in svc$coord_vars) {
-    if (!(cv %in% names(data))) {
-      stop(sprintf("Coordinate variable '%s' not found in data", cv),
-           call. = FALSE)
-    }
-  }
-
-  # Extract coordinates
-  coords <- cbind(
-    data[[svc$coord_vars[1]]],
-    data[[svc$coord_vars[2]]]
-  )
-
-  .check_coords_finite(
-    structure(coords, dimnames = list(NULL, svc$coord_vars[1:2])),
-    "Coordinate columns", scale = svc$scale_coords)
-
-  # Scale coordinates if requested
-  if (svc$scale_coords) {
-    coords <- .scale_coords_isotropic(coords)
-  }
+  coords <- prepare_coords(svc$coord_vars, data, svc$scale_coords, named = FALSE)
 
   selected <- .varying_design_terms(svc$terms_spec, data, X, "SVC")
 
@@ -309,25 +288,17 @@ compute_nngp_neighbors <- function(coords, k) {
       dists <- .coord_dist_to(coords_ordered[1:(i-1), , drop = FALSE],
                               coords_ordered[i, ])
 
-      # Find k nearest
-      if (length(dists) <= k) {
-        nn_order <- order(dists)
-        nn_idx[i, seq_len(length(dists))] <- nn_order
-        nn_dist[i, seq_len(length(dists))] <- dists[nn_order]
-      } else {
-        nn_order <- order(dists)[1:k]
-        nn_idx[i, ] <- nn_order
-        nn_dist[i, ] <- dists[nn_order]
-      }
+      slots <- seq_len(n_candidates)
+      nn_order <- order(dists)[slots]
+      nn_idx[i, slots] <- nn_order
+      nn_dist[i, slots] <- dists[nn_order]
 
       # Compute pairwise distances among neighbors
-      n_neighbors <- sum(nn_idx[i, ] > 0)
-      if (n_neighbors > 1) {
-        neighbor_indices <- nn_idx[i, 1:n_neighbors]
-        neighbor_coords <- coords_ordered[neighbor_indices, , drop = FALSE]
+      if (n_candidates > 1) {
+        neighbor_coords <- coords_ordered[nn_order, , drop = FALSE]
         # The whole pairwise block at once, over every coordinate column. The
         # diagonal is exactly 0 by construction rather than by a special case.
-        nn_neighbor_dist[i, seq_len(n_neighbors), seq_len(n_neighbors)] <-
+        nn_neighbor_dist[i, slots, slots] <-
           as.matrix(stats::dist(neighbor_coords))
       }
     }

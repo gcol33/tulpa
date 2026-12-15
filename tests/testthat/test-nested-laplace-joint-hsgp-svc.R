@@ -189,6 +189,13 @@ test_that("bad svc_column values raise clean errors before C++ entry", {
     sim <- .sim_two_arm_hsgp(seed = 24L)
     set.seed(104)
     arms <- .make_responses_hsgp(sim)
+    expect_error(
+        tulpa_nested_laplace_joint(
+            responses = list(occ = arms$a1, pos = arms$a2),
+            prior = list(.hsgp_block(sim, svc_column = 1.9))
+        ),
+        "positive integer"
+    )
 
     expect_error(
         tulpa_nested_laplace_joint(

@@ -112,9 +112,9 @@
 #' added and the field fitted again until the refit passes the diagnostic and
 #' is stable against the fit before it: the paper names the lengthscale
 #' estimate and the predictive accuracy as what has to be stable and gives no
-#' threshold, and stable is read here as the refitted posterior mean of the
-#' lengthscale, and of the linear predictor at every observation, lying inside
-#' the previous fit's 95% interval. `m` never shrinks below a size already
+#' threshold. The refitted posterior median lengthscale and the posterior mean
+#' linear predictor at each observation must lie inside their respective
+#' 95% intervals from the previous fit. `m` never shrinks below a size already
 #' fitted and stops at 50. A supplied `m` or `c` is kept as given, and a
 #' supplied `m` ends the procedure after Phase A.
 #' [diagnostics()] reports when the posterior median lengthscale lies outside
@@ -245,7 +245,7 @@ print.tulpa_gp <- function(x, ...) {
   cat(strrep("=", nchar(title) + 1L), "\n\n", sep = "")
 
   cat_lines(head)
-  cat("Covariance:", .gp_cov_label(x), "\n")
+  cat("Covariance:", .spatial_cov_label(x), "\n")
   cat_lines(after_cov)
   cat("Shared:", if (!isFALSE(x$shared)) "Yes (enters both processes)" else "No", "\n")
 
@@ -256,19 +256,6 @@ print.tulpa_gp <- function(x, ...) {
 
   invisible(x)
 }
-
-# A GP covariance name with its shape parameter: the Matern smoothness `nu`
-# or the periodic kernel's `period` when the specification carries one.
-.gp_cov_label <- function(x) {
-  if (x$cov == "matern" && !is.null(x$nu)) {
-    sprintf("%s (nu = %.1f)", x$cov, x$nu)
-  } else if (x$cov == "periodic" && !is.null(x$period)) {
-    sprintf("%s (period = %.1f)", x$cov, x$period)
-  } else {
-    x$cov
-  }
-}
-
 
 #' @rdname spatial_gp
 #' @export
@@ -349,7 +336,7 @@ validate_hsgp <- function(spatial, data) {
 #'   and divided by one common factor before computing distances (see
 #'   [spatial_gp()]).
 #' @param approx Approximation method: `"nngp"` (default) for Nearest Neighbor
-#'   GP; `"hsgp"` for a Hilbert-space basis shared by both scales, which is
+#'   GP; `"hsgp"` for a Hilbert-space basis per scale, which is
 #'   fitted by the nested-Laplace path only (`mode = "auto"` or
 #'   `"nested_laplace"`); the samplers carry the NNGP form.
 #' @param m Number of HSGP basis functions per dimension, between 3 and 50;
@@ -380,8 +367,8 @@ validate_hsgp <- function(spatial, data) {
 #'
 #' **Fitting.** `mode = "auto"`, `"structured"` and `"nested_laplace"` fit the
 #' field by nested Laplace, as two field blocks of the multi-block driver (two
-#' NNGP blocks, each on its own neighbour structure, or two HSGP blocks on one
-#' basis). Each scale carries its own SD and range axes on the outer grid,
+#' NNGP blocks, each on its own neighbour structure, or two HSGP blocks, each
+#' with its own basis). Each scale carries its own SD and range axes on the outer grid,
 #' placed and refined like any other field axis, so both scales' variances and
 #' ranges are integrated. The exact samplers (`mode = "exact"` and its
 #' siblings) sample the NNGP form with the same priors. [spatial_range()]
@@ -616,27 +603,8 @@ validate_gp <- function(gp, data) {
 
   N <- nrow(data)
 
- # Check coordinate columns exist
-  for (cv in gp$coord_vars) {
-    if (!(cv %in% names(data))) {
-      stop(sprintf("Coordinate variable '%s' not found in data", cv),
-           call. = FALSE)
-    }
-  }
-
-  # Extract coordinates over however many were named. The NNGP/GP kernels and
-  # the neighbour construction both read every coordinate column, so the
-  # extraction must not decide the dimension either.
-  coords <- as.matrix(data[, gp$coord_vars, drop = FALSE])
+  coords <- prepare_coords(gp$coord_vars, data, gp$scale_coords)
   storage.mode(coords) <- "double"
-
-  .check_coords_finite(coords, "Coordinate columns", scale = gp$scale_coords)
-
-  # Scale coordinates if requested, by one common factor so an isotropic kernel
-  # stays isotropic in the user's geometry (gcol33/tulpa#907).
-  if (gp$scale_coords) {
-    coords <- .scale_coords_isotropic(coords)
-  }
 
   # Detect unique coordinates (NNGP requires unique locations)
   ul <- .unique_locations(coords)

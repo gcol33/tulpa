@@ -45,11 +45,11 @@
 .HSGP_DEFAULT_KERNEL <- "matern32"
 
 # The kernel an HSGP door's `cov` / `nu` name: `"squared_exponential"`, or
-# `"matern"` with `nu` 1.5 or 2.5. NULL `cov` is the default kernel. The
+# `"matern"` with `nu` 1.5 or 2.5. NULL `cov` selects the Matern family. The
 # exponential kernel (Matern 1/2) is refused: the paper gives no basis rule for
 # it, and its spectral density decays too slowly for a finite basis.
 .hsgp_kernel <- function(cov = NULL, nu = 1.5, door = "the HSGP field") {
-  if (is.null(cov)) return(.HSGP_DEFAULT_KERNEL)
+  if (is.null(cov)) cov <- "matern"
   if (!is.character(cov) || length(cov) != 1L || is.na(cov)) {
     stop(door, ": `cov` must be one string.", call. = FALSE)
   }
@@ -84,6 +84,9 @@
   if (!is.null(x$kernel)) return(.hsgp_kernel_info(x$kernel)$label)
   if (identical(x$cov, "matern") && !is.null(x$nu)) {
     return(sprintf("matern (nu = %.1f)", x$nu))
+  }
+  if (identical(x$cov, "periodic") && !is.null(x$period)) {
+    return(sprintf("periodic (period = %.1f)", x$period))
   }
   x$cov %||% "exponential"
 }
@@ -120,7 +123,7 @@
 # the data, anything else is checked and returned in its stored type.
 .hsgp_check_m <- function(m, arg = "m") {
   if (is.null(m)) return(NULL)
-  if (!is.numeric(m) || length(m) != 1L || is.na(m) ||
+  if (!.is_scalar_num(m) || m != trunc(m) ||
       m < .HSGP_M_BOUNDS[1L] || m > .HSGP_M_BOUNDS[2L]) {
     stop(sprintf(paste0("`%s` must be an integer between %d and %d, or NULL ",
                         "to choose it from the data"), arg,
@@ -131,7 +134,7 @@
 
 .hsgp_check_c <- function(c, arg = "c") {
   if (is.null(c)) return(NULL)
-  if (!is.numeric(c) || length(c) != 1L || is.na(c) || c < 1) {
+  if (!.is_scalar_num(c) || c < 1) {
     stop(sprintf(paste0("`%s` (boundary factor) must be >= 1, or NULL to ",
                         "choose it from the data"), arg), call. = FALSE)
   }

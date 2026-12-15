@@ -909,14 +909,7 @@
 .field_coords_at <- function(sp, newdata) {
   cm <- sp$coords_matrix
   if (is.null(newdata)) return(.coords_plain(cm))
-  cv <- sp$coord_vars
-  miss <- setdiff(cv, names(newdata))
-  if (length(miss)) {
-    stop("newdata is missing the coordinate column(s) the spatial field was ",
-         "fitted on: ", paste(miss, collapse = ", "), call. = FALSE)
-  }
-  nc <- as.matrix(newdata[, cv, drop = FALSE])
-  .check_coords_finite(nc, "newdata coordinates")
+  nc <- prepare_coords(sp$coord_vars, newdata, where = "newdata coordinate")
   storage.mode(nc) <- "double"
   if (isTRUE(sp$scale_coords)) {
     ctr <- attr(cm, "scaled:center")
@@ -1224,8 +1217,7 @@
   }
   cells <- which(on)
   D <- .tulpa_designs(object, newdata, accessor)
-  des <- if (is.null(newdata)) object$re_design
-         else .tulpa_re_design_at(object, newdata)
+  des <- .tulpa_re_design_at(object, newdata, sel)
   E <- .field_eta_rows(object, src, D, newdata,
                        C[cells, , drop = FALSE], cells, draw = FALSE,
                        des = des, sel = sel)
@@ -1496,8 +1488,7 @@
   L <- .field_latent_draws(object, src, S)
   cells <- attr(L, "cells")
   D <- .tulpa_designs(object, newdata, "posterior_predict")
-  des <- if (is.null(newdata)) object$re_design
-         else .tulpa_re_design_at(object, newdata)
+  des <- .tulpa_re_design_at(object, newdata, sel)
   eta <- .field_eta_rows(object, src, D, newdata, L, cells, draw = TRUE,
                          des = des, sel = sel)
   attr(eta, "re") <- NULL

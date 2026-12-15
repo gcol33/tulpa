@@ -40,6 +40,12 @@ test_that("a door's cov / nu name the kernel, one default for every door", {
   expect_error(tulpa:::.hsgp_kernel("exponential"), "no HSGP basis rule")
   expect_error(tulpa:::.hsgp_kernel("matern", 0.5), "nu = 1.5 or 2.5")
   expect_identical(spatial_gp(~ lon + lat, approx = "hsgp")$kernel, "matern32")
+  implicit <- spatial_gp(~ lon + lat, approx = "hsgp", nu = 2.5)
+  explicit <- spatial_gp(~ lon + lat, approx = "hsgp", cov = "matern", nu = 2.5)
+  expect_identical(implicit, explicit)
+  expect_error(spatial_gp(~ lon + lat, approx = "hsgp", nu = 7), "nu = 1.5")
+  expect_error(spatial_gp(~ lon + lat, approx = "hsgp", m = 7.8), "integer")
+  expect_error(spatial_gp(~ lon + lat, approx = "hsgp", c = Inf), "boundary factor")
   expect_identical(spatial_gp(~ lon + lat, approx = "hsgp",
                               cov = "squared_exponential")$kernel,
                    "squared_exponential")

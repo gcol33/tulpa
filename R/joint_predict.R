@@ -385,14 +385,12 @@
   }
   off <- .joint_arm_field_off(object, k)
   n_arms <- length(inp$arms)
-  inp$blocks <- lapply(inp$blocks, function(p) {
+  for (b in seq_along(inp$blocks)) {
+    p <- inp$blocks[[b]]
     if (identical(tolower(p$type %||% ""), "hsgp") && is.list(p$phi)) {
-      p$training_phi <- p$phi
-      if (!is.null(p$svc_column)) p$training_phi <- lapply(seq_len(n_arms),
-        function(j) p$phi[[j]] * as.numeric(inp$arms[[j]]$X[, p$svc_column]))
+      inp$blocks[[b]]$training_phi <- .joint_hsgp_phi(p, n_arms, inp$arms, b)
     }
-    p
-  })
+  }
   inp$blocks <- lapply(seq_along(inp$blocks), function(b)
     .joint_block_at_rows(inp$blocks[[b]], b, k, n_arms, N, nd, off, arm_name))
   inp$arms[[k]] <- a

@@ -103,6 +103,37 @@ test_that("coordinates must be finite and, when scaled, not constant (#909)", {
                "spatial_spde\\(\\).*missing or non-finite")
 })
 
+test_that("coordinate formulas identify the columns used for distances", {
+  d <- data.frame(x = 1:4, y = c(1, 2, 1, 3))
+  expect_error(spatial_gp(~ log(x) + y), "transformations")
+  expect_error(spatial_gp(~ x + x), "distinct")
+  expect_error(spatial_spde(~ x * y, d), "coordinate columns")
+  d$x <- factor(d$x)
+  expect_error(spatial_spde(~ x + y, d), "numeric")
+  expect_error(validate_gp(spatial_gp(~ x + y), d), "numeric")
+  expect_error(tulpa:::validate_svc(spatial_svc(~ x + y), d, matrix(1, 4)), "numeric")
+  expect_error(tulpa:::.field_coords_at(spatial_gp(~ x + y), d), "numeric")
+  expect_error(compute_nngp_neighbors(d, 1), "numeric")
+  d$x <- I(cbind(1:4, 5:8))
+  expect_error(validate_gp(spatial_gp(~ x + y), d), "single numeric column")
+})
+
+test_that("SPDE constructors share the same finite element representation", {
+  skip_on_cran_budget()
+  set.seed(22)
+  d <- data.frame(x = runif(20), y = runif(20))
+  sp <- spatial_spde(~ x + y, d)
+  other <- spatial_spde_custom(sp$C, sp$G, sp$A, coords = as.matrix(d))
+  for (field in setdiff(names(sp), c("mesh", "obs_coords", "coord_formula"))) {
+    expect_identical(other[[field]], sp[[field]])
+  }
+  expect_error(spatial_spde(~ x + y, d, mesh = sp$mesh, cutoff = 2), "cutoff")
+  expect_error(spatial_spde_custom(sp$C, sp$G, sp$A, coords = d[-1, ]), "one row")
+  expect_error(spatial_spde_custom(sp$C, sp$G, sp$A * NA_real_, coords = d), "finite")
+  expect_error(tulpa:::.spde_A_at(list(spatial = sp), transform(d, x = factor(x))),
+               "numeric")
+})
+
 test_that("compute_nngp_neighbors() refuses a k no ordering can fill (#909)", {
   skip_on_cran_budget()
   set.seed(2)

@@ -30,8 +30,7 @@ assert_columns_exist <- function(vars, data, role = "Required") {
 
 #' Parse a coordinate specification into column names.
 #'
-#' The single body behind `spatial_gp()`, `spatial_multiscale()` and
-#' `spatial_svc()`, which carried three verbatim copies of it.
+#' Coordinate formulas name columns in the physical coordinate system.
 #'
 #' `allow_nd` is the arity policy, and it differs by what the spec ends up in
 #' rather than by taste. The nested-Laplace NNGP/GP kernels read every
@@ -47,7 +46,18 @@ assert_columns_exist <- function(vars, data, role = "Required") {
 #' @noRd
 .parse_coord_spec <- function(coords, what, allow_nd = FALSE) {
   if (inherits(coords, "formula")) {
-    coord_vars <- all.vars(coords)
+    coord_vars <- all.vars(coords, unique = FALSE)
+    columns <- function(x) {
+      if (is.symbol(x)) return(TRUE)
+      if (is.call(x) && identical(x[[1L]], as.name("("))) return(columns(x[[2L]]))
+      is.call(x) && identical(x[[1L]], as.name("+")) && length(x) == 3L &&
+        columns(x[[2L]]) && columns(x[[3L]])
+    }
+    if (length(coord_vars) && (length(coords) != 2L || !columns(coords[[2L]]))) {
+      stop(what, ": use a one-sided formula naming coordinate columns, ",
+           "e.g. ~ lon + lat. Compute transformations in the data first.",
+           call. = FALSE)
+    }
   } else if (is.character(coords) && length(coords) >= 1L) {
     coord_vars <- coords
   } else {
@@ -56,6 +66,9 @@ assert_columns_exist <- function(vars, data, role = "Required") {
   }
   if (!length(coord_vars)) {
     stop(what, " requires at least one coordinate variable.", call. = FALSE)
+  }
+  if (anyNA(coord_vars) || any(!nzchar(coord_vars)) || anyDuplicated(coord_vars)) {
+    stop(what, " requires distinct, non-empty coordinate column names.", call. = FALSE)
   }
   if (!allow_nd && length(coord_vars) != 2L) {
     stop(what, " requires exactly 2 coordinate variables (x, y); got ",
@@ -120,15 +133,13 @@ assert_columns_exist <- function(vars, data, role = "Required") {
   matrix(as.numeric(x), nrow(x), 2L)
 }
 
-# Coordinates reaching a spatial field: every value finite, and -- where they
-# are about to be standardised -- no column constant, since scale() divides by
-# its SD. Each case used to reach a kernel as "NA/NaN/Inf in foreign function
-# call (arg 1)" (gcol33/tulpa#909). `where` names the caller or the columns.
+# Standardised fields require variation along each coordinate axis.
 #' @keywords internal
 #' @noRd
 .check_coords_finite <- function(coords, where, scale = FALSE) {
   coords <- as.matrix(coords)
-  bad <- !is.finite(suppressWarnings(as.numeric(coords)))
+  if (!is.numeric(coords)) stop(where, ": coordinates must be numeric.", call. = FALSE)
+  bad <- !is.finite(coords)
   if (any(bad)) {
     rows <- unique(((which(bad) - 1L) %% nrow(coords)) + 1L)
     stop(where, ": the coordinates contain ", sum(bad), " missing or ",
@@ -141,8 +152,7 @@ assert_columns_exist <- function(vars, data, role = "Required") {
     if (length(const)) {
       nm <- colnames(coords)[const] %||% paste0("column ", const)
       stop(where, ": coordinate ", paste0("`", nm, "`", collapse = ", "),
-           " is constant, so it cannot be standardised (scale_coords = TRUE ",
-           "divides by its SD). Drop it from the coordinates, or pass ",
+           " is constant. Drop it from the coordinates, or pass ",
            "scale_coords = FALSE.", call. = FALSE)
     }
   }
@@ -151,18 +161,28 @@ assert_columns_exist <- function(vars, data, role = "Required") {
 
 #' Extract a coordinate matrix, check for missing values, optionally scale.
 #'
-#' The coord-validation step of `validate_hsgp()`.
+#' Coordinates for GP and SPDE fields.
 #'
 #' @param coord_vars Character vector of coordinate column names.
 #' @param data Data frame.
-#' @param scale_coords If `TRUE`, applies `scale()` to the extracted matrix.
+#' @param scale_coords If `TRUE`, use one common scale for all axes.
+#' @param where Context for coordinate errors.
+#' @param named Keep row and column names on the coordinate matrix.
 #' @return A numeric matrix `[n_obs x length(coord_vars)]`.
 #' @keywords internal
 #' @noRd
-prepare_coords <- function(coord_vars, data, scale_coords = FALSE) {
-  assert_columns_exist(coord_vars, data, role = "Coordinate")
+prepare_coords <- function(coord_vars, data, scale_coords = FALSE,
+                           where = "Coordinate", named = TRUE) {
+  if (!isTRUE(scale_coords) && !isFALSE(scale_coords)) {
+    stop("`scale_coords` must be TRUE or FALSE.", call. = FALSE)
+  }
+  assert_columns_exist(coord_vars, data, role = where)
   coords <- as.matrix(data[, coord_vars, drop = FALSE])
-  .check_coords_finite(coords, "Coordinate columns", scale = scale_coords)
+  if (ncol(coords) != length(coord_vars)) {
+    stop(where, ": each coordinate must be a single numeric column.", call. = FALSE)
+  }
+  .check_coords_finite(coords, where, scale = scale_coords)
+  if (!named) coords <- unname(coords)
   if (isTRUE(scale_coords)) {
     coords <- .scale_coords_isotropic(coords)
   }
@@ -405,6 +425,15 @@ prepare_coords <- function(coord_vars, data, scale_coords = FALSE) {
   if (is.null(x)) return("NULL")
   s <- paste(deparse(x, width.cutoff = 60L, nlines = 1L), collapse = "")
   if (nchar(s) > 60L) paste0(substr(s, 1L, 57L), "...") else s
+}
+
+#' @keywords internal
+.check_unique_labels <- function(x, arg) {
+  if (!is.character(x) || !length(x) || anyNA(x) || any(!nzchar(x)) ||
+      anyDuplicated(x)) {
+    stop("`", arg, "` must have unique non-empty character labels.", call. = FALSE)
+  }
+  invisible(x)
 }
 
 #' @keywords internal

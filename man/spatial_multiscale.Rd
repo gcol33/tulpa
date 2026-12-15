@@ -31,7 +31,7 @@ spatial_multiscale(
 \item{scales}{Character vector specifying scale names. Default: \code{c("local", "regional")}.}
 
 \item{approx}{Approximation method: \code{"nngp"} (default) for Nearest Neighbor
-GP; \code{"hsgp"} for a Hilbert-space basis shared by both scales, which is
+GP; \code{"hsgp"} for a Hilbert-space basis per scale, which is
 fitted by the nested-Laplace path only (\code{mode = "auto"} or
 \code{"nested_laplace"}); the samplers carry the NNGP form.}
 
@@ -112,8 +112,8 @@ where each component follows an independent Gaussian process:
 
 \strong{Fitting.} \code{mode = "auto"}, \code{"structured"} and \code{"nested_laplace"} fit the
 field by nested Laplace, as two field blocks of the multi-block driver (two
-NNGP blocks, each on its own neighbour structure, or two HSGP blocks on one
-basis). Each scale carries its own SD and range axes on the outer grid,
+NNGP blocks, each on its own neighbour structure, or two HSGP blocks, each
+with its own basis). Each scale carries its own SD and range axes on the outer grid,
 placed and refined like any other field axis, so both scales' variances and
 ranges are integrated. The exact samplers (\code{mode = "exact"} and its
 siblings) sample the NNGP form with the same priors. \code{\link[=spatial_range]{spatial_range()}}

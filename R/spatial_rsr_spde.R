@@ -346,20 +346,8 @@ spatial_spde <- function(coords, data = NULL, mesh = NULL,
 
   .validate_spde_nu(nu)
 
-  # Resolve coordinates
-  if (inherits(coords, "formula")) {
-    if (is.null(data)) stop("data must be provided when coords is a formula", call. = FALSE)
-    vars <- all.vars(coords)
-    if (length(vars) != 2) stop("formula must have exactly 2 variables", call. = FALSE)
-    obs_coords <- cbind(data[[vars[1]]], data[[vars[2]]])
-    coord_formula <- coords
-  } else {
-    obs_coords <- as.matrix(coords)
-    coord_formula <- NULL
-  }
-
-  if (ncol(obs_coords) != 2) stop("coords must have 2 columns", call. = FALSE)
-  .check_coords_finite(obs_coords, "spatial_spde()")
+  obs_coords <- .spde_coords(coords, data, "spatial_spde()")
+  coord_formula <- if (inherits(coords, "formula")) coords
   .check_spde_prior_args(prior_range, prior_sigma, "spatial_spde()")
   prior_stated <- c(range = !is.null(prior_range), sigma = !is.null(prior_sigma))
   prior_range_default <- .nl_default_range_prior(obs_coords)
@@ -383,6 +371,9 @@ spatial_spde <- function(coords, data = NULL, mesh = NULL,
                         .spde_default_boundary(sites, prior_range_default[1]))
     if (!is.null(max_edge)) mesh_args$max_edge <- max_edge
     mesh <- do.call(tulpaMesh::tulpa_mesh, mesh_args)
+  } else if (!is.null(boundary) || !is.null(max_edge) || !isTRUE(cutoff == 0)) {
+    stop("boundary, max_edge and cutoff apply only when building a mesh. ",
+         "Omit them when supplying a mesh.", call. = FALSE)
   }
 
   if (!inherits(mesh, "tulpa_mesh")) {
@@ -392,36 +383,20 @@ spatial_spde <- function(coords, data = NULL, mesh = NULL,
   # Compute FEM matrices
   fem <- tulpaMesh::fem_matrices(mesh, obs_coords = obs_coords)
 
-  # Extract CSC components for C++ interface
-  A_csc <- .spde_csc(fem$A)
-  G1_csc <- .spde_csc(fem$G)
-  C0_diag <- .spde_lumped_mass(fem$C)
+  .spde_spec(fem$C, fem$G, fem$A, nu, prior_range, prior_sigma, prior_stated,
+             mesh, obs_coords, coord_formula)
+}
 
-  structure(
-    list(
-      type = "spde",
-      mesh = mesh,
-      obs_coords = obs_coords,
-      coord_formula = coord_formula,
-      n_mesh = fem$n_mesh,
-      nu = nu,
-      prior_range = prior_range,
-      prior_sigma = prior_sigma,
-      prior_stated = prior_stated,
-      # FEM matrices (sparse)
-      C = fem$C,
-      G = fem$G,
-      A = fem$A,
-      # Pre-extracted CSC slots for C++ (avoids repeated extraction at fit time)
-      A_x = A_csc@x, A_i = A_csc@i, A_p = A_csc@p,
-      C0_diag = C0_diag,
-      G1_x = G1_csc@x, G1_i = G1_csc@i, G1_p = G1_csc@p,
-      # Spectrum bound of C^-1 G, a property of the mesh: the fractional-nu
-      # rational approximation interval reads it at every (range, sigma).
-      lambda_max_G = .spde_operator_lambda_max(C0_diag, G1_csc)
-    ),
-    class = c("tulpa_spatial", "list")
-  )
+.spde_coords <- function(coords, data, where) {
+  if (inherits(coords, "formula")) {
+    if (is.null(data)) stop("data must be provided when coords is a formula", call. = FALSE)
+    vars <- .parse_coord_spec(coords, where)
+    return(prepare_coords(vars, data, where = where, named = FALSE))
+  }
+  x <- as.matrix(coords)
+  if (ncol(x) != 2L) stop("coords must have 2 columns", call. = FALSE)
+  .check_coords_finite(x, where)
+  x
 }
 
 #' SPDE spatial field from custom matrices
@@ -468,7 +443,13 @@ spatial_spde_custom <- function(C, G, A, nu = 1,
   .check_spde_prior_args(prior_range, prior_sigma, "spatial_spde_custom()")
   prior_stated <- c(range = !is.null(prior_range), sigma = !is.null(prior_sigma))
   if (is.null(prior_range)) {
-    if (!is.null(coords)) prior_range <- .nl_default_range_prior(coords)
+    if (!is.null(coords)) {
+      coords <- .spde_coords(coords, NULL, "spatial_spde_custom()")
+      if (nrow(coords) != nrow(A)) {
+        stop("coords must have one row per row of A.", call. = FALSE)
+      }
+      prior_range <- .nl_default_range_prior(coords)
+    }
     if (is.null(prior_range)) {
       stop("spatial_spde_custom() needs `prior_range = c(U, alpha)`, or the ",
            "`coords` its default is anchored on: the FEM matrices carry no ",
@@ -476,6 +457,11 @@ spatial_spde_custom <- function(C, G, A, nu = 1,
     }
   }
   prior_sigma <- prior_sigma %||% .nl_scale_anchor()
+  .spde_spec(C, G, A, nu, prior_range, prior_sigma, prior_stated)
+}
+
+.spde_spec <- function(C, G, A, nu, prior_range, prior_sigma, prior_stated,
+                       mesh = NULL, obs_coords = NULL, coord_formula = NULL) {
   if (!inherits(C, "Matrix")) C <- as(C, "CsparseMatrix")
   if (!inherits(G, "Matrix")) G <- as(G, "CsparseMatrix")
   if (!inherits(A, "Matrix")) A <- as(A, "CsparseMatrix")
@@ -488,13 +474,17 @@ spatial_spde_custom <- function(C, G, A, nu = 1,
   A_csc <- .spde_csc(A)
   G1_csc <- .spde_csc(G)
   C0_diag <- .spde_lumped_mass(C)
+  if (any(!is.finite(A_csc@x)) || any(!is.finite(G1_csc@x)) ||
+      any(!is.finite(C0_diag))) {
+    stop("SPDE matrices C, G and A must have finite entries.", call. = FALSE)
+  }
 
   structure(
     list(
       type = "spde",
-      mesh = NULL,
-      obs_coords = NULL,
-      coord_formula = NULL,
+      mesh = mesh,
+      obs_coords = obs_coords,
+      coord_formula = coord_formula,
       n_mesh = n_mesh,
       nu = nu,
       prior_range = prior_range,
