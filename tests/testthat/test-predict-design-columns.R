@@ -35,6 +35,9 @@ test_that("predict(newdata) on a fit_spde() fit rebuilds the design by column", 
   # At the training rows it reproduces the in-sample prediction.
   expect_equal(predict(fit, fx$d), predict(fit), tolerance = 1e-10)
   expect_error(predict(fit, nd[, c("lon", "lat")]), "missing: x")
+  expect_error(predict(fit, transform(nd, x = factor(x))), "numeric")
+  dup <- data.frame(nd, x = nd$x, check.names = FALSE)
+  expect_error(predict(fit, dup), "duplicate")
 })
 
 test_that("predict(newdata) refuses a design with unnamed columns", {

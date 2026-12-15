@@ -49,8 +49,8 @@ The posterior of the linear predictor \code{eta} at the training data with every
 component the fit estimated: fixed effects, the offset, formula random
 effects, spatial and temporal fields and \code{latent()} blocks. It is the
 quantity \code{\link[=posterior_predict]{posterior_predict()}} pushes through the family, read here on the
-link scale; \code{\link[=fitted.tulpa_fit]{fitted.tulpa_fit()}} is its posterior mean at the training data
-and \code{\link[=predict.tulpa_fit]{predict.tulpa_fit()}} summarizes it at new data.
+link scale. \code{\link[=fitted.tulpa_fit]{fitted.tulpa_fit()}} reports the mean response at a point
+predictor. \code{\link[=predict.tulpa_fit]{predict.tulpa_fit()}} summarizes predictions at new data.
 
 On a nested-Laplace fit the posterior of each \code{eta_i} is the grid mixture
 \verb{sum_k w_k N(fitted_eta[k, i], fitted_eta_var[k, i])}, and \code{summary = TRUE}
@@ -58,6 +58,10 @@ reports its exact mean, SD and quantiles. A fit run with
 \code{control$fitted_var = FALSE} carries no within-cell variance, and its summary
 reports the mixture mean alone (\code{source = "mode"}, \code{sd} and bounds \code{NA}).
 Every other fit summarizes its draws.
+
+For a \code{factors =} fit, each training draw combines the coefficients,
+loadings and site scores from the same posterior draw. Predictions at
+\code{newdata} use the fixed effects for each response level.
 
 At \code{newdata}, a latent field is drawn at the new rows from its conditional
 distribution given the fitted field (within each hyperparameter cell and

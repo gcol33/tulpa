@@ -30,7 +30,7 @@ included); \code{"pearson"} additionally scales by the family standard deviation
 \code{sqrt(Var(y | eta))} at the same linear predictor. On a zero-inflated fit
 both the mean and the variance are the mixture's.
 
-\code{effects = "conditional"} (default) reads them against the posterior-mean
+\code{effects = "conditional"} (default) reads them against the fitted
 linear predictor with every fitted component, random effects and latent
 fields included: these are the residuals a structure diagnostic
 (\code{\link[=moran_i]{moran_i()}}, \code{\link[=tulpa_variogram]{tulpa_variogram()}}, \code{\link[=durbin_watson]{durbin_watson()}}, \code{\link[=check_model]{check_model()}}) has

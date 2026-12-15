@@ -205,6 +205,13 @@ test_that("sampler fit reports named fixed effects and separate random effects",
                   c("term", "estimate", "std.error", "conf.low", "conf.high"))
 })
 
+test_that("glance reports one row and counts only stored draws", {
+  fit <- structure(list(n_fixed = 1L, log_marginal = -2), class = "tulpa_fit")
+  expect_equal(glance(fit)$n_samples, 0)
+  fit$mean_accept <- c(0.7, 0.9)
+  expect_equal(glance(fit)$mean_accept, 0.8)
+})
+
 test_that("glance() counts the draws of every chain", {
   skip_on_cran()
   set.seed(1)

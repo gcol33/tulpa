@@ -38,6 +38,7 @@ test_that("latent_factor() builds and checks the shared specification", {
                    "first_zero")
   expect_output(print(sp), "Unit column: site")
   expect_error(latent_factor(0), "positive integer")
+  expect_error(latent_factor(Inf), "positive integer")
   expect_error(latent_factor(unit = 3), "`unit`")
   expect_error(latent_factor(prior = list(sd = 1)), "prior object")
   expect_error(latent_factor(constraint = "none"), "should be one of")
@@ -127,6 +128,42 @@ test_that("tulpa(factors =) is the joint lf fit of its arms, row order kept", {
   sc <- latent_factors(fit)
   expect_identical(nrow(sc), 120L)
   expect_identical(levels(d$site)[sc$observation], sc$unit)
+
+  # Reconstruct each draw independently, including the off-diagonal loading.
+  eta_draws <- t(vapply(seq_len(nrow(fit$draws)), function(i) {
+    load <- fit$loadings_draws[i, , ]
+    score <- fit$.internal$latent_draws[i, , ]
+    drop(fit$model_matrix %*% fit$draws[i, ]) +
+      rowSums(load[k, ] * score[s, ])
+  }, numeric(nrow(d))))
+  expect_equal(posterior_linpred(fit), unname(eta_draws))
+  pred <- predict(fit, se.fit = TRUE)
+  expect_equal(pred$fit, unname(colMeans(eta_draws)))
+  expect_equal(pred$se.fit, unname(apply(eta_draws, 2, sd)))
+  expect_equal(predict(fit, include_field = FALSE),
+               as.numeric(fit$model_matrix %*% coef(fit)))
+  expect_equal(posterior_linpred(fit, summary = TRUE)$sd,
+               unname(apply(eta_draws, 2, sd)))
+  expect_equal(fit$factor_cov, Reduce(`+`, lapply(seq_len(nrow(fit$draws)),
+    function(i) tcrossprod(fit$loadings_draws[i, , ]))) / nrow(fit$draws),
+    tolerance = 1e-12)
+})
+
+test_that("a level-specific constant can identify an effect without an intercept", {
+  skip_if_fast()
+  set.seed(55)
+  d <- expand.grid(site = 1:20, species = c("a", "b"))
+  d$x <- rep(1:2, each = 20)
+  d$y <- 3 * d$x + rnorm(40)
+  fit <- tulpa(y ~ 0 + x, d, family = "gaussian", phi = 1,
+               factors = latent_factor(unit = "site", response = "species"),
+               control = list(n_draws = 100L, n_threads = 1L))
+  expect_identical(fit$fixed_names, c("a:x", "b:x"))
+  expect_equal(unname(fit$model_matrix), cbind(d$x * (d$species == "a"),
+                                               d$x * (d$species == "b")))
+  expect_true(all(fit$loadings_draws[, 1, 1] >= 0))
+  expect_equal(dim(posterior_linpred(fit, ndraws = 1)), c(1L, 40L))
+  expect_equal(dim(simulate(fit, nsim = 2L)), c(40L, 2L))
 })
 
 test_that("tulpa(factors =) masks an NA response row: the fit of the observed rows", {
@@ -195,6 +232,14 @@ test_that("tulpa(factors =) says so when it conditions an unsupplied dispersion"
   d$y <- 0.3 * d$x + c(0.8, 0.5)[d$species] * u[d$site] +
     rnorm(nrow(d), sd = 0.5)
   spec <- latent_factor(unit = "site", response = "species")
+  only <- tulpa(y ~ 0, data = d, family = "gaussian", phi = 0.25,
+                factors = spec, control = list(n_threads = 1L))
+  expect_no_warning(expect_length(coef(only), 0L))
+  expect_equal(predict(only), colMeans(posterior_linpred(only)))
+  expect_equal(predict(only, include_field = FALSE), numeric(nrow(d)))
+  expect_equal(unname(posterior_linpred(only, newdata = d, ndraws = 2L)),
+               matrix(0, 2L, nrow(d)))
+  expect_no_warning(expect_equal(dim(confint(only)), c(0L, 2L)))
   expect_warning(
     tulpa(y ~ x, data = d, family = "gaussian", factors = spec,
           control = list(n_threads = 1L)),

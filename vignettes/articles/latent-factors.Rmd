@@ -43,7 +43,7 @@ y_{ks} \sim \mathrm{Poisson}(\mu_{ks}), \qquad
 \qquad u_{sf} \sim \mathcal{N}(0, 1).
 $$
 
-The product $\lambda_{kf} u_{sf}$ is unchanged by three moves: multiplying
+The sum $\sum_f \lambda_{kf} u_{sf}$ is unchanged by three moves: multiplying
 the scores by $c$ and dividing the loadings by $c$, flipping the sign of both,
 and, with two or more factors, rotating the scores against the loadings. The
 unit variance of the scores fixes the first. The other two are fixed by the

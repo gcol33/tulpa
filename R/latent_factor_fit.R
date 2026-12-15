@@ -91,7 +91,7 @@
   for (k in seq_along(cols_per_level)) {
     rows <- which(resp_idx == k)
     cc <- cols_per_level[[k]]
-    if (length(rows)) B[rows, cc$block] <- X[rows, cc$x, drop = FALSE]
+    if (length(rows) && length(cc$block)) B[rows, cc$block] <- X[rows, cc$x, drop = FALSE]
   }
   B
 }
@@ -120,6 +120,18 @@
   colnames(B) <- object$fixed_names
   attr(B, "offset") <- attr(X, "offset")
   B
+}
+
+# Each row of beta, loadings and scores belongs to the same joint draw.
+.lf_eta <- function(X, beta, loadings, scores, index, rows = seq_len(nrow(beta))) {
+  eta <- beta[rows, , drop = FALSE] %*% t(X)
+  for (f in seq_len(dim(loadings)[3L])) {
+    contribution <- loadings[rows, index$response, f, drop = FALSE] *
+      scores[rows, index$unit, f, drop = FALSE]
+    dim(contribution) <- dim(eta)
+    eta <- eta + contribution
+  }
+  unname(eta)
 }
 
 # Front-door fit for `tulpa(..., factors = latent_factor(...))`.
@@ -179,12 +191,13 @@
   unit_idx <- as.integer(unit_f)
   rows <- lapply(seq_len(K), function(k) which(resp_idx == k))
 
-  # Per-level design: a column constant or aliased within one level's rows
-  # (a covariate that does not vary there) is not identified for that level.
+  # A nonzero constant identifies a level when the formula omits the intercept.
   X_arm <- lapply(rows, function(r) {
     Xk <- X[r, , drop = FALSE]
+    intercept <- "(Intercept)" %in% colnames(Xk)
     keep <- !vapply(seq_len(ncol(Xk)), function(j) {
-      colnames(Xk)[j] != "(Intercept)" && length(unique(Xk[, j])) < 2L
+      all(Xk[, j] == 0) || (intercept && colnames(Xk)[j] != "(Intercept)" &&
+                            length(unique(Xk[, j])) == 1L)
     }, logical(1))
     .drop_aliased_fixed(Xk[, keep, drop = FALSE])
   })
@@ -194,7 +207,7 @@
     x = colnames(X_arm[[k]]),
     block = (ends[k] - p_arm[k]) + seq_len(p_arm[k])))
   fixed_names <- unlist(lapply(seq_len(K), function(k)
-    paste0(levs[k], ":", colnames(X_arm[[k]]))), use.names = FALSE)
+    paste0(levs[k], ":", colnames(X_arm[[k]]), recycle0 = TRUE)), use.names = FALSE)
 
   arms <- lapply(seq_len(K), function(k) list(
     y = y[rows[[k]]], n_trials = as.integer(nt[rows[[k]]]), X = X_arm[[k]],
@@ -205,7 +218,7 @@
               sigma_lambda = sigma_lambda)
 
   ctrl_in <- control %||% list()
-  n_draws <- as.integer(ctrl_in$n_draws %||% 1000L)
+  n_draws <- .check_count(ctrl_in$n_draws %||% 1000L, "control$n_draws")
   ctrl <- .control_subset(ctrl_in, .CONTROL_KEYS$nested_laplace_joint,
                           "nested_laplace_joint", reads = "n_draws")
   ctrl$store_Q <- TRUE
@@ -222,21 +235,29 @@
   load_cols <- lapply(seq_len(F_), function(f)
     al$block_start[f] + S + seq_len(K - f + 1L))
 
-  dr <- tulpa_posterior_draws(jfit, n = n_draws)
-  beta_draws <- dr[, beta_cols, drop = FALSE]
-  colnames(beta_draws) <- fixed_names
-  lam_draws <- array(0, c(nrow(dr), K, F_),
-                     dimnames = list(NULL, levs, paste0("factor", seq_len(F_))))
-  for (f in seq_len(F_)) lam_draws[, f:K, f] <- dr[, load_cols[[f]]]
-  score_draws <- array(0, c(nrow(dr), S, F_),
-                       dimnames = list(NULL, levels(unit_f),
-                                       paste0("factor", seq_len(F_))))
-  for (f in seq_len(F_)) score_draws[, , f] <- dr[, score_cols[[f]]]
+  unpack <- function(dr) {
+    beta <- dr[, beta_cols, drop = FALSE]
+    colnames(beta) <- fixed_names
+    labels <- paste0("factor", seq_len(F_))
+    loadings <- array(0, c(nrow(dr), K, F_), list(NULL, levs, labels))
+    scores <- array(0, c(nrow(dr), S, F_), list(NULL, levels(unit_f), labels))
+    for (f in seq_len(F_)) {
+      # Reflect the entire factor so its diagonal loading is nonnegative
+      # and every score-loading product is invariant.
+      orientation <- ifelse(dr[, load_cols[[f]][1L]] < 0, -1, 1)
+      loadings[, f:K, f] <- orientation * dr[, load_cols[[f]], drop = FALSE]
+      scores[, , f] <- orientation * dr[, score_cols[[f]], drop = FALSE]
+    }
+    list(beta = beta, loadings = loadings, scores = scores)
+  }
+  draws <- unpack(tulpa_posterior_draws(jfit, n = n_draws))
+  beta_draws <- draws$beta
+  lam_draws <- draws$loadings
 
   # Lambda Lambda' per draw, then averaged: the factors' covariance between
   # response levels on the link scale, invariant to a rotation of the factors.
-  factor_cov <- Reduce(`+`, lapply(seq_len(nrow(dr)), function(s)
-    tcrossprod(matrix(lam_draws[s, , ], K, F_)))) / nrow(dr)
+  factor_cov <- crossprod(matrix(aperm(lam_draws, c(1, 3, 2)), ncol = K)) /
+    nrow(beta_draws)
   dimnames(factor_cov) <- list(levs, levs)
 
   # Linear predictor at each outer cell's centre (`.nested_grid_latent_means()`,
@@ -244,17 +265,9 @@
   # is bilinear in the loadings and scores, so it is evaluated at the centre
   # rather than shifted, and `fitted_eta_shift` stays empty.
   X_block <- .lf_block_design(X, resp_idx, cols_per_level, ends[K])
-  centres <- .nested_grid_latent_means(jfit)
-  fitted_eta <- t(vapply(seq_len(nrow(centres)), function(g) {
-    m <- centres[g, ]
-    eta <- as.numeric(X_block %*% m[beta_cols])
-    for (f in seq_len(F_)) {
-      lam <- numeric(K)
-      lam[f:K] <- m[load_cols[[f]]]
-      eta <- eta + lam[resp_idx] * m[score_cols[[f]]][unit_idx]
-    }
-    eta
-  }, numeric(N)))
+  index <- list(response = resp_idx, unit = unit_idx)
+  centres <- unpack(.nested_grid_latent_means(jfit))
+  fitted_eta <- .lf_eta(X_block, centres$beta, centres$loadings, centres$scores, index)
 
   colnames(X_block) <- fixed_names
   fit <- jfit
@@ -287,10 +300,10 @@
   fit$factor_cov <- factor_cov
   fit$factor_spec <- factors
   fit$factor_levels <- list(response = levs, unit = levels(unit_f))
-  fit$factor_index <- list(response = resp_idx, unit = unit_idx)
+  fit$factor_index <- index
   fit$coef_cols <- cols_per_level
   fit$.internal$latent_info <- list(type = "latent", n_factors = F_, n_obs = S)
-  fit$.internal$latent_draws <- score_draws
+  fit$.internal$latent_draws <- draws$scores
   class(fit) <- c("tulpa_factor_fit", "tulpa_fit", oldClass(jfit))
   fit
 }

@@ -1199,7 +1199,7 @@ tulpa_theta_matrix <- function(res) .nl_theta_matrix(res)
   # Gaussian where it did not.
   base <- if (is.null(mom$mu) || is.null(mom$var) || is.null(mom$w)) {
     gaussian("gaussian_moment", "no retained mixture components")
-  } else if (ncol(mom$mu) < max(idx)) {
+  } else if (any(idx > ncol(mom$mu))) {
     gaussian("gaussian_moment",
              "retained component block is narrower than the reported coefficients")
   } else {

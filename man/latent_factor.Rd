@@ -62,12 +62,12 @@ of one unit.
 \details{
 \subsection{Identification}{
 
-The product \eqn{\lambda_{s f} u_{l f}} is unchanged by a rescaling, a sign
-flip and, for several factors, a rotation of the scores against the
-loadings. The unit variance of the scores fixes the scale; a loading matrix
-that is lower-triangular with a positive diagonal fixes the sign and the
-rotation. \eqn{\Lambda \Lambda^\top} is invariant to all three, so it is
-the quantity to compare across fits.
+Multiplying each score by a constant and dividing its loading by the
+same constant preserves the linear predictor. Unit score variance fixes
+the scale. Joint sign changes and orthogonal rotations of the loadings
+and scores preserve both the sum \eqn{\sum_f \lambda_{s f} u_{l f}} and
+the covariance \eqn{\Lambda \Lambda^\top}. A lower-triangular loading
+matrix with a positive diagonal fixes the signs and rotation.
 }
 
 \subsection{Choosing n_factors}{

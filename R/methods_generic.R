@@ -1658,10 +1658,10 @@ glance.tulpa_fit <- function(x, ...) {
     # The draws the fit holds, pooled over chains: a multi-chain sampler's
     # `$n_samples` is its per-chain count.
     n_samples   = if (!is.null(.fit_draws(x))) .tulpa_draw_count(x)
-                  else x$n_samples %||% NROW(.fixed_draws_mat(x) %||% NA),
+                  else x$n_samples %||% NROW(.fixed_draws_mat(x)),
     logLik      = as.numeric(logLik(x)),
     n_divergent = if (!is.null(x$divergent)) sum(x$divergent) else NA_integer_,
-    mean_accept = x$mean_accept %||% (if (!is.null(x$accept_prob)) mean(x$accept_prob) else NA_real_),
+    mean_accept = mean(x$mean_accept %||% x$accept_prob %||% NA_real_),
     # A nested fit's $converged is per outer grid cell. The row reports one
     # flag: whether every cell carrying posterior weight reached its mode. A
     # cell the weights dropped does not enter the posterior.
@@ -1796,17 +1796,25 @@ ranef <- function(object, ...) UseMethod("ranef")
   map <- .joint_direct_re_map(object)
   rc <- .joint_re_cells(object, map)
   if (is.null(rc)) return(data.frame())
-  w <- as.numeric(object$weights)
-  keep <- is.finite(w) & w > 0 & is.finite(rowSums(rc$mean))
-  if (!is.null(rc$var)) keep <- keep & is.finite(rowSums(rc$var))
-  var <- if (!is.null(rc$var)) pmax(rc$var[keep, , drop = FALSE], 0)
-  mx <- .nl_gauss_mixture_summary(rc$mean[keep, , drop = FALSE], var,
+  .grid_marginal_table(rc$mean, rc$var, object$weights, term = map$names)
+}
+
+# Random effects and linear predictors are both marginals of the cell mixture.
+.grid_marginal_table <- function(mu, variance, weights, term = NULL,
+                                 probs = c(0.025, 0.975)) {
+  w <- as.numeric(weights)
+  keep <- is.finite(w) & w > 0 & is.finite(rowSums(mu))
+  if (is.matrix(variance)) keep <- keep & is.finite(rowSums(variance))
+  if (!any(keep)) stop("No finite grid cell has positive weight.", call. = FALSE)
+  var <- if (is.matrix(variance)) pmax(variance[keep, , drop = FALSE], 0)
+  mx <- .nl_gauss_mixture_summary(mu[keep, , drop = FALSE], var,
                                   w[keep] / sum(w[keep]),
-                                  probs = c(0.025, 0.975))
-  data.frame(term = map$names, estimate = mx$mean, sd = mx$sd,
-             conf.low = mx$quantiles[, 1L], conf.high = mx$quantiles[, 2L],
-             source = if (is.null(var)) "mode" else "mixture",
-             row.names = NULL, stringsAsFactors = FALSE)
+                                  probs = probs)
+  out <- data.frame(estimate = mx$mean, sd = mx$sd,
+                    conf.low = mx$quantiles[, 1L], conf.high = mx$quantiles[, 2L],
+                    source = if (is.null(var)) "mode" else "mixture",
+                    row.names = NULL, stringsAsFactors = FALSE)
+  if (is.null(term)) out else data.frame(term = term, out, row.names = NULL)
 }
 
 #' @rdname ranef
@@ -1900,20 +1908,8 @@ ranef.tulpa_fit <- function(object, ...) {
     mu_re <- object$grid_re_mean
     if (!is.null(object$re_block_index) && is.matrix(mu_re) &&
         ncol(mu_re) == length(re_names)) {
-      V <- object$grid_re_var
-      w <- as.numeric(object$weights)
-      keep <- is.finite(w) & w > 0 & is.finite(rowSums(mu_re))
-      if (is.matrix(V)) keep <- keep & is.finite(rowSums(V))
-      var <- if (is.matrix(V)) pmax(V[keep, , drop = FALSE], 0)
-      mx <- .nl_gauss_mixture_summary(mu_re[keep, , drop = FALSE], var,
-                                      w[keep] / sum(w[keep]),
-                                      probs = c(0.025, 0.975))
-      return(data.frame(
-        term = re_names, estimate = mx$mean, sd = mx$sd,
-        conf.low = mx$quantiles[, 1L], conf.high = mx$quantiles[, 2L],
-        source = if (is.null(var)) "mode" else "mixture",
-        row.names = NULL, stringsAsFactors = FALSE
-      ))
+      return(.grid_marginal_table(mu_re, object$grid_re_var, object$weights,
+                                  term = re_names))
     }
     if (!is.null(object$re_block_index) && n_tail > length(re_names)) {
       .accessor_unavailable("ranef", object,
@@ -2096,6 +2092,9 @@ plot.tulpa_fit <- function(x, type = c("density", "trace", "pairs", "smooth"),
       "value at `newdata`; fit through tulpa() with an offset() term"))
   }
   newdata <- as.data.frame(newdata)
+  if (anyDuplicated(nm) || anyDuplicated(names(newdata)[names(newdata) %in% nm])) {
+    stop(accessor, "(): duplicate design column names are ambiguous.", call. = FALSE)
+  }
   miss <- setdiff(nm[nm != "(Intercept)"], names(newdata))
   if (length(miss)) {
     stop(accessor, "(): the fit was made from a design matrix, so `newdata` ",
@@ -2104,9 +2103,15 @@ plot.tulpa_fit <- function(x, type = c("density", "trace", "pairs", "smooth"),
   }
   n <- nrow(newdata)
   X <- vapply(nm, function(v) {
-    if (identical(v, "(Intercept)")) rep(1, n) else as.numeric(newdata[[v]])
+    if (identical(v, "(Intercept)")) return(rep(1, n))
+    x <- newdata[[v]]
+    if ((!is.numeric(x) && !is.logical(x)) || !is.null(dim(x))) {
+      stop(accessor, "(): design column '", v, "' must be a numeric or logical vector.",
+           call. = FALSE)
+    }
+    as.numeric(x)
   }, numeric(n))
-  matrix(X, nrow = n, dimnames = list(NULL, nm))
+  matrix(X, nrow = n, ncol = length(nm), dimnames = list(NULL, nm))
 }
 
 # Stop an observation-level accessor on a fit that does not carry what the
@@ -2203,13 +2208,7 @@ plot.tulpa_fit <- function(x, type = c("density", "trace", "pairs", "smooth"),
          "include_field = FALSE for the fixed-effect (population) prediction.",
          call. = FALSE)
   }
-  vars <- all.vars(sp$coord_formula)
-  miss <- setdiff(vars, names(newdata))
-  if (length(miss)) {
-    stop("newdata is missing the coordinate column(s): ",
-         paste(miss, collapse = ", "), call. = FALSE)
-  }
-  coords <- cbind(newdata[[vars[1]]], newdata[[vars[2]]])
+  coords <- .spde_coords(sp$coord_formula, newdata, "SPDE prediction")
   tulpaMesh::fem_matrices(sp$mesh, obs_coords = coords)$A
 }
 
@@ -2223,7 +2222,9 @@ plot.tulpa_fit <- function(x, type = c("density", "trace", "pairs", "smooth"),
 #' component the fit estimated -- fixed effects, the offset, formula random
 #' effects and any spatial, temporal or varying-coefficient field -- read from
 #' the same source [posterior_predict()] and [simulate()] draw their replicates
-#' from. With `effects = "population"` the random effects and latent fields are
+#' from. A `factors =` fit evaluates the score-loading products at the joint
+#' mode. Use [posterior_linpred()] to average those products over draws.
+#' With `effects = "population"` the random effects and latent fields are
 #' held at their prior mean of zero and `eta = X beta + offset` at [coef()];
 #' group-level effects are in [ranef()]. `y - fitted(object)` equals
 #' `residuals(object, type = "response")` at the same `effects`. On a
@@ -2255,7 +2256,7 @@ fitted.tulpa_fit <- function(object, effects = c("conditional", "population"),
 #' `sqrt(Var(y | eta))` at the same linear predictor. On a zero-inflated fit
 #' both the mean and the variance are the mixture's.
 #'
-#' `effects = "conditional"` (default) reads them against the posterior-mean
+#' `effects = "conditional"` (default) reads them against the fitted
 #' linear predictor with every fitted component, random effects and latent
 #' fields included: these are the residuals a structure diagnostic
 #' ([moran_i()], [tulpa_variogram()], [durbin_watson()], [check_model()]) has
@@ -2365,6 +2366,11 @@ nobs.tulpa_fit <- function(object, ...) {
 #' away from the data, and the spread of the hyperparameters. These are the
 #' draws [posterior_linpred()] and [posterior_predict()] return at the same
 #' `newdata`.
+#'
+#' For a `factors =` fit, predictions at the training rows average the
+#' linear predictor over paired draws of coefficients, loadings and scores.
+#' At `newdata` or with `include_field = FALSE`, predictions use the
+#' fixed effects for each response level.
 #'
 #' A spatially or temporally varying coefficient ([spatial_svc()],
 #' [temporal_tvc()]) is predicted at the `newdata` coordinates / times from
@@ -2494,7 +2500,11 @@ predict.tulpa_fit <- function(object, newdata = NULL,
   # joint draws of the fixed effects and the field. A field source carries them
   # in its own draws.
   vc_eta <- if (isTRUE(include_field) && is.null(src)) {
-    .predict_varying_coef_eta(object, newdata, lp)
+    if (is.null(newdata) && inherits(object, "tulpa_factor_fit")) {
+      .tulpa_eta_draws(object)
+    } else {
+      .predict_varying_coef_eta(object, newdata, lp)
+    }
   }
   if (!is.null(vc_eta)) eta <- unname(colMeans(vc_eta))
 
@@ -2502,8 +2512,7 @@ predict.tulpa_fit <- function(object, newdata = NULL,
   # mean of its effect, a new group at its prior mean, zero -- the conditional
   # point read fitted() uses (`.tulpa_re_point_eta()`).
   if (re_on && is.null(src)) {
-    des <- if (is.null(newdata)) object$re_design
-           else .tulpa_re_design_at(object, newdata)
+    des <- .tulpa_re_design_at(object, newdata, sel)
     re_pt <- .tulpa_re_point_eta(object, des, sel, accessor = "predict")
     if (!is.null(re_pt)) eta <- eta + re_pt
   }

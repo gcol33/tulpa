@@ -100,6 +100,11 @@ test_that("re_form selects terms, and an unknown grouping is named", {
   expect_error(predict(fit, newdata = nd, re_form = ~ (1 | site)), "site")
   # The population prediction needs no grouping column.
   expect_silent(predict(fit, newdata = data.frame(x = 0), re_form = NA))
+  expect_equal(predict(fit, nd[c("x", "g")], re_form = ~ (1 | g)), only_g)
+  expect_equal(posterior_linpred(fit, nd[1, "x", drop = FALSE], ndraws = 5, seed = 8,
+                                 re_form = NA),
+               posterior_linpred(fit, nd[1, , drop = FALSE], ndraws = 5, seed = 8,
+                                 re_form = NA))
 })
 
 test_that("a fit that integrates its groups out refuses the conditional read and gives the population", {

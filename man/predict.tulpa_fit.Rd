@@ -124,6 +124,11 @@ away from the data, and the spread of the hyperparameters. These are the
 draws \code{\link[=posterior_linpred]{posterior_linpred()}} and \code{\link[=posterior_predict]{posterior_predict()}} return at the same
 \code{newdata}.
 
+For a \code{factors =} fit, predictions at the training rows average the
+linear predictor over paired draws of coefficients, loadings and scores.
+At \code{newdata} or with \code{include_field = FALSE}, predictions use the
+fixed effects for each response level.
+
 A spatially or temporally varying coefficient (\code{\link[=spatial_svc]{spatial_svc()}},
 \code{\link[=temporal_tvc]{temporal_tvc()}}) is predicted at the \code{newdata} coordinates / times from
 every posterior draw: an NNGP field by the NNGP predictive at the nearest

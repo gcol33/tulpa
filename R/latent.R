@@ -53,12 +53,12 @@ NULL
 #'
 #' ## Identification
 #'
-#' The product \eqn{\lambda_{s f} u_{l f}} is unchanged by a rescaling, a sign
-#' flip and, for several factors, a rotation of the scores against the
-#' loadings. The unit variance of the scores fixes the scale; a loading matrix
-#' that is lower-triangular with a positive diagonal fixes the sign and the
-#' rotation. \eqn{\Lambda \Lambda^\top} is invariant to all three, so it is
-#' the quantity to compare across fits.
+#' Multiplying each score by a constant and dividing its loading by the
+#' same constant preserves the linear predictor. Unit score variance fixes
+#' the scale. Joint sign changes and orthogonal rotations of the loadings
+#' and scores preserve both the sum \eqn{\sum_f \lambda_{s f} u_{l f}} and
+#' the covariance \eqn{\Lambda \Lambda^\top}. A lower-triangular loading
+#' matrix with a positive diagonal fixes the signs and rotation.
 #'
 #' ## Choosing n_factors
 #'
@@ -110,8 +110,8 @@ latent_factor <- function(
     constraint = NULL
 ) {
 
-  if (length(n_factors) != 1 || !is.numeric(n_factors) || is.na(n_factors) ||
-      n_factors < 1 || n_factors != as.integer(n_factors)) {
+  if (!.is_scalar_num(n_factors) || n_factors < 1 ||
+      n_factors > .Machine$integer.max || n_factors != floor(n_factors)) {
     stop("`n_factors` must be a positive integer", call. = FALSE)
   }
   n_factors <- as.integer(n_factors)

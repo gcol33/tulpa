@@ -26,13 +26,15 @@
   offset <- 0L
   for (rt in des) {
     nc <- rt$n_coefs %||% 1L
-    Z  <- .re_term_Z(rt, n_obs)
-    if (is.null(Z) || ncol(Z) != nc) return(NULL)
     seen <- which(!is.na(rt$group_idx))
-    for (cc in seq_len(nc)) {
-      i_idx <- c(i_idx, offset + (rt$group_idx[seen] - 1L) * nc + cc)
-      j_idx <- c(j_idx, seen)
-      x_val <- c(x_val, Z[seen, cc])
+    if (length(seen)) {
+      Z <- .re_term_Z(rt, n_obs)
+      if (is.null(Z) || ncol(Z) != nc) return(NULL)
+      for (cc in seq_len(nc)) {
+        i_idx <- c(i_idx, offset + (rt$group_idx[seen] - 1L) * nc + cc)
+        j_idx <- c(j_idx, seen)
+        x_val <- c(x_val, Z[seen, cc])
+      }
     }
     offset <- offset + (rt$n_groups %||% max(rt$group_idx, na.rm = TRUE)) * nc
   }
@@ -65,9 +67,11 @@
 # recorded: a group label the fit saw gets its fitted index, any other gets NA
 # (a new group). NULL when the fit has no formula random effects.
 #' @keywords internal
-.tulpa_re_design_at <- function(object, newdata) {
+.tulpa_re_design_at <- function(object, newdata, sel = NULL) {
   des <- object$re_design
   if (is.null(des) || !length(des)) return(NULL)
+  if (is.null(newdata)) return(des)
+  if (!is.null(sel) && !any(sel)) return(NULL)
   if (is.null(object$formula)) {
     stop("predict(): the fit carries random-effect terms but no model formula ",
          "to rebuild their design at `newdata` from.", call. = FALSE)
@@ -83,6 +87,12 @@
   env <- environment(object$formula) %||% parent.frame()
   lapply(seq_along(des), function(m) {
     rt <- des[[m]]
+    # Keep the term's coefficient positions in the joint draw. An excluded
+    # term contributes no entries to the sparse observation map.
+    if (!is.null(sel) && !sel[m]) {
+      return(list(group_idx = rep(NA_integer_, nrow(newdata)),
+                  n_groups = rt$n_groups, n_coefs = rt$n_coefs))
+    }
     miss <- setdiff(specs[[m]]$group_vars, names(newdata))
     if (length(miss)) {
       stop(sprintf(paste0(
@@ -699,6 +709,7 @@
 # predictor, so eta is assembled from those.
 #' @keywords internal
 .tulpa_linpred_source <- function(object) {
+  if (inherits(object, "tulpa_factor_fit")) return("factor_draws")
   if (.is_spde_chain(object)) return("field_mixture")
   if (is.null(object$formula) && !is.null(.joint_zi_arm(object))) {
     return("joint_zero_inflated")
@@ -719,6 +730,10 @@
   "coefficients"
 }
 
+.posterior_rows <- function(S, ndraws) {
+  if (!is.null(ndraws) && ndraws < S) sample.int(S, ndraws) else seq_len(S)
+}
+
 # Fixed-effect coefficient draws (S x p), zero-inflation coefficients included,
 # columns named by the fit's fixed block. The fit's own draws when it carries
 # any, else a Gaussian draw at coef() / vcov(). `keep` indexes the stored draw
@@ -727,15 +742,17 @@
 #' @keywords internal
 .fixed_coef_draws <- function(object, ndraws = NULL) {
   fd   <- .fixed_draws_mat(object)
+  if (is.null(fd) && is.matrix(object$draws) && nrow(object$draws) &&
+      ncol(object$draws) == 0L) fd <- object$draws
   keep <- NULL
   if (!is.null(fd)) {
     S <- nrow(fd)
-    keep <- if (!is.null(ndraws) && ndraws < S) sample.int(S, ndraws)
-            else seq_len(S)
+    keep <- .posterior_rows(S, ndraws)
     beta <- fd[keep, , drop = FALSE]
   } else {
     S  <- as.integer(ndraws %||% 400L)
     mu <- coef(object)
+    if (!length(mu)) return(list(beta = matrix(0, S, 0L), keep = NULL))
     V  <- vcov(object)
     if (anyNA(V)) {
       stop("posterior_predict(): the fixed-effect covariance is unavailable ",
@@ -814,6 +831,11 @@
   if (identical(source, "sampler_model")) {
     return(.tulpa_eta_draws_sampler(object, ndraws))
   }
+  if (identical(source, "factor_draws")) {
+    return(.lf_eta(object$model_matrix, object$draws, object$loadings_draws,
+                   object$.internal$latent_draws, object$factor_index,
+                   .posterior_rows(nrow(object$draws), ndraws)))
+  }
   if (identical(source, "grid_mixture")) {
     if (!is.null(object$zi_model_matrix)) {
       stop("posterior_predict(): a nested-Laplace grid carries no ",
@@ -851,8 +873,7 @@
   # The formula random effects `re_form` keeps: a fitted group's effect drawn
   # with the fixed effects of its row, a group the fit did not see drawn from
   # the term's covariance.
-  des <- if (is.null(newdata)) object$re_design
-         else .tulpa_re_design_at(object, newdata)
+  des <- .tulpa_re_design_at(object, newdata, sel)
   rd <- NULL
   if (!is.null(sel) && any(sel)) {
     M <- .tulpa_re_map(object, des)
@@ -867,13 +888,12 @@
   if (is.null(newdata) && latent) {
     eta <- .tulpa_add_latent_eta(object, eta, rd, keep, point = FALSE,
                                  sel = sel)
-  } else if (is.null(newdata)) {
-    re_eta <- .tulpa_re_eta(object, des, rd, sel)
-    if (!is.null(re_eta)) eta <- eta + re_eta
   } else if (!is.null(sel) && any(sel)) {
     re_eta <- .tulpa_re_eta(object, des, rd, sel)
     if (!is.null(re_eta)) eta <- eta + re_eta
-    eta <- eta + .re_new_group_eta(object, des, keep, nrow(eta), sel)
+    if (!is.null(newdata)) {
+      eta <- eta + .re_new_group_eta(object, des, keep, nrow(eta), sel)
+    }
   }
 
   if (!is.null(object[["phi_summary"]]) || !is.null(object[["phi_draws"]])) {
@@ -1013,7 +1033,7 @@
 .tulpa_eta_draws_sampler <- function(object, ndraws = NULL) {
   D <- object$draws
   S <- nrow(D)
-  if (!is.null(ndraws) && ndraws < S) D <- D[sample.int(S, ndraws), , drop = FALSE]
+  if (!is.null(ndraws) && ndraws < S) D <- D[.posterior_rows(S, ndraws), , drop = FALSE]
   mi <- object$model_inputs
   eta <- .sampler_engine_eta(object, D, offset = mi$offset)
   if (!is.null(mi$zi_spec)) {
@@ -1094,7 +1114,7 @@
     return(list(eta = as.numeric(colMeans(eta)),
                 logit_zi = if (!is.null(lz)) as.numeric(colMeans(lz))))
   }
-  if (identical(source, "grid_mixture")) {
+  if (source %in% c("grid_mixture", "factor_draws")) {
     if (!is.null(object$zi_model_matrix)) {
       .accessor_unavailable(accessor, object,
                             "a zero-inflation predictor on the nested-Laplace grid")
@@ -1277,8 +1297,8 @@ posterior_predict.tulpa_fit <- function(object, newdata = NULL, ndraws = NULL,
 #' component the fit estimated: fixed effects, the offset, formula random
 #' effects, spatial and temporal fields and `latent()` blocks. It is the
 #' quantity [posterior_predict()] pushes through the family, read here on the
-#' link scale; [fitted.tulpa_fit()] is its posterior mean at the training data
-#' and [predict.tulpa_fit()] summarizes it at new data.
+#' link scale. [fitted.tulpa_fit()] reports the mean response at a point
+#' predictor. [predict.tulpa_fit()] summarizes predictions at new data.
 #'
 #' On a nested-Laplace fit the posterior of each `eta_i` is the grid mixture
 #' `sum_k w_k N(fitted_eta[k, i], fitted_eta_var[k, i])`, and `summary = TRUE`
@@ -1286,6 +1306,10 @@ posterior_predict.tulpa_fit <- function(object, newdata = NULL, ndraws = NULL,
 #' `control$fitted_var = FALSE` carries no within-cell variance, and its summary
 #' reports the mixture mean alone (`source = "mode"`, `sd` and bounds `NA`).
 #' Every other fit summarizes its draws.
+#'
+#' For a `factors =` fit, each training draw combines the coefficients,
+#' loadings and site scores from the same posterior draw. Predictions at
+#' `newdata` use the fixed effects for each response level.
 #'
 #' At `newdata`, a latent field is drawn at the new rows from its conditional
 #' distribution given the fitted field (within each hyperparameter cell and
@@ -1334,18 +1358,7 @@ posterior_linpred.tulpa_fit <- function(object, newdata = NULL, ndraws = NULL,
     M <- .nested_grid_eta_means(object)
     V <- object$fitted_eta_var
     if (!is.matrix(V) || !identical(dim(V), dim(M))) V <- NULL
-    w <- as.numeric(object$weights)
-    keep <- is.finite(w) & w > 0 & is.finite(rowSums(M))
-    if (!is.null(V)) keep <- keep & is.finite(rowSums(V))
-    mx <- .nl_gauss_mixture_summary(
-      M[keep, , drop = FALSE], if (!is.null(V)) pmax(V[keep, , drop = FALSE], 0),
-      w[keep] / sum(w[keep]), probs = probs)
-    return(data.frame(estimate = mx$mean, sd = mx$sd,
-                      conf.low = mx$quantiles[, 1L],
-                      conf.high = mx$quantiles[, 2L],
-                      source = if (is.null(V)) "mode" else "mixture",
-                      row.names = NULL,
-                      stringsAsFactors = FALSE))
+    return(.grid_marginal_table(M, V, object$weights, probs = probs))
   }
   eta <- .tulpa_eta_draws(object, newdata = newdata, ndraws = ndraws,
                           re_form = re_form)
