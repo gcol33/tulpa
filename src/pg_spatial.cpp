@@ -103,12 +103,7 @@ void update_spatial_icar(
   // caller can absorb it into the intercept -- eta is then unchanged and the
   // move is posterior-invariant. Discarding the mean instead lags the intercept
   // behind the field each sweep and drives tau.
-  double mean_phi = 0.0;
-  for (int j = 0; j < J; j++) mean_phi += phi[j];
-  mean_phi /= J;
-
-  for (int j = 0; j < J; j++) phi[j] -= mean_phi;
-  removed_mean = mean_phi;
+  removed_mean = s2z_centre_component(phi.begin(), 0, J);
 }
 
 double update_tau_icar(
@@ -382,11 +377,7 @@ void PgBym2Field::update(
   // Centre phi_scaled (sum-to-zero on the structured component) and report the
   // field level removed from u, so the caller can absorb it into the intercept
   // -- eta is then unchanged (PgInterceptLevel: a map onto a representative).
-  double mean_phi = 0.0;
-  for (int j = 0; j < J; j++) mean_phi += phi_scaled[j];
-  mean_phi /= J;
-  for (int j = 0; j < J; j++) phi_scaled[j] -= mean_phi;
-  removed_mean = a * mean_phi;
+  removed_mean = a * s2z_centre_component(phi_scaled.begin(), 0, J);
 
   for (int j = 0; j < J; j++) u[j] = a * phi_scaled[j] + c * theta[j];
 }

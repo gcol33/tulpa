@@ -237,3 +237,8 @@ test_that("the BYM2 kernel refuses a non-positive scale factor", {
       "scale_factor")
   }
 })
+test_that("a negative group count fails before allocating the chain", {
+  expect_error(tulpa:::cpp_pg_binomial_gibbs(
+    1L, 1L, matrix(1), 1L, -1L, n_iter = 3L, n_warmup = 1L),
+    "n_re_groups.*must be >= 0")
+})

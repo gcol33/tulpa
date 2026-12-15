@@ -109,9 +109,7 @@ Rcpp::List cpp_pg_binomial_gibbs_rsr(
     C.core_step(spatial_contrib, n, X, re_group, prior_beta_sd_value, prior_sigma_re_scale);
 
     // 7. Update the raw field from its own full conditional.
-    tulpa_parallel_for(C.n_threads_team, N, [&](int i) {
-      C.offset[i] = C.X_beta[i] + C.re_contrib[i];
-    });
+    C.field_offset();
     tulpa::pg_accumulate_stats(N, spatial_group.begin(), J, C.omega.begin(),
                                C.kappa.begin(), C.offset.begin(),
                                sum_omega_s.data(), sum_resid_s.data());
@@ -119,10 +117,7 @@ Rcpp::List cpp_pg_binomial_gibbs_rsr(
     tulpa::pg_draw_projected_gaussian(P, P_identity, J, sum_omega_s.data(), sum_resid_s.data(),
         prior.data(), tau, 1.0 / J, phi.begin(), "rsr_gibbs");
 
-    double mean_phi = 0.0;
-    for (int s = 0; s < J; s++) mean_phi += phi[s];
-    mean_phi /= J;
-    for (int s = 0; s < J; s++) phi[s] -= mean_phi;
+    tulpa::s2z_centre_component(phi.begin(), 0, J);
 
     // 8. Projected field for this draw, so the reported pair and the eta of
     //    the next sweep come from the same field.

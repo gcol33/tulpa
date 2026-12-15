@@ -134,7 +134,7 @@ Rcpp::List cpp_pg_binomial_gibbs_gp_rsr(
     C.core_step(gp_contrib, n, X, re_group, prior_beta_sd_value, prior_sigma_re_scale);
 
     // 5. Per-location Polya-Gamma statistics against the non-field offset.
-    for (int i = 0; i < N; i++) C.offset[i] = C.X_beta[i] + C.re_contrib[i];
+    C.field_offset();
     tulpa::pg_accumulate_stats(N, nullptr, J, C.omega.begin(), C.kappa.begin(),
                                C.offset.begin(), sum_omega_s.data(),
                                sum_resid_s.data());

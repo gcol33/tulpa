@@ -158,9 +158,7 @@ Rcpp::List cpp_pg_binomial_gibbs_temporal(
     C.core_step(temp_contrib, n, X, re_group, prior_beta_sd_value, prior_sigma_re_scale);
 
     // 5. Update temporal effects
-    for (int i = 0; i < N; i++) {
-      C.offset[i] = C.X_beta[i] + C.re_contrib[i];
-    }
+    C.field_offset();
 
     // Update trend (RW1)
     if (n_trend > 0) {
@@ -173,7 +171,7 @@ Rcpp::List cpp_pg_binomial_gibbs_temporal(
       // Both intrinsic arms share the intercept's level.
       tulpa::PgInterceptLevel level(
           C.beta[0],
-          n_seasonal > 0 ? tulpa::pg_mean(seasonal.begin(), n_seasonal) : 0.0,
+          tulpa::s2z_component_mean(seasonal.begin(), 0, n_seasonal),
           prior_beta_sd_value, 1.0, trend.begin(), n_trend);
       for (int t = 0; t < n_trend; t++) {
         double tau_prior, mean_prior;
@@ -213,7 +211,7 @@ Rcpp::List cpp_pg_binomial_gibbs_temporal(
       const double tau_seasonal_val =
           1.0 / (sigma_seasonal * sigma_seasonal);
       tulpa::PgInterceptLevel level(
-          C.beta[0], n_trend > 0 ? tulpa::pg_mean(trend.begin(), n_trend) : 0.0,
+          C.beta[0], tulpa::s2z_component_mean(trend.begin(), 0, n_trend),
           prior_beta_sd_value, 1.0, seasonal.begin(), n_seasonal);
       for (int s = 0; s < n_seasonal; s++) {
         const int s_prev = (s == 0) ? n_seasonal - 1 : s - 1;
@@ -315,21 +313,8 @@ Rcpp::List cpp_pg_binomial_gibbs_temporal(
     // gives the same draws. Placed after every arm's update so none of them
     // reads a C.offset that this has already invalidated.
     {
-      double level = 0.0;
-      if (n_trend > 0) {
-        double m = 0.0;
-        for (int t = 0; t < n_trend; t++) m += trend[t];
-        m /= n_trend;
-        for (int t = 0; t < n_trend; t++) trend[t] -= m;
-        level += m;
-      }
-      if (n_seasonal > 0) {
-        double m = 0.0;
-        for (int s = 0; s < n_seasonal; s++) m += seasonal[s];
-        m /= n_seasonal;
-        for (int s = 0; s < n_seasonal; s++) seasonal[s] -= m;
-        level += m;
-      }
+      double level = tulpa::s2z_centre_component(trend.begin(), 0, n_trend);
+      level += tulpa::s2z_centre_component(seasonal.begin(), 0, n_seasonal);
       C.absorb_level(level);
     }
 

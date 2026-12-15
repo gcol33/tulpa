@@ -254,9 +254,7 @@ Rcpp::List cpp_pg_binomial_gibbs_spatial(
 
     // 6. Update spatial effects | omega, beta, re, tau
     // Offset for spatial update = X*beta + re
-    tulpa_parallel_for(C.n_threads_team, N, [&](int i) {
-      C.offset[i] = C.X_beta[i] + C.re_contrib[i];
-    });
+    C.field_offset();
     double icar_mean = 0.0;
     tulpa::update_spatial_icar(C.kappa, C.omega, C.offset, spatial_group,
                                icar, tau, C.beta[0], prior_beta_sd_value, phi,

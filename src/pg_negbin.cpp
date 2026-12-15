@@ -341,7 +341,7 @@ List pg_negbin_gibbs(
     tulpa::stop("`X` has %d row(s) but `y` has length %d.",
                {static_cast<int>(X.nrow()), N});
   }
-  if (n_groups < 0) tulpa::stop("`n_groups` must be >= 0; got %d.", {n_groups});
+  pg_group_count(n_groups, "n_groups");
   if (n_groups > 0) pg_check_index(group, N, n_groups, "group");
   // The random-effect level move, the moment initializer and the compensating
   // (r, beta_0) move all write beta[0] as the intercept.
@@ -520,9 +520,7 @@ List pg_negbin_gibbs_spatial(
     tulpa::stop("`X` has %d row(s) but `y` has length %d.",
                {static_cast<int>(X.nrow()), N});
   }
-  if (n_re_groups < 0) {
-    tulpa::stop("`n_re_groups` must be >= 0; got %d.", {n_re_groups});
-  }
+  pg_group_count(n_re_groups, "n_re_groups");
   if (n_re_groups > 0) pg_check_index(re_group, N, n_re_groups, "re_group");
   pg_check_index(spatial_group, N, n_spatial_units, "spatial_group");
   // Flat CSR once at entry, the same form the binomial ICAR kernels take. The

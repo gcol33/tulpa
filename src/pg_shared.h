@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "pg_binomial.h"   // update_beta, update_re
+#include "tulpa/sum_to_zero.h"
 #include "draw_schedule.h"
 #include "pg_rng.h"        // rpg_int, rpg_real
 #include "linalg_fast.h"   // shared small-dense Cholesky / NNGP solve core
@@ -20,6 +21,7 @@
 #include "pc_prior.h"      // tulpa::log_prior_sigma2_pc
 #include "slice_univariate.h"
 #include "tulpa/cov_kernel.h"  // cov_value: the one kernel per cov_type code
+#include "nngp_order.h"
 #include "glmm_family_elt.h"     // glmm_elt: the one GLMM family density
 
 #ifdef _OPENMP
@@ -27,6 +29,11 @@
 #endif
 
 namespace tulpa {
+
+inline int pg_group_count(int n, const char* name) {
+  if (n < 0) tulpa::stop("`%s` must be >= 0; got %d.", {name, n});
+  return n;
+}
 
 // ============================================================================
 // Input validation
@@ -317,32 +324,17 @@ inline PgNngpTopology pg_nngp_topology(const Rcpp::IntegerMatrix& nn_idx,
                {static_cast<int>(nn_dist.nrow()), static_cast<int>(nn_dist.ncol()),
                n_spatial, nn});
   }
-  if (nn_order.size() != n_spatial) {
-    tulpa::stop("`nn_order` has length %d but must have length %d.",
-               {static_cast<int>(nn_order.size()), n_spatial});
-  }
+  check_nngp_order(nn_order, n_spatial);
 
   PgNngpTopology top;
   top.n = n_spatial;
   top.nn = nn;
-  top.orig.resize(n_spatial);
+  top.orig.assign(nn_order.begin(), nn_order.end());
   top.cnt.assign(n_spatial, 0);
   top.parent_pos.assign(static_cast<size_t>(n_spatial) * nn, -1);
   top.parent_orig.assign(static_cast<size_t>(n_spatial) * nn, -1);
 
   std::vector<int> seen(n_spatial, -1);
-  for (int i = 0; i < n_spatial; i++) {
-    const int o = nn_order[i];
-    if (Rcpp::IntegerVector::is_na(o) || o < 0 || o >= n_spatial) {
-      tulpa::stop("`nn_order[%d]` is %d; must be a 0-based location index in "
-                 "[0, %d].", {i + 1, o, n_spatial - 1});
-    }
-    if (seen[o] != -1) tulpa::stop("NNGP location order must be a permutation.");
-    seen[o] = i;
-    top.orig[i] = o;
-  }
-
-  std::fill(seen.begin(), seen.end(), -1);
   int n_child = 0;
   for (int i = 0; i < n_spatial; i++) {
     for (int t = 0; t < nn; t++) {
@@ -412,7 +404,6 @@ inline void pg_nngp_factors(double phi_gp, int cov_type,
   out.F.assign(n, own_var);
 
   auto compute_cov = [phi_gp, cov_type](double d) {
-    if (d < 1e-10) return 1.0;
     return cov_value(d, 1.0, phi_gp, static_cast<CovType>(cov_type));
   };
 
@@ -972,12 +963,6 @@ struct PgInterceptLevel {
   void moved(double x_old, double x_new) { sum += x_new - x_old; }
 };
 
-inline double pg_mean(const double* x, int n) {
-  double s = 0.0;
-  for (int j = 0; j < n; j++) s += x[j];
-  return n > 0 ? s / n : 0.0;
-}
-
 // The iid N(0, sigma^2) block's terms along the constant direction.
 inline void pg_iid_level_terms(const double* x, int n, double sigma,
                                double& prec_field, double& lin_field) {
@@ -1124,11 +1109,12 @@ struct PgGibbsCommon {
                 double prior_sigma_re_scale,
                 int n_threads,
                 bool store_eta_)
-    : N(y.size()), p(X.ncol()), n_re_groups(n_re_groups_), n_save(n_save_),
+    : N(y.size()), p(X.ncol()), n_re_groups(pg_group_count(n_re_groups_, "n_re_groups")),
+      n_save(n_save_),
       store_eta(store_eta_),
       has_intercept(false),
       beta(X.ncol(), 0.0),
-      re(n_re_groups_, 0.0),
+      re(n_re_groups, 0.0),
       sigma_re(pg_scale_state_init(prior_sigma_re_scale)),
       omega(y.size(), 0.5),
       kappa(y.size()),
@@ -1137,7 +1123,7 @@ struct PgGibbsCommon {
       re_contrib(y.size()),
       offset(y.size()),
       beta_draws(n_save_, X.ncol()),
-      re_draws(n_save_, n_re_groups_),
+      re_draws(n_save_, n_re_groups),
       sigma_re_draws(n_save_),
       eta_draws(store_eta_ ? n_save_ : 0, store_eta_ ? y.size() : 0),
       log_prob_draws(n_save_)
@@ -1150,9 +1136,6 @@ struct PgGibbsCommon {
     if (X.nrow() != N) {
       tulpa::stop("`X` has %d row(s) but `y` has length %d.",
                  {static_cast<int>(X.nrow()), N});
-    }
-    if (n_re_groups < 0) {
-      tulpa::stop("`n_re_groups` must be >= 0; got %d.", {n_re_groups});
     }
     if (n_re_groups > 0) pg_check_index(re_group, N, n_re_groups, "re_group");
 
@@ -1223,6 +1206,14 @@ struct PgGibbsCommon {
             re_contrib[i] = re[re_group[i] - 1];
         });
     }
+  }
+
+  // Predictor excluding the field being updated. A second scale stays fixed.
+  void field_offset(const double* other = nullptr) {
+    tulpa_parallel_for(n_threads_team, N, [&](int i) {
+      offset[i] = X_beta[i] + re_contrib[i];
+      if (other) offset[i] += other[i];
+    });
   }
 
   void require_intercept(const char* what) const {
@@ -1486,15 +1477,7 @@ inline void pg_nngp_scale_step(
     double prior_beta_sd, double* contrib
 ) {
   const int n_spatial = static_cast<int>(sc.w.size());
-  if (other) {
-    for (int i = 0; i < C.N; i++) {
-      C.offset[i] = C.X_beta[i] + C.re_contrib[i] + other[i];
-    }
-  } else {
-    for (int i = 0; i < C.N; i++) {
-      C.offset[i] = C.X_beta[i] + C.re_contrib[i];
-    }
-  }
+  C.field_offset(other);
   pg_accumulate_stats(C.N, nullptr, n_spatial, C.omega.begin(),
                       C.kappa.begin(), C.offset.begin(),
                       sum_omega.data(), sum_resid.data());

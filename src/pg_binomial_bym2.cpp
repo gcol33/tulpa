@@ -101,9 +101,7 @@ Rcpp::List cpp_pg_binomial_gibbs_bym2(
 
     // 6. Update BYM2 spatial effects | omega, beta, re, sigma_spatial, rho
     // Offset for spatial update = X*beta + re
-    tulpa_parallel_for(C.n_threads_team, N, [&](int i) {
-      C.offset[i] = C.X_beta[i] + C.re_contrib[i];
-    });
+    C.field_offset();
     double bym2_removed = 0.0;
     field.update(C.kappa, C.omega, C.offset, spatial_group, phi_scaled, theta,
                  sigma_spatial, rho, scale_factor, C.beta[0],
@@ -112,9 +110,7 @@ Rcpp::List cpp_pg_binomial_gibbs_bym2(
     // is unchanged (posterior-invariant), and refresh the cached X_beta /
     // offset that the sigma and rho conditionals below read.
     C.absorb_level(bym2_removed);
-    for (int i = 0; i < N; i++) {
-      C.offset[i] = C.X_beta[i] + C.re_contrib[i];
-    }
+    C.field_offset();
 
     // Polya-Gamma sufficient statistics per spatial unit (offset excludes the
     // spatial field u): the linear/quadratic data terms both the sigma and rho
