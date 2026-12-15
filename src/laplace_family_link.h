@@ -735,24 +735,21 @@ inline double log_lik_tweedie(double y, double mu, double phi, double p) {
              + (n * a - 1.0) * ly - tulpa::math::portable_lgamma(n * a);
     };
     const double jmax = std::pow(y, 2.0 - p) / (phi * (2.0 - p));
-    const int n0 = std::max(1, (int)std::lround(jmax));
+    const double n0 = std::max(1.0, std::round(jmax));
     std::vector<double> terms;
     double lmax = logterm((double)n0);
     if (!std::isfinite(lmax)) return R_NegInf;
     terms.push_back(lmax);
-    for (int n = n0 + 1; n < n0 + kTweedieSeriesMaxTerms; ++n) {
-        const double lt = logterm((double)n);
-        if (!std::isfinite(lt)) break;
-        terms.push_back(lt);
-        if (lt > lmax) lmax = lt;
-        if (lt < lmax - kTweedieSeriesNats) break;
-    }
-    for (int n = n0 - 1; n >= 1 && n > n0 - kTweedieSeriesMaxTerms; --n) {
-        const double lt = logterm((double)n);
-        if (!std::isfinite(lt)) break;
-        terms.push_back(lt);
-        if (lt > lmax) lmax = lt;
-        if (lt < lmax - kTweedieSeriesNats) break;
+    for (int direction : {1, -1}) {
+        for (int j = 1; j < kTweedieSeriesMaxTerms; ++j) {
+            const double n = n0 + direction * j;
+            if (n < 1) break;
+            const double lt = logterm(n);
+            if (!std::isfinite(lt)) break;
+            terms.push_back(lt);
+            if (lt > lmax) lmax = lt;
+            if (lt < lmax - kTweedieSeriesNats) break;
+        }
     }
     double s = 0.0;
     for (double lt : terms) s += std::exp(lt - lmax);
@@ -858,6 +855,27 @@ struct GradHess {
     double neg_hess;
 };
 
+struct BetaBinomialScore {
+    const int successes, failures;
+    const double phi, mu, dmu, a, b, grad;
+
+    BetaBinomialScore(int y, int n, double eta, double precision)
+        : successes(y), failures(n - y), phi(precision),
+          mu(clamp_mu_unit(linkinv(eta, "logit"))), dmu(mu * (1.0 - mu)),
+          a(mu * phi), b((1.0 - mu) * phi),
+          grad(phi * (polygamma_rising_difference(0, successes, a)
+                    - polygamma_rising_difference(0, failures, b)) * dmu) {}
+
+    double trigamma_difference() const {
+        return -polygamma_rising_difference(1, successes, a)
+               -polygamma_rising_difference(1, failures, b);
+    }
+
+    double observed_weight(double tg) const {
+        return phi * phi * tg * dmu * dmu - (1.0 - 2.0 * mu) * grad;
+    }
+};
+
 // Score + Newton working weight, with the family already classified. `fl` is
 // read only on the GENERIC (mu-space) branch and may be null for every other
 // kind; it is what the two public entry points below differ in supplying --
@@ -912,15 +930,10 @@ inline GradHess grad_hess_for_family_core(
         // Score is exact; the working weight is the moment-based Fisher weight
         // n mu(1-mu) / D with the overdispersion factor D = 1 + (n-1)/(phi+1)
         // (D -> 1 recovers the binomial weight as phi -> Inf). Always positive.
-        double mu = linkinv(eta, "logit");
-        mu = clamp_mu_unit(mu);
-        double a = mu * phi, b = (1.0 - mu) * phi;
-        double dmu = mu * (1.0 - mu);
+        const BetaBinomialScore score(static_cast<int>(y), n_trials, eta, phi);
         double n = (double)n_trials;
-        double grad = phi * (polygamma_rising_difference(0, (int)y, a)
-                             - polygamma_rising_difference(0, n_trials - (int)y, b)) * dmu;
         double D = 1.0 + (n - 1.0) / (phi + 1.0);
-        return {grad, n * mu * (1.0 - mu) / D};
+        return {score.grad, n * score.mu * (1.0 - score.mu) / D};
     }
     if (kind == FamilyKind::STUDENT_T) {
         // Student-t location-scale (identity link): y ~ eta + phi * t_nu, with
@@ -1245,15 +1258,8 @@ inline GradHess obs_grad_hess_for_family(
         // + psi(b)) dmu, with a = mu phi, b = (1-mu) phi and a + b = phi free of
         // eta. The working weight is the moment form n mu(1-mu) / D instead, so
         // the two differ per observation AND in expectation.
-        double mu = linkinv(eta, "logit");
-        mu = clamp_mu_unit(mu);
-        const double a = mu * phi, b = (1.0 - mu) * phi;
-        const double dmu = mu * (1.0 - mu), n = (double)n_trials;
-        const double grad = phi * (polygamma_rising_difference(0, (int)y, a)
-                                   - polygamma_rising_difference(0, n_trials - (int)y, b)) * dmu;
-        const double tg = -polygamma_rising_difference(1, (int)y, a)
-                          - polygamma_rising_difference(1, n_trials - (int)y, b);
-        return {grad, phi * phi * tg * dmu * dmu - (1.0 - 2.0 * mu) * grad};
+        const BetaBinomialScore score(static_cast<int>(y), n_trials, eta, phi);
+        return {score.grad, score.observed_weight(score.trigamma_difference())};
     }
     if (family == "t") {
         // Differentiating the exact score (nu+1) d / D with d = y - eta and
@@ -1533,106 +1539,42 @@ inline GradHess grad_hess_truncated_gaussian(double y, double t_lower,
     return { r.grad, r.neg_hess };
 }
 
-inline double compute_total_log_lik(
-    const Rcpp::NumericVector& y, const Rcpp::IntegerVector& n_trials,
-    const Rcpp::NumericVector& eta, int N,
-    const std::string& family, double phi, int n_threads
-) {
-    // Both stops below run on the calling thread BEFORE the parallel region —
-    // the per-observation stop inside an omp reduction body would escape the
-    // structured block, which is std::terminate. This entry carries no phi2, so
-    // tweedie (which requires the variance power) can never evaluate here; an
-    // unregistered family would reach unknown_family_stop from log_lik_mu.
-    if (family == "tweedie") {
-        tulpa::stop("family 'tweedie' needs phi2 (the variance power p); "
-                   "route it through the LikelihoodSpec path, which carries "
-                   "phi2.");
-    }
-    if (!family_has_compiled_impl(family)) {
-        unknown_family_stop("compute_total_log_lik", family);
-    }
-    // Resolving once also takes the family_kind ladder and the link parse out
-    // of the per-observation body.
-    const FamilyResolved fr = resolve_family(family);
-    const double phi2 = std::numeric_limits<double>::quiet_NaN();
-    return tulpa_parallel_sum(n_threads, N, [&](int i) {
-        return log_lik_for_family(
-            y[i], n_trials[i], eta[i], fr, phi, phi2,
-            log_lik_const_for_kind(y[i], n_trials[i], fr.kind));
-    });
-}
-
-// The same sum with the family resolved and its eta-independent per-observation
-// terms already evaluated. This is the form the Newton line
-// search reaches, so nothing in the loop body touches a string or an lgamma
-// that does not move with eta; FamilyLogLik below owns the precompute.
-inline double compute_total_log_lik(
-    const Rcpp::NumericVector& y, const Rcpp::IntegerVector& n_trials,
-    const Rcpp::NumericVector& eta, int N,
-    const FamilyResolved& fr, const double* ll_const, double phi, int n_threads
-) {
-    // Raised on the calling thread, ahead of the parallel region: see the
-    // entry above.
-    if (fr.kind == FamilyKind::TWEEDIE) {
-        tulpa::stop("family 'tweedie' needs phi2 (the variance power p); "
-                   "route it through the LikelihoodSpec path, which carries "
-                   "phi2.");
-    }
-    if (!family_has_compiled_impl(fr.code)) {
-        unknown_family_stop("compute_total_log_lik", fr.code);
-    }
-    const double phi2 = std::numeric_limits<double>::quiet_NaN();
-    // This is the sum the Newton line search reaches, so it is evaluated once
-    // per objective evaluation: at one thread tulpa_parallel_sum reduces
-    // serially rather than entering libgomp for a team of one. Index order,
-    // and therefore the sum, is the same on both routes.
-    return tulpa_parallel_sum(n_threads, N, [&](int i) {
-        return log_lik_for_family(y[i], n_trials[i], eta[i], fr, phi, phi2,
-                                  ll_const[i]);
-    });
-}
-
-// Data log-likelihood as a functor of the current linear predictor eta.
-//
-// The shared Newton loop (laplace_newton_solve_ll) reads the data log-lik
-// only through a callable `double(const Rcpp::NumericVector& eta)`, so the
-// likelihood is no longer baked into the loop as a family enum. This functor
-// is the built-in-family value of that callable: a single source of truth that
-// the family-enum mode finders pass while the LikelihoodSpec path passes its
-// own spec.ll_double-backed functor. The borrowed pointers must outlive the
-// fit.
-struct FamilyLogLik {
-    const Rcpp::NumericVector* y = nullptr;
-    const Rcpp::IntegerVector* n_trials = nullptr;
-    int N = 0;
-    std::string family;
-    double phi = 1.0;
-    int n_threads = 1;
-    // Resolved once by prepare(); until it runs the string ladder is taken, so
-    // a construction site that forgets the call gets the same arithmetic and
-    // the old speed rather than a wrong constant.
-    FamilyResolved fam;
+// Resolve the family and count-data normalizers once per Newton solve.
+// Errors must be raised before entering the parallel reduction.
+class FamilyLogLik {
+    const Rcpp::NumericVector& y;
+    const Rcpp::IntegerVector& n_trials;
+    const int N;
+    const FamilyResolved fam;
+    const double phi;
+    const int n_threads;
     std::vector<double> ll_const;
-    bool prepared = false;
 
-    void prepare() {
-        if (!y || N <= 0) return;
-        fam = resolve_family(family);
-        ll_const.resize((size_t)N);
-        for (int i = 0; i < N; i++) {
-            const int nt = n_trials ? (*n_trials)[i] : 1;
-            ll_const[(size_t)i] = log_lik_const_for_kind((*y)[i], nt, fam.kind);
+public:
+    FamilyLogLik(const Rcpp::NumericVector& response,
+                 const Rcpp::IntegerVector& trials, int n,
+                 const std::string& family, double dispersion, int threads)
+        : y(response), n_trials(trials), N(n), fam(resolve_family(family)),
+          phi(dispersion), n_threads(threads), ll_const(n) {
+        if (fam.kind == FamilyKind::TWEEDIE) {
+            tulpa::stop("family 'tweedie' needs phi2 (the variance power p); "
+                        "route it through the LikelihoodSpec path, which carries "
+                        "phi2.");
         }
-        prepared = true;
+        if (!family_has_compiled_impl(fam.code)) {
+            unknown_family_stop("FamilyLogLik", fam.code);
+        }
+        for (int i = 0; i < N; ++i) {
+            ll_const[i] = log_lik_const_for_kind(y[i], n_trials[i], fam.kind);
+        }
     }
 
     double operator()(const Rcpp::NumericVector& eta) const {
-        if (!prepared) {
-            return compute_total_log_lik(*y, *n_trials, eta, N, family, phi,
-                                         n_threads);
-        }
-        return compute_total_log_lik(*y, *n_trials, eta, N, fam,
-                                     ll_const.data(), phi, n_threads);
+        const double phi2 = std::numeric_limits<double>::quiet_NaN();
+        return tulpa_parallel_sum(n_threads, N, [&](int i) {
+            return log_lik_for_family(y[i], n_trials[i], eta[i], fam, phi, phi2,
+                                      ll_const[i]);
+        });
     }
 };
 

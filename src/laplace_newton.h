@@ -583,8 +583,6 @@ LaplaceResult laplace_newton_solve(
     bool compute_skew = false,
     const std::vector<int>* skew_probe_idx = nullptr
 ) {
-    FamilyLogLik ll{&y, &n_trials, N, family, phi, n_threads};
-    ll.prepare();
     Curvature3Oracle curvature3;
     if (compute_skew) {
         curvature3.scalar = [&y, &n_trials, &family, phi](int j, double eta_j) -> double {
@@ -594,7 +592,8 @@ LaplaceResult laplace_newton_solve(
     return laplace_newton_solve_ll(
         N, n_x, max_iter, tol,
         compute_eta, scatter_grad_hess, center_effects_fn, compute_log_prior,
-        ll, scratch, x_init, shared_solver, store_Q, inv_block_layout,
+        FamilyLogLik(y, n_trials, N, family, phi, n_threads),
+        scratch, x_init, shared_solver, store_Q, inv_block_layout,
         0, nullptr, compute_skew, skew_probe_idx, &curvature3
     );
 }

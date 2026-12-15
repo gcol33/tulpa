@@ -71,22 +71,6 @@ inline double eval_penalized_log_lik_ll(
     return ll + lp;
 }
 
-// Family-enum convenience overload: wraps the built-in family log-lik as the
-// functor. Single source of truth for the loop body; callers that still pass a
-// family string (the sparse solver) keep working unchanged.
-template<typename ComputeEta, typename ComputeLogPrior>
-inline double eval_penalized_log_lik(
-    const Rcpp::NumericVector& x,
-    const Rcpp::NumericVector& y, const Rcpp::IntegerVector& n_trials,
-    int N, const std::string& family, double phi, int n_threads,
-    ComputeEta compute_eta, ComputeLogPrior compute_log_prior,
-    Rcpp::NumericVector& eta_scratch
-) {
-    FamilyLogLik ll{&y, &n_trials, N, family, phi, n_threads};
-    return eval_penalized_log_lik_ll(x, compute_eta, compute_log_prior, ll,
-                                     eta_scratch);
-}
-
 // Backtracking line search with safeguarded quadratic interpolation. Maximizes
 // the penalized log-posterior along the Newton direction `delta`. The full step
 // (step_scale = 1) is always tried first, so a well-conditioned solve near the

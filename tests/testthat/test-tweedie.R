@@ -80,6 +80,19 @@ test_that("tweedie log-density normalizes and matches its moments", {
                num, tolerance = 1e-5)
 })
 
+test_that("Tweedie event counts can cross the signed integer limit", {
+  p <- 1.04
+  lambda <- 2^31
+  phi <- 1 / (lambda * (2 - p))
+  a <- (2 - p) / (p - 1)
+  n <- lambda + (-100000:100000)
+  ref <- log(sum(dpois(n, lambda) * dgamma(1, n * a, rate = lambda * a)))
+  # The unnormalized log terms have magnitude above 10^10.
+  values <- c(tulpa:::.tweedie_loglik(1, 1, phi, p),
+              tulpa:::cpp_family_terms(1, 1L, 0, "tweedie", phi, p)[["log_lik"]])
+  expect_lt(max(abs(values - ref)), 3e-4)
+})
+
 test_that("C++ tweedie kernel matches the R registry", {
   # The Laplace kernel's series lives in laplace_family_link.h; pin it against
   # the R implementation through a laplace fit vs an optim reference.

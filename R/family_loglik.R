@@ -625,24 +625,32 @@
     n * log(lam) - lgamma(n + 1) + n * a * log(b) +
       (n * a - 1) * log(y) - lgamma(n * a)
   }
-  n0 <- max(1L, as.integer(round(jmax)))
-  lt <- logterm(n0)
-  lmax <- lt; terms <- lt; ns <- n0
-  n <- n0
-  repeat {
-    n <- n + 1L
-    lt <- logterm(n)
-    terms <- c(terms, lt); ns <- c(ns, n)
-    lmax <- max(lmax, lt)
-    if (lt < lmax - 37) break
-  }
-  n <- n0
-  while (n > 1L) {
-    n <- n - 1L
-    lt <- logterm(n)
-    terms <- c(terms, lt); ns <- c(ns, n)
-    lmax <- max(lmax, lt)
-    if (lt < lmax - 37) break
+  # Event counts can exceed the integer range. Geometrically growing
+  # batches keep the work linear in the width of the contributing series.
+  ns <- max(1, round(jmax))
+  lmax <- terms <- logterm(ns)
+  if (!is.finite(lmax)) return(list(logsum = -Inf, nbar = NaN))
+  for (direction in c(1, -1)) {
+    n <- ns[1L]
+    width <- 8
+    repeat {
+      if (direction < 0) width <- min(width, n - 1)
+      if (width <= 0) break
+      counts <- n + direction * seq_len(width)
+      if (counts[1L] == n) {
+        stop("Tweedie event counts exceed unit precision.", call. = FALSE)
+      }
+      lt <- logterm(counts)
+      peaks <- cummax(c(lmax, lt))[-1L]
+      end <- match(TRUE, lt < peaks - 37, nomatch = 0L)
+      take <- seq_len(if (end) end else width)
+      ns <- c(ns, counts[take])
+      terms <- c(terms, lt[take])
+      lmax <- peaks[length(take)]
+      if (end) break
+      n <- counts[width]
+      width <- 2 * width
+    }
   }
   w <- exp(terms - lmax)
   list(logsum = lmax + log(sum(w)), nbar = sum(ns * w) / sum(w))
