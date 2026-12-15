@@ -926,62 +926,49 @@ recov_posterior_sbc <- function(model, n_seed, quantities = NULL,
   list(n_probe = n_probe, scored = scored)
 }
 
-# The pooling premise, checked without knowing what a data set is.
-#
-# Two independent reads, and a pooling is refused only when BOTH fail, so a
-# `pool()` that legitimately transforms or nests its inputs is not refused for
-# it. CONTAINMENT is the direct statement of the premise -- the pooled set has
-# to still carry the values each input carried -- and it passes a pooling that
-# merely wraps them (`list(obs = obs, rep = rep)`) as well as one that
-# concatenates. EXTENT is the fallback for a pooling that rewrites the values:
-# whatever else it does, a data set holding both is at least as long as the two
-# together.
-.sbc_num_leaves <- function(x) {
-  if (is.numeric(x)) return(list(as.numeric(x)))
-  if (is.list(x) && length(x)) {
-    return(unlist(lapply(x, .sbc_num_leaves), recursive = FALSE))
+# Row i of the observed data has identity -i and replicated row i has
+# identity +i. Replay the same row operation on these indices, including
+# each response of a multi-response data set.
+.sbc_row_indices <- function(x, sign) {
+  if (is.list(x) && !is.data.frame(x)) {
+    return(lapply(x, .sbc_row_indices, sign = sign))
   }
-  list()
+  if (!length(x)) stop("Missing SBC row field.", call. = FALSE)
+  ids <- sign * seq_len(NROW(x))
+  if (is.null(dim(x))) ids else array(ids, dim(x))
 }
 
-# The longest numeric leaf, which for any data set is its observation-carrying
-# one; a shorter leaf is metadata a pooled set may legitimately not extend.
-.sbc_longest_leaf <- function(x) {
-  L <- .sbc_num_leaves(x)
-  if (!length(L)) return(numeric())
-  L[[which.max(lengths(L))]]
-}
-
-.sbc_extent <- function(x) length(.sbc_longest_leaf(x))
-
-.sbc_carries <- function(pooled, v) {
-  if (!length(v)) return(TRUE)
-  L <- .sbc_num_leaves(pooled)
-  any(vapply(L, function(z) length(z) >= length(v) && all(v %in% z),
-             logical(1)))
-}
-
-.sbc_check_pooling <- function(obs, rep, pooled) {
-  v_o <- .sbc_longest_leaf(obs)
-  v_r <- .sbc_longest_leaf(rep)
-  big <- .sbc_extent(pooled) >= length(v_o) + length(v_r)
-  if (!big && !.sbc_carries(pooled, v_o)) {
-    stop("posterior SBC scores the AUGMENTED posterior pi(theta | y, y_obs), so ",
-         "pool() must return the observed data set AND the replicate. What it ",
-         "returned carries neither the observed data's values nor enough of ",
-         "them to hold both data sets (extent ", .sbc_extent(pooled),
-         " against ", length(v_o), " + ", length(v_r),
-         "). Fitting the replicate by itself is ordinary SBC under a hand-made ",
-         "prior, not posterior SBC, and the sequential-updating identity it ",
-         "rests on does not hold.", call. = FALSE)
+.sbc_check_pooling <- function(obs, rep, pooled, pool, field) {
+  get_rows <- function(d) if (is.list(d)) d[[field]] else d
+  index <- function(d, sign) {
+    ids <- .sbc_row_indices(get_rows(d), sign)
+    if (!is.list(d)) return(ids)
+    d[[field]] <- ids
+    d
   }
-  if (!big && !.sbc_carries(pooled, v_r)) {
-    stop("pool() returned a data set carrying neither the replicate's values ",
-         "nor enough of them to hold both data sets (extent ",
-         .sbc_extent(pooled), " against ", length(v_o), " + ", length(v_r),
-         "), so the replicate is not conditioned on and nothing is being ",
-         "calibrated.", call. = FALSE)
+  o <- index(obs, -1L)
+  r <- index(rep, 1L)
+  tags <- get_rows(pool(o, r))
+  check <- function(a, b, ids, actual) {
+    if (is.list(a)) {
+      if (!is.list(ids) || length(ids) != length(a) || length(b) != length(a) ||
+          length(actual) != length(a)) stop("Inconsistent SBC row fields.", call. = FALSE)
+      for (i in seq_along(a)) check(a[[i]], b[[i]], ids[[i]], actual[[i]])
+      return(invisible(NULL))
+    }
+    fail <- function() stop(
+      "The AUGMENTED posterior must include every observed data row and ",
+      "replicate row exactly once. A missing replicate is not conditioned on. ",
+      "Check pool() on the declared row indices.", call. = FALSE)
+    if (!is.numeric(ids) || anyNA(ids) || NROW(ids) != NROW(actual) ||
+        NROW(ids) != NROW(a) + NROW(b)) fail()
+    wanted <- c(-seq_len(NROW(a)), seq_len(NROW(b)))
+    tags <- matrix(ids, nrow = NROW(ids))
+    if (ncol(tags) != length(actual) / NROW(actual) || !ncol(tags)) fail()
+    rows <- tags[, 1L]
+    if (anyDuplicated(rows) || !setequal(rows, wanted) || any(tags != rows)) fail()
   }
+  check(get_rows(o), get_rows(r), tags, get_rows(pooled))
   invisible(TRUE)
 }
 
@@ -1016,7 +1003,7 @@ recov_posterior_sbc <- function(model, n_seed, quantities = NULL,
   if (!is.function(base_pool)) return(model)
   model$pool <- function(obs, rep) {
     pooled <- base_pool(obs, rep)
-    .sbc_check_pooling(obs, rep, pooled)
+    .sbc_check_pooling(obs, rep, pooled, base_pool, model$row_field %||% "y")
     state$fresh_groups <- .sbc_check_fresh_groups(model$group_ids, obs, rep,
                                                   pooled)
     state$checked <- TRUE
@@ -1099,11 +1086,11 @@ recov_posterior_sbc <- function(model, n_seed, quantities = NULL,
 #'
 #' The posterior experiment rests on two premises, each of which silently
 #' invalidates the result when broken. The augmented posterior must condition on
-#' both data sets. For each replicate the pooling check examines the longest
-#' numeric vector in each input. It accepts pooled data that contain those
-#' values or have a numeric vector long enough for both inputs. A "verified"
-#' result records this check. Duplicating one input can pass the length check.
-#' Check that `pool()` preserves both inputs and their multiplicities.
+#' both data sets. Declare the response field in `model$row_field` (default
+#' `"y"`). For a vector data set the vector itself defines the rows. Each
+#' replicate calls `pool()` on the data and on signed row indices in this
+#' field. The operation must be deterministic and independent of response
+#' values. Each observed and replicated index must appear exactly once.
 #' The replicate must also be
 #' conditionally independent of the observed data given theta, which for a
 #' hierarchical model whose group effects are integrated out means FRESH groups.

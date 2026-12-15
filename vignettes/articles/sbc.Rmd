@@ -321,9 +321,11 @@ str(pres$premises)
 ```
 
 The augmented posterior conditions on both data sets. For each replicate,
-`sbc()` checks the values or length of the longest numeric vectors. A pool
-that duplicates the observed rows can pass the length check. Check that
-`pool()` includes each observed and simulated row exactly once.
+`sbc()` repeats the pooling operation with signed row indices in
+`model$row_field`, which defaults to `"y"`. Observed indices are negative and simulated indices are positive.
+Each index must occur once, even when several responses have the same value.
+Use a deterministic pooling operation whose row selection is independent of
+the responses.
 
 **The replicate is conditionally independent of `y_obs` given theta.** The
 nested tier integrates the random effects out, so `theta` carries no per-group

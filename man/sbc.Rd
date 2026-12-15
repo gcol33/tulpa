@@ -176,11 +176,11 @@ result.
 
 The posterior experiment rests on two premises, each of which silently
 invalidates the result when broken. The augmented posterior must condition on
-both data sets. For each replicate the pooling check examines the longest
-numeric vector in each input. It accepts pooled data that contain those
-values or have a numeric vector long enough for both inputs. A "verified"
-result records this check. Duplicating one input can pass the length check.
-Check that \code{pool()} preserves both inputs and their multiplicities.
+both data sets. Declare the response field in \code{model$row_field} (default
+\code{"y"}). For a vector data set the vector itself defines the rows. Each
+replicate calls \code{pool()} on the data and on signed row indices in this
+field. The operation must be deterministic and independent of response
+values. Each observed and replicated index must appear exactly once.
 The replicate must also be
 conditionally independent of the observed data given theta, which for a
 hierarchical model whose group effects are integrated out means FRESH groups.

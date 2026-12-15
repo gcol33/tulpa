@@ -429,3 +429,19 @@ test_that("small simultaneous bands and ECDF jumps agree with exact limits", {
   expect_equal(path$x, c(0, 0.25, 0.25, 0.75, 0.75, 1))
   expect_equal(path$y, c(0, -0.25, 0.25, -0.25, 0.25, 0))
 })
+
+test_that("posterior pooling tracks row identities through ties and reordering", {
+  check <- function(f) tulpa:::.sbc_guard_model(list(pool = f), new.env())$pool
+  bad <- check(function(o, r) c(o, o))
+  expect_error(bad(1:2, 10:11), "row indices")
+  expect_error(bad(c(1, 1), c(1, 1)), "row indices")
+  expect_error(check(function(o, r) c(o[1], o[1], r))(1:2, 1:2), "row indices")
+  split_rows <- check(function(o, r) {
+    y <- rbind(o, r)
+    y[, 2] <- rev(y[, 2])
+    y
+  })
+  expect_error(split_rows(matrix(1, 2, 2), matrix(1, 2, 2)), "row indices")
+  good <- check(function(o, r) rev(c(o, r)))
+  expect_identical(good(c(1, 1), c(1, 1)), rep(1, 4))
+})
