@@ -413,3 +413,15 @@ test_that("diagnostics() surfaces the inner k-hat when the cubic term declined",
   expect_match(attr(tab2, "reliability"), "not assessed")
   expect_output(print(tab2), "importance pareto_k = NA")
 })
+
+test_that("missing efficiencies and declines stay distinct from measured values", {
+  x <- list(inner_skew_declined = "not_requested", pareto_k_declined = "not_requested")
+  expect_equal(.tulpa_inner_skew_reliability(x)$n_probed, 0)
+  expect_identical(.tulpa_psis_reliability(x)$pareto_k, NA_real_)
+  x <- list(inner_skew_idx = 1:2, inner_skew = c(0, 0),
+            inner_pareto_k = c(0.9, 0.2), inner_pareto_k_rel_ess = c(NA, 1))
+  expect_identical(.tulpa_inner_k_reliability(x)$band, "unreliable")
+  expect_identical(.subspace_bands(x)$band[1], "unreliable")
+  expect_identical(.inner_skew_attach_probe(list(), NULL)$inner_skew_declined,
+                   "solve_failed")
+})

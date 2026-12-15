@@ -21,6 +21,7 @@
 #'    entry, rebuilds Q via SPDE Q-builder).
 #'
 #' @param y Response vector.
+#' @param weights Optional non-negative likelihood weights, one per observation.
 #' @param n_trials Trial sizes (binomial). Pass `1L`-vector otherwise.
 #' @param X Fixed-effects design matrix.
 #' @param prior A list describing the latent prior block. Required field
@@ -537,7 +538,7 @@ tulpa_nested_laplace <- function(y, n_trials, X, prior = NULL,
                             likelihood = NULL,
                             hyperprior = c("proper", "flat"),
                             beta_prior = NULL,
-                            control = list()) {
+                            control = list(), weights = NULL) {
 
   tulpa_check_control(control, .CONTROL_KEYS$nested_laplace, "tulpa_nested_laplace")
   design_cfg <- .nl_outer_design_control(control)
@@ -630,12 +631,13 @@ tulpa_nested_laplace <- function(y, n_trials, X, prior = NULL,
     y = y, n_trials = n_trials, X = X, offset = offset, re_idx = re_idx,
     n_re_groups = n_re_groups, sigma_re = sigma_re, family = family,
     phi = phi, max_iter = control$max_iter %||% 50L, tol = control$tol %||% 1e-6,
-    n_threads = control$n_threads %||% 1L, x_init = control$x_init,
+    n_threads = control[["n_threads"]] %||% 1L, x_init = control$x_init,
     store_Q = keep_grid_hessians, beta_prior = beta_prior,
     hyperprior = hyperprior,
     n_threads_outer = .nl_outer_threads(control$n_threads_outer %||% 1L,
                                         "tulpa_nested_laplace()")$realised)
 
+  cargs$weights <- weights
   .nl_registry_multi_fit(
     prior, cargs, control, likelihood, hyperprior, integration,
     keep_grid_hessians = keep_grid_hessians, X = X,
@@ -787,6 +789,35 @@ tulpa_nested_laplace <- function(y, n_trials, X, prior = NULL,
   g
 }
 
+# The four-field tensor used 89.8 MiB of temporary vectors. A 1000-row
+# fit with 102 latent coordinates retained 21059 bytes per cell for two
+# predictor vectors, the mode and its sparse precision. Bound both the
+# six working copies of the design and this per-cell solve storage.
+.nl_design_plan <- function(counts, d, n_obs = 1000, n_latent = 102) {
+  cells <- prod(as.double(counts))
+  bytes <- max(48 * d, 16 * n_obs + (8 + 131528 / (31 * 102)) * n_latent)
+  limit <- floor(89.8 * 1024^2 / bytes)
+  list(cells = cells, limit = limit, compact = cells > limit && d >= 3L)
+}
+
+# An oversized covariance tensor supplies the placement box through its
+# axial sections. The integration rule is laid in the joint coordinates.
+.nl_covariance_design <- function(axes, design) {
+  d <- length(axes)
+  plan <- .nl_design_plan(lengths(axes), d)
+  if (plan$compact) {
+    mid <- vapply(axes, stats::median, 0)
+    C <- matrix(mid, sum(lengths(axes)), d, byrow = TRUE)
+    C[cbind(seq_len(nrow(C)), rep(seq_len(d), lengths(axes)))] <- unlist(axes)
+    colnames(C) <- names(axes)
+  } else {
+    C <- as.matrix(expand.grid(axes, KEEP.OUT.ATTRS = FALSE))
+  }
+  out <- .hp_logchol_from_coords(C, design)
+  if (plan$compact) attr(out, "tensor_cells") <- plan$cells
+  out
+}
+
 # Default outer grid for a p-field separable MCAR, returned in column-major
 # lower-triangle log-Cholesky coordinates of Sigma = L L' (the columns the
 # integrator reads). The nodes are laid as a tensor in the marginal SDs and the
@@ -799,16 +830,11 @@ tulpa_nested_laplace <- function(y, n_trials, X, prior = NULL,
   p <- as.integer(p)
   sig <- .nl_grid_axis(if (p == 2L) "mcar_sd" else "mcar_sd_wide")
   cor <- .nl_grid_axis(if (p == 2L) "mcar_rho" else "mcar_pcor")
-  n_cells <- length(sig)^p * length(cor)^(p * (p - 1) / 2)
-  if (n_cells > .Machine$integer.max) {
-    stop("The default grid for ", p, " fields exceeds R's matrix row limit. ",
-         "Supply a smaller `logchol_grid`.", call. = FALSE)
-  }
   nm <- .mcar_logchol_names(p)
   is_diag <- unlist(lapply(seq_len(p), function(j) (j:p) == j))
   axes <- lapply(is_diag, function(d) if (d) log(sig) else atanh(cor))
-  C <- as.matrix(do.call(expand.grid, c(axes, list(KEEP.OUT.ATTRS = FALSE))))
-  out <- .hp_logchol_from_coords(C, list(design = "cpc", p = p))
+  names(axes) <- nm
+  out <- .nl_covariance_design(axes, list(design = "cpc", p = p))
   attr(out, "log_jac") <- NULL
   dimnames(out) <- list(NULL, nm)
   out
@@ -915,29 +941,34 @@ tulpa_nested_laplace <- function(y, n_trials, X, prior = NULL,
     required = list(multi = c(.NL_REQ_SPDE_MESH, "n_obs"),
                     joint = c(.NL_REQ_SPDE_MESH, "n_obs_per_arm")),
     defaults = function(p, a) {
-      if (is.null(p$range_grid) || is.null(p$sigma_grid)) {
-        # Geometric grid centred on the PC-prior mode (prior_range[1] /
-        # prior_sigma[1]). The span is kept tight (mode / SPAN .. mode * SPAN)
-        # rather than the wide [mode*0.3, mode*3] window: a rectangular
-        # Cartesian grid (no CCD mode-find here) that runs to a very small
-        # range / large sigma corner lets the binary-occupancy field over-fit
-        # there, and the corner cell -- being the highest inner likelihood --
-        # dominates the weighted field even though the PC prior disfavours it.
-        # Anchoring the grid near the regularised prior mode keeps the
-        # integrated field in the well-identified region the single-Laplace
-        # SPDE path fits at the fixed mode, while still integrating modest
-        # hyperparameter uncertainty.
-        n_g <- as.integer(p$n_grid %||% .nl_grid_par("spde_registry", "n"))
-        span <- as.numeric(p$grid_span %||% .nl_grid_par("spde_registry", "span"))
-        rng_mode <- (.hp_range_anchor(p)$anchor %||%
-                       .nl_grid_par("spde_registry", "centre_range"))[1]
-        sig_mode <- .hp_scale_anchor(p)[1]
-        rg <- exp(seq(log(rng_mode / span), log(rng_mode * span), length.out = n_g))
-        sg <- exp(seq(log(sig_mode / span), log(sig_mode * span), length.out = n_g))
-        gr <- expand.grid(range = rg, sigma = sg)
-        p$range_grid <- gr$range
-        p$sigma_grid <- gr$sigma
+      fields <- c("range_grid", "sigma_grid")
+      if (!is.null(p$range_grid) && !is.null(p$sigma_grid))
+        return(.nl_check_paired_axes(p, fields))
+      # Geometric grid centred on the PC-prior mode (prior_range[1] /
+      # prior_sigma[1]). The span is kept tight (mode / SPAN .. mode * SPAN)
+      # rather than the wide [mode*0.3, mode*3] window: a rectangular
+      # Cartesian grid (no CCD mode-find here) that runs to a very small
+      # range / large sigma corner lets the binary-occupancy field over-fit
+      # there, and the corner cell -- being the highest inner likelihood --
+      # dominates the weighted field even though the PC prior disfavours it.
+      # Anchoring the grid near the regularised prior mode keeps the
+      # integrated field in the well-identified region the single-Laplace
+      # SPDE path fits at the fixed mode, while still integrating modest
+      # hyperparameter uncertainty.
+      n_g <- as.integer(p$n_grid %||% .nl_grid_par("spde_registry", "n"))
+      span <- as.numeric(p$grid_span %||% .nl_grid_par("spde_registry", "span"))
+      rng_mode <- (.hp_range_anchor(p)$anchor %||%
+                     .nl_grid_par("spde_registry", "centre_range"))[1]
+      sig_mode <- .hp_scale_anchor(p)[1]
+      axis <- function(nodes, centre) {
+        if (!is.null(nodes)) return(sort(unique(as.numeric(nodes))))
+        exp(seq(log(centre / span), log(centre * span), length.out = n_g))
       }
+      rg <- axis(p$range_grid, rng_mode)
+      sg <- axis(p$sigma_grid, sig_mode)
+      gr <- expand.grid(range = rg, sigma = sg)
+      p$range_grid <- gr$range
+      p$sigma_grid <- gr$sigma
       p
     },
     theta = function(p) list(
@@ -1680,7 +1711,8 @@ tulpa_normalise_weights_safe <- function(lm, what = "grids / data",
     stop(lab, ": a projector needs the arms' observation counts.",
          call. = FALSE)
   }
-  n_units <- as.integer(p$n_spatial_units %||% p$n_spatial %||% p$n_times)
+  n_units <- if (type %in% .NL_PROJECTABLE_TEMPORAL) .nl_single_block_width(p)
+  else as.integer(p$n_spatial_units %||% p$n_spatial)
   projector <- p$projector
   if (!is.list(projector)) projector <- rep(list(projector), n_arms)
   if (length(projector) != n_arms) {
@@ -2165,6 +2197,7 @@ tulpa_normalise_weights_safe <- function(lm, what = "grids / data",
     n_re_groups = cargs$n_re_groups,
     sigma_re    = cargs$sigma_re,
     offset      = cargs$offset_nullable,
+    weights     = cargs$weights,
     likelihood  = likelihood,
     beta_prior  = cargs$beta_prior), 1L)
 }
@@ -2203,7 +2236,7 @@ tulpa_normalise_weights_safe <- function(lm, what = "grids / data",
     prior = prior, hyperprior = hyperprior, control = ctl, field_marginals = compact)
 
   oldClass(fit) <- NULL
-  fit[c("responses", "arm_layout", "eta_layout", "N", "cell_coupling",
+  fit[c("responses", "arm_layout", "N", "cell_coupling",
         "copy", "fixed_names")] <- NULL
   fit$backend <- "nested_laplace"
   fit$prior <- .nl_grid_provenance(fit$prior)$prior
@@ -2513,13 +2546,8 @@ prior_from_spec <- function(spec, data) {
     stop("tulpa_nested_laplace() supports temporal types rw1, rw2, ar1; got '",
          type, "'.", call. = FALSE)
   }
-  out <- list(
-    type = type,
-    temporal_idx = as.integer(spec$time_index),
-    n_times = as.integer(spec$n_times)
-  )
-  if (type %in% c("rw1", "rw2")) out$cyclic <- isTRUE(spec$cyclic)
-  out
+  if (isTRUE(spec$rtr)) spec <- .attach_rtr_projection(spec, data, X_default = NULL)
+  .temporal_spec_to_nl_prior(spec)
 }
 
 .prior_from_spatial_spec <- function(spec, data) {
@@ -2532,7 +2560,8 @@ prior_from_spec <- function(spec, data) {
   # prior, also used by the tulpa() front door. gp/nngp become an `nngp` block,
   # hsgp an `hsgp` block.
   if (type %in% c("gp", "nngp")) {
-    return(.spatial_spec_to_nl_prior(validate_gp(spec, data)))
+    return(.spatial_spec_to_nl_prior(.resolve_spatial_projection(
+      validate_gp(spec, data), data)))
   }
   if (type == "hsgp") {
     return(.spatial_spec_to_nl_prior(validate_hsgp(spec, data)))
@@ -2576,7 +2605,8 @@ prior_from_spec <- function(spec, data) {
     }
     spec$spatial_idx <- seq_len(n_spatial_units)
   }
-  .spatial_spec_to_nl_prior(spec)
+  if (type == "bym2") spec <- .bym2_spec_scaled(spec, adj)
+  .spatial_spec_to_nl_prior(.resolve_spatial_projection(spec, data))
 }
 
 # Normalize the outer-grid progress knobs from a `control` list into the four

@@ -23,7 +23,8 @@ tulpa_nested_laplace(
   likelihood = NULL,
   hyperprior = c("proper", "flat"),
   beta_prior = NULL,
-  control = list()
+  control = list(),
+  weights = NULL
 )
 }
 \arguments{
@@ -512,6 +513,8 @@ moved, named by the grid's axes (\code{"b1.tau"}): \code{"none"}, \code{"densify
 Nodes the caller wrote down densify by default and an engine-placed axis
 extends, as in \code{\link[=tulpa_nested_laplace_joint]{tulpa_nested_laplace_joint()}}.
 }}
+
+\item{weights}{Optional non-negative likelihood weights, one per observation.}
 }
 \value{
 A list with:

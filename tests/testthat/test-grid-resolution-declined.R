@@ -230,3 +230,10 @@ test_that("a real caller-pinned fit carries both fields", {
     r <- .tulpa_grid_resolution(fit)
     expect_identical(r$railed, fit$outer_grid_railed_axes)
 })
+
+test_that("the single-axis label retains the reason resolution is unavailable", {
+  fit <- list(theta_names = "tau", outer_grid_h_over_sd = c(value = NA_real_),
+              outer_grid_resolution_declined = c(value = "too_few_nodes"))
+  expect_match(.tulpa_grid_resolution_note(.tulpa_grid_resolution(fit)),
+               "tau (too_few_nodes)", fixed = TRUE)
+})

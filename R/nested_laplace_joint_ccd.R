@@ -755,7 +755,7 @@
 .joint_ccd_component <- function(free, pinned, axis_names, tags, axis_values,
                                  eval_logpost, verbose = FALSE,
                                  set_warm = NULL, meter = NULL,
-                                 cfg = .ccd_placement_cfg()) {
+                                 cfg = .ccd_placement_cfg(), axial_scale = FALSE) {
     d  <- length(axis_names)
     dk <- length(free)
     declined <- function(reason) list(declined = reason)
@@ -877,38 +877,45 @@
     # uses a per-axis step calibrated to the local curvature (a single fixed step
     # cannot resolve a sharp field-SD axis beside a wide / weakly-curved one), then
     # runs the mode-find to convergence from there.
-    got <- try_modefind(u0, rep(0.1, dk), max_rounds = cfg$first_rounds)
-    if (is.null(got$u_hat)) {
-        u_seed <- .joint_ccd_grid_seed(u0, u_vals, eval1,
-                                       max_pts = cfg$seed_max_pts,
-                                       meter = meter)
-        h_cal  <- .joint_ccd_calibrate_step(u_seed, eval1, span,
-                                            rounds = cfg$calibrate_rounds,
-                                            meter = meter)
-        got    <- try_modefind(u_seed, h_cal)
+    if (axial_scale) {
+        # The axial pair spans the declared range on the integration scale.
+        u_hat <- (upper0 + lower0) / 2
+        L_scale <- diag(span / (2 * sqrt(dk) * 1.1), dk)
+    } else {
+        got <- try_modefind(u0, rep(0.1, dk), max_rounds = cfg$first_rounds)
+        if (is.null(got$u_hat)) {
+            u_seed <- .joint_ccd_grid_seed(u0, u_vals, eval1,
+                                           max_pts = cfg$seed_max_pts,
+                                           meter = meter)
+            h_cal  <- .joint_ccd_calibrate_step(u_seed, eval1, span,
+                                                rounds = cfg$calibrate_rounds,
+                                                meter = meter)
+            got    <- try_modefind(u_seed, h_cal)
+        }
+        if (is.null(got$u_hat)) {
+            why <- got$reason %||% "fail"
+            if (verbose)
+                message("tulpa CCD: ", switch(why,
+                    ridge      = "outer log-posterior is flat / ridged (curvature ill-conditioned)",
+                    boundary   = "outer mode pinned to the axis box (boundary-supported hyperparameter)",
+                    degenerate = "outer Hessian degenerate at the mode",
+                                 "outer mode-find failed"),
+                    "; using the tensor grid.")
+            return(declined(switch(why,
+                ridge      = "modefind_ridge",
+                boundary   = "modefind_boundary",
+                degenerate = "modefind_degenerate",
+                              "modefind_failed")))
+        }
+        u_hat <- got$u_hat
+        H     <- got$H
+        neg_H <- -0.5 * (H + t(H))
+        post_cov <- tryCatch(.spd_inverse(neg_H), error = function(e) NULL)
+        if (is.null(post_cov)) return(declined("hessian_not_pd"))
+        L_scale <- tryCatch(t(chol(post_cov)), error = function(e) NULL)
+        if (is.null(L_scale)) return(declined("hessian_singular"))
+
     }
-    if (is.null(got$u_hat)) {
-        why <- got$reason %||% "fail"
-        if (verbose)
-            message("tulpa CCD: ", switch(why,
-                ridge      = "outer log-posterior is flat / ridged (curvature ill-conditioned)",
-                boundary   = "outer mode pinned to the axis box (boundary-supported hyperparameter)",
-                degenerate = "outer Hessian degenerate at the mode",
-                             "outer mode-find failed"),
-                "; using the tensor grid.")
-        return(declined(switch(why,
-            ridge      = "modefind_ridge",
-            boundary   = "modefind_boundary",
-            degenerate = "modefind_degenerate",
-                          "modefind_failed")))
-    }
-    u_hat <- got$u_hat
-    H     <- got$H
-    neg_H <- -0.5 * (H + t(H))
-    post_cov <- tryCatch(.spd_inverse(neg_H), error = function(e) NULL)
-    if (is.null(post_cov)) return(declined("hessian_not_pd"))
-    L_scale <- tryCatch(t(chol(post_cov)), error = function(e) NULL)
-    if (is.null(L_scale)) return(declined("hessian_singular"))
 
     # CCD design: factorial corners at +/- 1.1 per whitened axis (INLA's f0),
     # with the matching corrected design weights (single source of truth with
@@ -961,7 +968,7 @@
                             eval_logpost, verbose = FALSE, set_warm = NULL,
                             atom_mass = .TULPA_COPY_ATOM_MASS,
                             cfg = .ccd_placement_cfg(),
-                            n_tensor_cells = NULL) {
+                            n_tensor_cells = NULL, axial_scale = FALSE) {
     d <- length(axis_names)
     # The placement meter exists from the moment the design's shape is known;
     # `finish()` stamps whatever it holds onto every return, so a decline
@@ -1035,7 +1042,7 @@
     # the fit falls back to the tensor grid without paying for a single inner
     # solve.
     min_evals <- sum(vapply(free_counts, .ccd_min_evals, numeric(1), cfg = cfg))
-    if (min_evals > budget) {
+    if (!axial_scale && min_evals > budget) {
         if (verbose)
             message("tulpa CCD: placing the design needs at least ", min_evals,
                     " inner solves against a ceiling of ", budget,
@@ -1071,7 +1078,7 @@
                                          cont_values, eval_logpost,
                                          verbose = verbose,
                                          set_warm = set_warm, meter = meter,
-                                         cfg = cfg)
+                                         cfg = cfg, axial_scale = axial_scale)
             # A component carries declared prior mass, so one that cannot be
             # designed cannot be dropped: the whole CCD declines to the tensor
             # rule, which integrates every component as levels.

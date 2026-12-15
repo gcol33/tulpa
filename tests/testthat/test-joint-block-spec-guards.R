@@ -217,7 +217,10 @@ test_that("covariance grids validate their dimensions before allocation", {
         grid <- function(n, g = NULL) tulpa:::.nl_block_axis_grid(
             list(type = type, n_fields = n, logchol_grid = g))$grid
         expect_error(grid(1.5), "n_fields")
-        expect_error(grid(6L), "matrix row limit")
+        expect_equal(attr(grid(5L), "tensor_cells"), 60466176)
+        expect_equal(attr(grid(6L), "tensor_cells"), 58773123072)
+        expect_lte(nrow(grid(5L)), 4 * 15)
+        expect_equal(nrow(grid(3L)), 1728L)
         expect_error(grid(2L, matrix(0, 0, 3)), "non-empty")
         expect_error(grid(2L, matrix(Inf, 1, 3)), "finite")
         expect_identical(dim(grid(6L, matrix(0, 1, 21))), c(1L, 21L))
@@ -233,4 +236,100 @@ test_that("the joint grid uses zero-based cumulative axis counts", {
     expect_error(pattern(1:2), "start at zero")
     expect_error(pattern(c(0L, NA_integer_)), "nondecreasing")
     expect_error(pattern(c(0L, 2L)), "theta_grid")
+})
+
+test_that("a high-dimensional CCD keeps orthogonal pair interactions", {
+  g <- ccd_grid(15L)
+  z <- g$z[g$kind == "factorial", ]
+  products <- utils::combn(15L, 2L, function(i) z[, i[1]] * z[, i[2]])
+  A <- cbind(1, z, products)
+  expect_equal(unname(crossprod(A) / nrow(A)), diag(ncol(A)), tolerance = 1e-12)
+})
+
+test_that("a five-field covariance fit uses a joint design", {
+  set.seed(27)
+  p <- 5L
+  G <- 12L
+  n <- G * 8L
+  z <- matrix(rnorm(n * p), n, p)
+  arm <- list(y = rnorm(n), X = matrix(1, n, 1), family = "gaussian", phi = 1)
+  block <- list(type = "miid", n_groups = G, n_fields = p,
+                obs_idx = list(rep(seq_len(G), each = 8)),
+                field_weight = lapply(seq_len(p), function(j) list(z[, j])))
+  fit <- tulpa_nested_laplace_joint(list(y = arm), list(block),
+    control = list(diagnose_k = FALSE, verbose = FALSE, n_threads = 1L))
+  expect_identical(fit$integration, "ccd")
+  expect_equal(dim(fit$theta_grid), c(ccd_grid(15)$n_points, 15))
+  expect_equal(sum(fit$weights), 1)
+})
+
+test_that("a constant arm coefficient multiplies every field of a multi-field block", {
+    a <- .bsg_arm(matrix(1, 3, 1))
+    b <- list(type = "miid", n_groups = 3L, n_fields = 2L,
+              obs_idx = list(1:3), field_weight = list(list(c(1, 1, 1)), list(c(2, 3, 4))))
+    args <- list(arms_list = list(a), copy_arms = -1L, copy_blocks = -1L,
+                 blocks_spec = list(b), theta_grid = matrix(0, 1, 3),
+                 axis_offsets = c(0L, 3L))
+    design <- function(fc) {
+        args$arms_list[[1]]$field_coef_const <- fc
+        L <- do.call(cpp_joint_arm_loadings, c(args, list(arm = 0L, cells = 0L)))
+        z <- L$loadings[[1]]
+        A <- matrix(0, 3, L$n_x)
+        A[cbind(z$i, z$j)] <- z$x
+        A
+    }
+    unit <- design(1)
+    expect_equal(rowSums(unit^2), c(6, 11, 18))
+    expect_equal(design(0), cbind(1, matrix(0, 3, 6)))
+    expect_equal(design(-2)[, -1], -2 * unit[, -1])
+    batch <- function(n, y) do.call(cpp_nested_laplace_joint_multi_batch,
+        c(args, list(n_batch = n, y_batch = y, phi_batch = matrix(1))))
+    expect_error(batch(0L, list(NULL)), "n_batch")
+    expect_error(batch(1L, list()), "y_batch")
+})
+
+test_that("a temporal panel keeps its group and time coordinates through the solve", {
+    d <- data.frame(t = rep(1:3, 2), g = rep(1:2, each = 3))
+    spec <- temporal_ar1("t", "g", rho_prior = prior_beta(3, 4))
+    p <- prior_from_spec(spec, d)
+    expect_equal(p$temporal_idx, 1:6)
+    expect_equal(p$n_groups, 2L)
+    expect_identical(p$rho_prior, spec$rho_prior)
+    p$tau_grid <- 1
+    p$rho_grid <- 0
+    arm <- list(y = rep(c(2, -2), each = 3), X = matrix(1, 6, 1),
+                family = "gaussian", phi = 1)
+    fit <- function(block) tulpa_nested_laplace_joint(list(y = arm), list(block),
+        control = list(diagnose_k = FALSE, progress = FALSE))
+    x <- fit(p)
+    expect_equal(x$arm_layout$n_x, ncol(x$modes))
+    expect_equal(x$arm_layout$block_size, 6)
+    expect_equal(as.numeric(x$modes), c(0, arm$y / 2), tolerance = 1e-6)
+    p$temporal_idx <- NULL
+    p$projector <- diag(6)
+    expect_equal(fit(p)$modes, x$modes, tolerance = 1e-8)
+})
+
+test_that("one stated SPDE axis stays fixed over the other axis", {
+    p <- list(type = "spde", n_grid = 2L)
+    base <- .nl_block_axis_grid(p)$grid
+    for (a in c("range", "sigma")) {
+        p1 <- p
+        p1[[paste0(a, "_grid")]] <- 22
+        g <- .nl_block_axis_grid(p1)$grid
+        expect_equal(g[, a], c(22, 22))
+        b <- setdiff(colnames(g), a)
+        expect_equal(g[, b], unique(base[, b]))
+    }
+})
+
+test_that("a zero-column arm has no fixed effects in the joint layout", {
+  arm <- list(y = 1:4, family = "gaussian", X = matrix(numeric(), 4, 0))
+  fit <- tulpa_nested_laplace_joint(
+    list(y = arm), list(list(type = "iid", n_units = 4, obs_idx = list(1:4),
+                             sigma_grid = c(0.5, 1))),
+    control = list(progress = FALSE, diagnose_k = FALSE, auto_recenter = FALSE))
+  expect_identical(fit$grid_fixed_declined, "no_fixed_effects")
+  expect_null(fit$grid_modes)
+  expect_length(fit$skew_correction$gamma3, 0)
 })

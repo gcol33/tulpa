@@ -16,9 +16,8 @@
 #'     scaled to lie on a sphere of radius \eqn{f_0}.
 #'
 #' For \eqn{k \le 6} the factorial portion is the full \eqn{2^k}
-#' design. For \eqn{k \ge 7} a half-fraction (\eqn{q = 1}) using the
-#' defining word \eqn{x_1 \cdots x_k} keeps the point count reasonable
-#' while preserving Resolution V.
+#' design. Dimensions 7 through 12 use a half fraction. Larger designs
+#' use binary generators with no defining word of length four or less.
 #'
 #' Used by [tulpa_nested_laplace()] for higher-dimensional hyperparameter
 #' blocks. The standardised z-coordinates are mapped to physical
@@ -96,9 +95,6 @@ ccd_grid <- function(k, f_0 = sqrt(k)) {
   }
 
   # Factorial points: corners of (+-1)^k scaled so each corner has norm f_0.
-  # For k <= 6 use the full 2^k design; for k >= 7 use a Resolution-V
-  # half-fraction (defining word: product of all x_j == +1) so the
-  # number of factorial points stays at 2^(k-1).
   # Skip for k == 1 since the factorial corners coincide with the axials.
   if (k <= 1L) {
     z_fac <- matrix(0, nrow = 0L, ncol = k)
@@ -107,6 +103,16 @@ ccd_grid <- function(k, f_0 = sqrt(k)) {
     dimnames(signs) <- NULL
     s <- f_0 / sqrt(k)
     z_fac <- s * signs
+    kind <- c(kind, rep("factorial", nrow(z_fac)))
+  } else if (k > 12L) {
+    gen <- .ccd_generators(k)
+    runs <- seq_len(2^ceiling(log2(max(gen) + 1))) - 1L
+    z_fac <- vapply(gen, function(g) {
+      bits <- bitwAnd(runs, g)
+      for (shift in c(16L, 8L, 4L, 2L, 1L))
+        bits <- bitwXor(bits, bitwShiftR(bits, shift))
+      (1 - 2 * bitwAnd(bits, 1L)) * (f_0 / sqrt(k))
+    }, numeric(length(runs)))
     kind <- c(kind, rep("factorial", nrow(z_fac)))
   } else {
     # Half-fraction via defining word x_1 * ... * x_k = +1.
@@ -199,4 +205,20 @@ ccd_weights <- function(ccd) {
   log_norm <- .tulpa_logsumexp(ld - 0.5 * rowSums(ccd$z^2))
   ld - log_norm + 0.5 * k * log(2 * pi) +
     as.numeric(determinant(as.matrix(L), logarithm = TRUE)$modulus)
+}
+
+# Binary columns are characters of the run index. Products correspond to
+# XOR, so excluding every product of up to three existing columns makes
+# all main effects and two-factor interactions mutually orthogonal.
+.ccd_generators <- function(k) {
+  g <- integer(k)
+  forbidden <- pairs <- 0L
+  candidate <- 1L
+  for (j in seq_len(k)) {
+    while (candidate %in% forbidden) candidate <- candidate + 1L
+    g[j] <- candidate
+    forbidden <- unique(c(forbidden, bitwXor(candidate, pairs)))
+    pairs <- c(pairs, bitwXor(candidate, c(0L, g[seq_len(j - 1L)])))
+  }
+  g
 }

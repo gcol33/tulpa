@@ -13,14 +13,9 @@
 # Gabry (2024) and the variational-reliability framing of Yao, Vehtari, Simpson
 # & Gelman (2018): k-hat < 0.5 good, 0.5-0.7 usable, >= 0.7 unreliable.
 #
-# `diagnostics()` on an i.i.d. fit returns a per-parameter table -- posterior
-# mean / sd plus the
-# rank-normalized split-Rhat and bulk / tail effective sample size of the draws
-# (Vehtari et al. 2021), labelled as i.i.d.-draw Monte-Carlo diagnostics, NOT
-# chain mixing: they sit at ~1.00 / ~S by construction and document only that
-# the reported summaries are not Monte-Carlo-limited. The reliability headline
-# -- the PSIS k-hat and the grid quadrature effective sample size -- is attached
-# as attributes and as a `summary` row.
+# Independent draws report the Monte Carlo error of the mean. Exact
+# mixture summaries have no sampling error. Reliability statistics are
+# attached as attributes and a summary row.
 # =============================================================================
 
 # Interpretation band for a PSIS / IS Pareto-k-hat (Vehtari et al. 2024).
@@ -136,8 +131,7 @@
 #
 # `gamma_3` above expands the joint log density along the Gaussian
 # conditional-mean curve at a probed index and reads its cubic coefficient, so
-# it needs a per-observation third derivative and has none for a coupled
-# multi-process likelihood. The inner k-hat walks the same curve and simply
+# it needs third derivatives. The inner k-hat walks the same curve and
 # EVALUATES the joint density along it (src/inner_laplace_is.h), treating the
 # inner Gaussian as an importance proposal for the exact conditional posterior:
 # no likelihood derivative anywhere, so a fully coupled fit still gets an
@@ -312,7 +306,7 @@
 # names a capability the backend has -- it computes gamma_3 on every converged
 # solve of the same model -- and sends a reader to the wrong layer.
 .inner_skew_attach_probe <- function(res, out) {
-    if (is.null(out)) return(.inner_skew_decline(res, "backend_unsupported"))
+    if (is.null(out)) return(.inner_skew_decline(res, "solve_failed"))
     conv <- out$converged
     if (!is.null(conv) && length(conv) &&
         !any(as.logical(conv) %in% TRUE)) {
@@ -380,7 +374,7 @@
 # the (index, observation) contribution count the kernel reported as
 # non-computable (inner_skew_dropped) -- surfaced so a partially-scored fit
 # (some latents NaN, others finite) is visible rather than silently averaged
-# away. Returns NULL when `gamma3` is NULL/empty/all-NaN (nothing computed).
+# away. A vector of NaNs records the number of attempted probes.
 .tulpa_inner_skew_summary <- function(gamma3, n_dropped = 0L) {
   if (is.null(gamma3) || length(gamma3) == 0L) return(NULL)
   finite <- gamma3[is.finite(gamma3)]
@@ -416,6 +410,11 @@
 # raw shape is reported regardless, so nothing is hidden; `weights_uniform`
 # records that no index carried a correction worth describing. Returns NULL when
 # nothing was computed.
+# A missing efficiency cannot establish that the weights are uniform.
+.inner_k_material <- function(k, rel) {
+  is.finite(k) & (!is.finite(rel) | rel < .nl_diag("inner_k_material_ess"))
+}
+
 .tulpa_inner_k_summary <- function(k, is_ess = NULL, rel_ess = NULL) {
   if (is.null(k) || length(k) == 0L) return(NULL)
   ok <- is.finite(k)
@@ -428,10 +427,7 @@
   }
   ess <- if (is.null(is_ess)) numeric(0) else is_ess[is.finite(is_ess)]
   rel <- if (is.null(rel_ess)) rep(NA_real_, length(k)) else rel_ess
-  material <- ok & is.finite(rel) & rel < .nl_diag("inner_k_material_ess")
-  # A fit whose backend reported no efficiency at all cannot be gated, so every
-  # scored index counts as material rather than being silently waved through.
-  if (!any(is.finite(rel))) material <- ok
+  material <- .inner_k_material(k, rel)
   list(
     max_pareto_k    = max(k[ok]),
     band            = if (any(material)) .tulpa_khat_band(max(k[material])) else "good",
@@ -893,7 +889,7 @@
 # share of the solved grid the quadrature actually uses.
 .tulpa_grid_reliability <- function(fit) {
   jf <- if (!is.null(fit$joint_fit)) fit$joint_fit else fit
-  w_all <- jf$weights
+  w_all <- jf[["weights"]]
   if (is.null(w_all)) return(NULL)
   w <- w_all[is.finite(w_all) & w_all > 0]
   if (length(w) == 0L) return(NULL)
@@ -914,13 +910,13 @@
 # that never ran the diagnostic, or whose proposal degenerated, leaves these NA.
 .tulpa_psis_reliability <- function(fit) {
   jf <- if (!is.null(fit$joint_fit)) fit$joint_fit else fit
-  k  <- jf$pareto_k %||% NA_real_
+  k  <- jf[["pareto_k"]] %||% NA_real_
   # WHY it is NA, when it is. A backend with no outer
   # hyperparameter grid at all (SMC, VI, ...) records no reason of its own,
   # because it never reached the diagnostic -- name that case here rather than
   # leave the reader with a bare NA.
   declined <- jf$pareto_k_declined %||% NA_character_
-  if (is.na(declined) && !is.finite(k) && is.null(jf$weights)) {
+  if (is.na(declined) && !is.finite(k) && is.null(jf[["weights"]])) {
     declined <- .k_decline_label(
       .k_decline("not_applicable", "this backend has no outer hyperparameter grid"))
   }
@@ -1020,9 +1016,9 @@
   between <- colSums(sweep(mom$mu, 2L, mu_bar, "-")^2 * w)
   total   <- within + between
   share   <- ifelse(total > 0, between / total, NA_real_)
+  bounds <- if (any(is.finite(share))) range(share, finite = TRUE) else rep(NA_real_, 2)
   list(within = within, between = between, total = total, share = share,
-       min_share = suppressWarnings(min(share, na.rm = TRUE)),
-       max_share = suppressWarnings(max(share, na.rm = TRUE)))
+       min_share = bounds[1L], max_share = bounds[2L])
 }
 
 # A fit whose INNER layer bands `unreliable` is reporting a marginal the engine
@@ -1266,13 +1262,12 @@
       paste0("the same cell masses spread over the cells' own boxes, so an ",
              "endpoint is resolved to within one box")),
     " -- see `outer_grid_h_over_sd` for how wide a box is on each axis"))
-  if (length(fell)) {
-    nm <- if (length(ax) >= max(fell)) ax[fell] else as.character(fell)
-    why <- stats::na.omit(unique(ir$within_cell_declined[fell]))
+  for (method in unique(used[fell])) {
+    axes <- fell[used[fell] == method]
+    why <- stats::na.omit(unique(ir$within_cell_declined[axes]))
     out <- c(out, paste0(
-      "'", req, "' declined on ", paste(nm, collapse = ", "), " (",
-      paste(why, collapse = ", "), "): those axes report the '",
-      as.character(used[fell][1L]), "' read instead"))
+      "'", req, "' declined on ", paste(nmof(axes), collapse = ", "), " (",
+      paste(why, collapse = ", "), "). Those axes use '", method, "'."))
   }
   out
 }
@@ -1299,8 +1294,9 @@
   }
   dec <- jf$outer_grid_resolution_declined
   if (is.null(dec) || length(dec) != length(r)) {
-    dec <- setNames(rep(NA_character_, length(r)), nm)
+    dec <- rep(NA_character_, length(r))
   }
+  if (is.null(names(dec)) || identical(names(dec), "value")) names(dec) <- nm
   railed <- jf$outer_grid_railed_axes %||% character(0)
   # `resolved` is a claim about the WHOLE grid, so an axis that could not be
   # scored withholds it rather than being skipped over. A fit
@@ -1486,7 +1482,7 @@
     cells <- which(is.finite(lm) & !pruned & !.nested_converged_cells(jf, n))
   }
   if (!length(cells)) return(NULL)
-  w <- jf$weights
+  w <- jf[["weights"]]
   mass <- jf$nonconverged_mass
   if (is.null(mass) && length(w) == n) mass <- sum(w[cells], na.rm = TRUE)
   rs <- jf$nonconverged_resolve
@@ -1515,7 +1511,7 @@
 
 .tulpa_inner_skew_reliability <- function(fit) {
   jf <- if (!is.null(fit$joint_fit)) fit$joint_fit else fit
-  s <- .tulpa_inner_skew_summary(jf$inner_skew, jf$inner_skew_dropped %||% 0L)
+  s <- .tulpa_inner_skew_summary(jf[["inner_skew"]], jf$inner_skew_dropped %||% 0L)
   reason <- jf$inner_skew_declined %||% NA_character_
   arms   <- as.integer(jf$inner_skew_arms_declined %||% integer(0))
   # A fit that computed NOTHING still reports WHY, so an
@@ -1599,19 +1595,13 @@
 # backend that emits i.i.d. draws has an entry, as does each fitter that stamps
 # its own i.i.d. backend name.
 .NL_LAYERS <- c("outer", "inner")
+.NL_SCOPE <- list(title = "Nested-Laplace", layers = .NL_LAYERS,
+                  scope = "the outer hyperparameter-grid integration")
 .APPROX_SCOPE <- list(
-  nested_laplace = list(
-    title = "Nested-Laplace", layers = .NL_LAYERS,
-    scope = "the outer hyperparameter-grid integration"),
-  nested_laplace_joint = list(
-    title = "Nested-Laplace", layers = .NL_LAYERS,
-    scope = "the outer hyperparameter-grid integration"),
-  spatial_field_nested_laplace = list(
-    title = "Nested-Laplace", layers = .NL_LAYERS,
-    scope = "the outer hyperparameter-grid integration"),
-  temporal_field_nested_laplace = list(
-    title = "Nested-Laplace", layers = .NL_LAYERS,
-    scope = "the outer hyperparameter-grid integration"),
+  nested_laplace = .NL_SCOPE,
+  nested_laplace_joint = .NL_SCOPE,
+  spatial_field_nested_laplace = .NL_SCOPE,
+  temporal_field_nested_laplace = .NL_SCOPE,
   spde = list(
     title = "SPDE nested-Laplace", layers = .NL_LAYERS,
     scope = "the outer (range, sigma) integration"),
@@ -1795,9 +1785,9 @@
     attr(tab, "inner_skew_band")   <- inner$band
     attr(tab, "inner_skew_scored") <- inner$n_scored
     attr(tab, "inner_skew_probed") <- inner$n_probed
+    attr(tab, "inner_skew_arms_declined") <- inner$arms_declined
     if (!is.na(inner$declined)) {
       attr(tab, "inner_skew_declined")      <- inner$declined
-      attr(tab, "inner_skew_arms_declined") <- inner$arms_declined
       attr(tab, "inner_skew_declined_note") <-
         .inner_skew_decline_note(inner$declined, inner$arms_declined)
     }

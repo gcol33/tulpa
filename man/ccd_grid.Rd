@@ -76,9 +76,8 @@ scaled to lie on a sphere of radius \eqn{f_0}.
 }
 
 For \eqn{k \le 6} the factorial portion is the full \eqn{2^k}
-design. For \eqn{k \ge 7} a half-fraction (\eqn{q = 1}) using the
-defining word \eqn{x_1 \cdots x_k} keeps the point count reasonable
-while preserving Resolution V.
+design. Dimensions 7 through 12 use a half fraction. Larger designs
+use binary generators with no defining word of length four or less.
 
 Used by \code{\link[=tulpa_nested_laplace]{tulpa_nested_laplace()}} for higher-dimensional hyperparameter
 blocks. The standardised z-coordinates are mapped to physical

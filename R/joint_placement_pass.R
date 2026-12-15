@@ -191,8 +191,7 @@
     })
     names(lev) <- colnames(C)
     lev[[s$axis]] <- sort(unique(as.numeric(nodes)))
-    out <- .hp_logchol_from_coords(
-        as.matrix(expand.grid(lev, KEEP.OUT.ATTRS = FALSE)), design)
+    out <- .nl_covariance_design(lev, design)
     attr(out, "log_jac") <- NULL
     colnames(out) <- colnames(G)
     st$prior[[s$block]]$logchol_grid <- auto_grid(out)

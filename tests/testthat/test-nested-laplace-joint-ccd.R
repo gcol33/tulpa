@@ -473,3 +473,23 @@ test_that("a copy atom's design mass follows control$copy_atom_mass", {
     expect_equal(share(fit) / share(fit5), (0.2 / 0.8) / (0.5 / 0.5),
                  tolerance = 1e-10)
 })
+
+test_that("CCD weights include unequal dispersion cell widths", {
+    skip_on_cran()
+    sim <- .sim_joint_ccd(2024L, N = 800L, n_s = 40L)
+    sp  <- list(sim$responses$occ$spatial_idx, sim$responses$pos$spatial_idx)
+    blk <- .bym2_copy_block(sim$adj, c(0.3, 0.6, 1.0), c(0.3, 0.7, 0.9), sp)
+    phi_axis <- c(0.16, 0.18, 0.36)
+    fit <- tulpa_nested_laplace_joint(
+        sim$responses, list(blk),
+        copy = list(arm = "pos", block = 1L, alpha_grid = c(0.3, 0.7, 1.2)),
+        phi_grid = list(pos = phi_axis),
+        control = list(integration = "ccd", diagnose_k = FALSE, prune = FALSE,
+                       var_of_means_consistency = FALSE))
+    log_width <- .hyper_log_quad_weights(
+        fit$theta_grid[, "phi_pos", drop = FALSE], fit$outer_axis_specs)
+    expect_gt(diff(range(log_width)), 0)
+    expected <- tulpa_normalise_weights_safe(fit$log_marginal,
+        log_quad = rep(log(fit$dnode[1:15]), 3) + log_width)
+    expect_equal(fit$weights, expected)
+})

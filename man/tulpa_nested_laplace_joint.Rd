@@ -542,14 +542,10 @@ the screen keeps and then solves in full, so a depth above what the
 ranking needs makes screening cost more than the solves it avoids. Must
 be a single integer \verb{>= 1}.
 \item \code{fitted_var} (\code{TRUE}) -- also fill \code{fitted_eta_var}, the per-cell,
-per-observation predictive variance of the linear predictor. It is the
-WITHIN-cell spread a grid-mixture replicate is drawn with
-(\code{\link[=posterior_predict]{posterior_predict()}}); the per-cell predictor \code{fitted_eta} itself is
-stored either way. Computed by a per-cell solve sweep on top of the inner
-Newton, so a fit that will not be predicted from can decline it; the
-replicates of a fit run without it then carry the across-cell spread
-only. Read on a single-arm fit, which is the one that carries a single
-linear predictor to report.
+per-observation variance of the linear predictor on a single arm.
+Computing it requires an extra solve sweep. The fit keeps
+\code{fitted_eta} either way. Joint predictive draws use the latent
+precision independently of this setting.
 \item \code{x_init} (\code{NULL}) -- warm-start for the first grid point's inner solve.
 \item \code{verbose} (\code{FALSE}) -- when \code{TRUE}, announce the engaged outer integrator
 for a multi-block prior in one line at selection time (see \code{integration}),
@@ -624,17 +620,20 @@ symbolic-analysis and indirection overhead outweighs the fill-in saving.
 A model whose latent dimension cannot be determined resolves to dense.
 \item \code{integration} (\code{"auto"}) -- outer-grid node layout for a multi-block
 prior. A central composite design (CCD) integrates the hyperparameter
-posterior on \verb{1 + 2d + 2^d} nodes oriented by the Cholesky of the
-posterior covariance at the joint hyperparameter mode -- far fewer inner
-solves than the \code{d}-dimensional tensor product (\code{25} vs \code{81} at \code{d = 4}).
+posterior on a centre, axial points and factorial points oriented
+by the posterior covariance at the joint hyperparameter mode.
+Higher dimensions use a fractional factorial design (see \code{\link[=ccd_grid]{ccd_grid()}}).
 \code{"auto"} (the default) keeps the tensor grid -- placed from the outer
 mode and refined by the passes that add levels -- at \verb{<= 3} transformable
 axes, and at \verb{>= 4} while the declared tensor stays within 2048 cells;
 past that, where the tensor product's \code{k^d} blow-up bites, it uses the
 CCD. On a four-axis BYM2-copy + IID fit the CCD read the BYM2 mixing
 weight's 97.5\\% bound up to 18\\% short of a dense reference, the placed
-tensor within 8\\%. \code{"ccd"} lowers the CCD threshold to \verb{>= 3} axes; \code{"grid"} always forces the full tensor
-product. \code{"grid_adaptive"} is the low-dimensional companion to the CCD:
+tensor within 8\\%. \code{"ccd"} lowers the CCD threshold to \verb{>= 3} axes; \code{"grid"} requests the tensor
+product. The planner estimates storage from the axis lengths, row
+count and latent dimension before crossing blocks. For oversized
+grids with at least three axes it uses a CCD. When curvature cannot
+orient this design, its axial pairs span the declared ranges. \code{"grid_adaptive"} is the low-dimensional companion to the CCD:
 it seeds a coarse subsample of the SAME tensor lattice (latent block axes
 and phi axes together), floods outward from the posterior mode on the fine
 lattice, and evaluates only the cells within a log-density cutoff of the
@@ -649,7 +648,7 @@ an axis whose support is not safely transformable (a multi-output HSGP's
 cross-output \code{rho}), or a flat / ridged / degenerate outer mode-find or
 Hessian; an active \code{phi_grid} rides as a tensor axis crossed on top of the
 CCD.
-Single-block joint priors always use the tensor grid. The CCD mode-find
+A single covariance block can also use a CCD. The CCD mode-find
 runs cheap warm-started inner solves and does not write to the checkpoint
 file. Under \code{verbose = TRUE} the engaged integrator is announced in one
 line at selection time (e.g. \verb{outer integration: CCD (4 latent axes, 25 nodes)} or \verb{tensor grid (72 cells)}, or \verb{CCD declined -> tensor grid}),
@@ -850,7 +849,7 @@ inner-Laplace skewness diagnostic (\verb{$inner_skew}, gamma_3, Rue Martino
 & Chopin 2009 Sec 3.2.3) at the fitted MAP grid cell: one extra Newton
 solve via the same \code{kernel_fn} the outer diagnostic reuses, scoring
 every arm's fixed-effects coefficients by default (pass \code{skew_idx},
-1-based indices in the joint \verb{[arm1_beta | arm1_re | arm2_beta | ... | blocks]} latent layout -- see \verb{$arm_layout} -- to probe additional
+1-based indices in the joint \verb{[all arm betas | all arm random effects | blocks]} latent layout -- see \verb{$arm_layout} -- to probe additional
 indices). This is the complementary layer to \code{diagnose_k}: that scores
 the outer hyperparameter-grid integration around a FIXED inner
 Laplace, this scores whether that inner Gaussian approximation is
@@ -1018,9 +1017,8 @@ tensor outer grid's cell count, refused before any inner solve with the
 axes that produced the count. The count is the number of inner solves,
 so it includes an active \code{phi_grid}: 2500 latent cells crossed with 4
 dispersion values are 10000 cells. It bounds the dense tensor, including
-the one a declined \code{"grid_adaptive"} falls back to. Unset, a tensor of
-any size is solved, and one past 2048 cells is announced with a warning
-first.
+the one a declined \code{"grid_adaptive"} falls back to. The storage
+planner also applies when this ceiling is unset.
 \item \code{checkpoint} (\code{NULL}) -- grid-cell checkpoint/resume. Set
 \code{list(path = "fit.ckpt", resume = TRUE)} to make a killed or interrupted
 fit resumable: each completed outer-grid cell is appended to \code{path}, and
@@ -1066,8 +1064,8 @@ cell's own mode, offset and latent field included. Present on a
 single-arm fit, which is the one that has a single linear predictor to
 report; a cell that was pruned or whose block preparation failed reads
 \code{NA}. \code{fitted_eta_var} is its per-cell within-cell variance, present
-under \code{control$fitted_var} (the default). Together these are the
-per-cell Gaussian \code{\link[=posterior_predict]{posterior_predict()}} draws a replicate from.
+under \code{control$fitted_var} (the default). These marginal variances
+describe each row separately.
 \item \code{n_iter} -- inner Newton iterations per grid point.
 \item \code{arm_layout} -- list with per-arm \code{beta_start}, \code{re_start},
 spatial offset(s) and \code{n_x} for decoding modes.
@@ -1280,7 +1278,8 @@ construction off it, so a caller who asked for a moment rule and
 received a density grid reads the reason here rather than inferring it.
 \code{integration_declined} is \code{NA_character_} when nothing was declined, and
 otherwise one of \code{"axis_count"} (fewer transformable latent axes than the
-requested mode's threshold), \code{"unguessable_axis"} (a multi-output
+requested mode's threshold), \code{"axis_scale"} (a large design uses
+the declared axis ranges for scaling), \code{"unguessable_axis"} (a multi-output
 HSGP's cross-output \code{rho}), \code{"degenerate_axis"} (a single-valued
 axis), \code{"modefind_ridge"} / \code{"modefind_boundary"} /
 \code{"modefind_degenerate"} / \code{"modefind_failed"}, \code{"hessian_singular"},
@@ -1484,7 +1483,7 @@ mk_arm <- function(m, fam) {
   lin <- 0.2 + 0.5 * x + 0.8 * field[si]
   y <- if (fam == "binomial") rbinom(m, 1L, plogis(lin)) else lin + rnorm(m, 0, 0.5)
   list(y = as.numeric(y), n_trials = rep(1L, m), X = cbind(1, x),
-       spatial_idx = si, family = fam, phi = if (fam == "gaussian") 0.5 else 1)
+       spatial_idx = si, family = fam, phi = if (fam == "gaussian") 0.5^2 else 1)
 }
 prior <- list(type = "icar", n_spatial_units = S,
               adj_row_ptr = c(0L, cumsum(nn)), adj_col_idx = unlist(nb) - 1L,

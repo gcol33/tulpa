@@ -129,7 +129,7 @@
     out$refining_axis <- rep(integration, nrow(cells))
     out$weight_kind <- rep("importance", nrow(cells))
     out$theta_interval_read <- "sample"
-    out[.NL_PLACEMENT_FIELDS] <- res[.NL_PLACEMENT_FIELDS]
+    out <- .nl_carry_placement(out, res)
     .nl_attach_outer_integration(out, "outer quadrature")
 }
 
@@ -257,6 +257,16 @@
 .NL_PLACEMENT_FIELDS <- c(
     "outer_grid_placement", "outer_grid_axis_declined", "outer_grid_moved_axes",
     "outer_grid_recenter_clamped", "outer_grid_recenter_declined",
+    "outer_grid_recenter_axes", "outer_grid_recenter_attempts",
+    "outer_grid_recenter_sd_clamp", "outer_grid_recenter_sd_raw",
+    "outer_grid_recenter_sd_used", "outer_grid_prior_added",
+    "outer_grid_prior_declined", "outer_grid_pilot", "outer_grid_pilot_declined",
     "outer_mode_u", "outer_mode_cov_u", "outer_mode_axis_tags",
     "outer_mode_axis_names", "outer_mode_status", "outer_mode_rounds",
     "outer_mode_evals")
+
+.nl_carry_placement <- function(out, placed) {
+    fields <- intersect(names(placed), .NL_PLACEMENT_FIELDS)
+    out[fields] <- placed[fields]
+    out
+}

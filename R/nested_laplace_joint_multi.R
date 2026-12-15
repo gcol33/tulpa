@@ -156,6 +156,8 @@
                             KEEP.OUT.ATTRS = FALSE)
         grid <- cbind(bg[idx$b, , drop = FALSE], alpha = ag[idx$a])
         colnames(grid) <- c(colnames(bg), "alpha")
+        if (!is.null(attr(bg, "tensor_cells")))
+            attr(grid, "tensor_cells") <- attr(bg, "tensor_cells") * length(ag)
         return(list(grid = as.matrix(grid), names = colnames(grid),
                     prepared = base$prepared))
     }
@@ -310,6 +312,12 @@
         p, c("axis", if (projected) "projected" else "joint"), block_index)
     arm_n_obs <- if (is.null(arms)) NULL
                  else vapply(arms, function(a) length(a$y), integer(1))
+    if (type %in% c("spde", "hsgp", "hsgp_mo") && !is.null(arm_n_obs) &&
+        (!.valid_integer_vector(p$n_obs_per_arm) ||
+         !identical(unname(as.integer(p$n_obs_per_arm)), unname(arm_n_obs)))) {
+        stop("Block ", block_index, ": n_obs_per_arm must match the response row counts.",
+             call. = FALSE)
+    }
     if (type %in% .NL_PROJECTABLE_AREAL) {
         spatial_idx <- if (!projected)
             .multi_block_per_arm_idx(p$spatial_idx, n_arms, block_index,
@@ -1719,9 +1727,14 @@
 
     # The declared tensor's size in inner solves: its latent cells crossed with
     # every active dispersion axis.
-    n_tensor <- prod(vapply(block_grids, nrow, integer(1))) *
-        prod(lengths(if (has_phi) phi_axes[lengths(phi_axes) > 0L]))
-    ccd_requested <- .joint_ccd_engage(integration, d_axes, n_tensor)
+    block_sizes <- vapply(block_grids, function(g)
+        attr(g, "tensor_cells") %||% nrow(g), numeric(1))
+    design_plan <- .nl_design_plan(
+        c(block_sizes, lengths(phi_axes)[lengths(phi_axes) > 0L]), d_axes,
+        n_obs = if (n_arms == 1L) arm_n_obs[[1L]] else 0, n_latent = fb_layout$n_x)
+    n_tensor <- design_plan$cells
+    compact <- design_plan$compact || any(block_sizes != vapply(block_grids, nrow, 0))
+    ccd_requested <- compact || .joint_ccd_engage(integration, d_axes, n_tensor)
     # Why a CCD the caller asked for did not run. NA when
     # nothing was declined, so `fit$integration == "grid"` is never the only
     # trace of a request the engine turned down. An explicit
@@ -1797,7 +1810,16 @@
         ccd <- .joint_ccd_grid(axis_names, axis_offsets, prepared, axis_values,
                                eval_logpost, verbose = verbose,
                                set_warm = set_warm,
-                               atom_mass = copy_atom_mass)
+                               atom_mass = copy_atom_mass,
+                               n_tensor_cells = if (compact) n_tensor)
+        if (compact && is.null(ccd$grid)) {
+            ccd <- .joint_ccd_grid(axis_names, axis_offsets, prepared, axis_values,
+                                   eval_logpost, atom_mass = copy_atom_mass,
+                                   n_tensor_cells = n_tensor, axial_scale = TRUE)
+            if (is.null(ccd$grid))
+                stop("Cannot place a joint design on these axes: ", ccd$declined)
+            integration_declined <- "axis_scale"
+        }
         ccd_cost <- ccd[c("modefind_evals", "modefind_budget",
                           "modefind_rounds", "modefind_seconds")]
         if (is.null(ccd$grid)) {
@@ -1960,11 +1982,8 @@
     # phi_grid (per-arm dispersion overrides on the outer grid): each phi axis
     # varies independently of the latent-block grid, so it forms a Cartesian
     # product with the latent grid -- the dense tensor or the CCD design alike
-    #. On the CCD path the per-node design weights `dnode`
-    # are replicated across the phi cells so each (latent node, phi cell) keeps
-    # the latent node's quadrature weight; phi rides as a uniform tensor axis,
-    # exactly as on the dense path. A phi axis tied to a latent-block axis is
-    # not expressible here; fold it into the relevant block's own axis grid.
+    # Each CCD node is crossed with each dispersion cell, whose width
+    # supplies the dispersion part of the node's integration measure.
     if (has_phi && !use_adaptive) {
         crossed    <- .joint_multi_cross_phi(joint_grid, phi_axes, axis_names)
         joint_grid <- crossed$grid
@@ -2025,16 +2044,23 @@
         joint_grid, fn_sigma, fn_alpha, fn_phi, blocks = prepared,
         families = hp_families, copy_atom_mass = copy_atom_mass,
         hyperprior = hyperprior, declared = hp_declared)
-    screen_offset <- if (as.numeric(prune_tol) > 0)
-        .nl_screen_log_offset(joint_grid, list(hp_base),
-                              specs = .joint_multi_measure_specs(
-                                  joint_grid, hp_base$axes, joint_grid,
-                                  axis_offsets, B, fn_sigma, fn_alpha, fn_phi,
-                                  copy_slab, copy_atom_mass,
-                                  logchol = hp_declared$logchol,
-                                  axis_support = hp_base$support,
-                                  blocks = prepared))
-
+    screen_specs <- if (prune_tol > 0 || (has_phi && use_ccd))
+        .joint_multi_measure_specs(
+            joint_grid, hp_base$axes, joint_grid,
+            axis_offsets, B, fn_sigma, fn_alpha, fn_phi,
+            copy_slab, copy_atom_mass,
+            logchol = hp_declared$logchol,
+            axis_support = hp_base$support,
+            blocks = prepared)
+    if (has_phi && use_ccd) {
+        dispersion <- joint_grid[, startsWith(colnames(joint_grid), "phi_"), drop = FALSE]
+        log_width <- .hyper_log_quad_weights(dispersion, screen_specs)
+        dnode <- dnode * exp(log_width - max(log_width))
+    }
+    screen_offset <- if (prune_tol > 0) {
+        if (use_ccd) hp_base$lp + log(dnode)
+        else .nl_screen_log_offset(joint_grid, list(hp_base), specs = screen_specs)
+    }
     # A placement pilot's detecting grid is read off the screen alone
     # (`.nl_pilot_control()`); the full-grid fallback below never is.
     pilot_screen <- isTRUE(getOption("tulpa.nl_pilot_screen", FALSE))
@@ -2093,10 +2119,8 @@
     # The per-cell lists the kernel returns, spliced with the grid so every
     # per-cell read (fixed-effect retention, stored precision and its soft
     # pins) indexes the refined cells.
-    lccd_lists <- c("cov_block_per_grid", "Q_csc_p_per_grid",
-                    "Q_csc_i_per_grid", "Q_csc_x_per_grid",
-                    "Q_soft_D_per_grid", "inner_mean_shift",
-                    "inner_mean_shift_declined")
+    lccd_lists <- setdiff(vapply(.JOINT_CELL_FIELDS, function(f) f$res, character(1)),
+                          "modes")
     if (!is.null(local_ccd) && !use_ccd && !use_adaptive && !use_design &&
         !has_phi && .joint_local_ccd_engage(d_axes)) {
         lc <- if (is.list(local_ccd)) local_ccd else list()
@@ -2110,7 +2134,7 @@
                 xi <- if (!is.null(warm) && length(warm) && all(is.finite(warm)))
                     as.numeric(warm) else x_init
                 r <- .joint_with_quiet_opts(call_kernel(
-                    theta_mat, x_init = xi,
+                    theta_mat, x_init = xi, store_Q = store_Q,
                     fixed_block = TRUE,
                     n_threads_outer = n_threads_outer))
                 list(log_marginal = .joint_multi_add_hp(
@@ -2142,15 +2166,6 @@
                 # stored precisions aligned with the weights they are
                 # integrated against.
                 res[names(ref$cell_lists)] <- ref$cell_lists
-                # The per-cell linear predictor is not carried either, and
-                # unlike the precision it is not gated: it still indexes the
-                # grid the fit had BEFORE this pass. Dropped rather than read
-                # against the new cells, so the grid-mixture predictive read
-                # falls back to the fit's coefficients instead of drawing from
-                # cells that are no longer the fit's (gcol33/tulpa#850).
-                res$fitted_eta       <- NULL
-                res$fitted_eta_var   <- NULL
-                res$fitted_eta_shift <- NULL
             }
         }
         tm$mark("grid")
@@ -2414,7 +2429,7 @@
         res, prepared, axis_offsets, joint_grid,
         int_weights = if (is_design_weighted) res$weights else NULL,
         support = prov$read, within = within_cell)
-    res$arm_layout    <- .joint_multi_layout(arms, prepared)
+    res$arm_layout    <- fb_layout
     res$blocks        <- prepared
     res$prior         <- prior_list
     res$responses     <- responses
@@ -2473,13 +2488,10 @@
     }
     res <- .nlj_inner_skew_at_theta(res, skew_probe, skew_idx,
                                     compute = diagnose_skew)
-    fixed <- .joint_fixed_layout(responses)
+    fixed <- fixed_layout
     res <- .nl_skew_correction_attach(res, fixed$n_fixed, skew_correct)
     res <- .nlj_mean_shift_cells(res, skew_correct)
     tm$mark("diagnostics")
-    # Per-cell fixed-effect mode + precision for the grid marginalization.
-    # Local-CCD refinement invalidates the stored cells, so a fit it engaged on
-    # records that reason instead.
     res <- .joint_attach_basis_block_cov(res, fixed$n_fixed, fixed_block_extra)
     # The subspace-debias coupling closure reads the modal cell's joint
     # precision.
@@ -2487,6 +2499,10 @@
         res, fixed$n_fixed, keep_grid_hessians,
         keep_joint = !is.null(subspace_debias) &&
             !identical(subspace_debias$closure, FALSE))
+    remoments <- function(r) .joint_posterior_moments_multi(
+        r, prepared, axis_offsets, joint_grid,
+        int_weights = if (is_design_weighted) r$weights else NULL,
+        support = prov$read, within = within_cell)
     # Subspace debias, over the settled grid, through the
     # same `call_kernel` the skew probe and the Pareto-k batch re-dispatch with.
     res <- .nl_subspace_debias_attach(
@@ -2497,10 +2513,7 @@
                                                         arm_names),
             debias = req)),
         p_fixed = fixed$n_fixed, beta_names = fixed$names,
-        remoments = function(r) .joint_posterior_moments_multi(
-            r, prepared, axis_offsets, joint_grid,
-            int_weights = if (is_design_weighted) r$weights else NULL,
-            support = prov$read, within = within_cell))
+        remoments = remoments)
     # Corrected integrated Laplace, over the same settled
     # grid and through the same `call_kernel`.
     res <- .nl_cila_attach(
@@ -2511,13 +2524,7 @@
                                                         arm_names),
             cila = req)),
         p_fixed = fixed$n_fixed, beta_names = fixed$names,
-        remoments = function(r) {
-            r <- .joint_posterior_moments_multi(
-                r, prepared, axis_offsets, joint_grid,
-                int_weights = if (is_design_weighted) r$weights else NULL,
-                support = prov$read, within = within_cell)
-            r
-        })
+        remoments = remoments)
     res$timing <- tm$timing()
     res <- .joint_attach_diagnose_cost(res, diagnose_k, diagnose_draws)
     res$n_quad <- as.integer(n_quad)
@@ -2688,6 +2695,7 @@
     arm_names <- names(responses) %||% paste0("arm", seq_along(responses))
     nm <- unlist(lapply(seq_along(responses), function(k) {
         X  <- responses[[k]]$X
+        if (!ncol(X)) return(character())
         cn <- colnames(X) %||% paste0("beta", seq_len(ncol(X)))
         cn[!nzchar(cn)] <- paste0("beta", which(!nzchar(cn)))
         paste(arm_names[k], cn, sep = ".")
@@ -2768,7 +2776,8 @@
                    prepared[[b]]$n_latent        %||%
                    prepared[[b]]$n_mesh          %||%
                    prepared[[b]]$m_total         %||% 0L
-        n_units <- as.integer(n_units)
+        n_units <- if (type %in% .NL_PROJECTABLE_TEMPORAL)
+            .nl_single_block_width(prepared[[b]]) else as.integer(n_units)
         if (type == "hsgp" && !identical(prepared[[b]]$observation_space, FALSE)) {
             train <- prepared[[b]]$training_phi %||% prepared[[b]]$phi
             n_units <- min(n_units, sum(vapply(train, nrow, integer(1))))

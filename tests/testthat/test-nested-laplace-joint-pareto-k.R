@@ -963,3 +963,16 @@ test_that("the outer k-hat target is the density the grid integrates, copy slab 
     # The same read on alpha alone: no trend left along the copy scale.
     expect_lt(abs(stats::coef(stats::lm(gap ~ tg[keep, "b1.alpha"]))[2]), 0.02)
 })
+
+test_that("successive precision rounds preserve the automatic tail fraction", {
+    ctrl <- list(k_samples = 500L)
+    for (size in c(1000L, 2000L, 4000L)) {
+        fit <- list(diagnose_draws = ctrl$k_samples,
+                    pareto_k_tail_points = as.integer(0.136 * ctrl$k_samples))
+        ctrl <- tulpa:::.joint_increase_draws(ctrl, fit, NULL)
+        expect_equal(ctrl$k_samples, size)
+        expect_equal(ctrl$k_tail_points / ctrl$k_samples, 0.136)
+    }
+    ctrl$k_tail_points <- 42L
+    expect_identical(tulpa:::.joint_increase_draws(ctrl, fit, 42L)$k_tail_points, 42L)
+})

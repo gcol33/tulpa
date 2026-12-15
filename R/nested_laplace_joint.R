@@ -521,14 +521,10 @@
 #'     ranking needs makes screening cost more than the solves it avoids. Must
 #'     be a single integer `>= 1`.
 #'   * `fitted_var` (`TRUE`) -- also fill `fitted_eta_var`, the per-cell,
-#'     per-observation predictive variance of the linear predictor. It is the
-#'     WITHIN-cell spread a grid-mixture replicate is drawn with
-#'     ([posterior_predict()]); the per-cell predictor `fitted_eta` itself is
-#'     stored either way. Computed by a per-cell solve sweep on top of the inner
-#'     Newton, so a fit that will not be predicted from can decline it; the
-#'     replicates of a fit run without it then carry the across-cell spread
-#'     only. Read on a single-arm fit, which is the one that carries a single
-#'     linear predictor to report.
+#'     per-observation variance of the linear predictor on a single arm.
+#'     Computing it requires an extra solve sweep. The fit keeps
+#'     `fitted_eta` either way. Joint predictive draws use the latent
+#'     precision independently of this setting.
 #'   * `x_init` (`NULL`) -- warm-start for the first grid point's inner solve.
 #'   * `verbose` (`FALSE`) -- when `TRUE`, announce the engaged outer integrator
 #'     for a multi-block prior in one line at selection time (see `integration`),
@@ -604,17 +600,20 @@
 #'     A model whose latent dimension cannot be determined resolves to dense.
 #'   * `integration` (`"auto"`) -- outer-grid node layout for a multi-block
 #'     prior. A central composite design (CCD) integrates the hyperparameter
-#'     posterior on `1 + 2d + 2^d` nodes oriented by the Cholesky of the
-#'     posterior covariance at the joint hyperparameter mode -- far fewer inner
-#'     solves than the `d`-dimensional tensor product (`25` vs `81` at `d = 4`).
+#'     posterior on a centre, axial points and factorial points oriented
+#'     by the posterior covariance at the joint hyperparameter mode.
+#'     Higher dimensions use a fractional factorial design (see [ccd_grid()]).
 #'     `"auto"` (the default) keeps the tensor grid -- placed from the outer
 #'     mode and refined by the passes that add levels -- at `<= 3` transformable
 #'     axes, and at `>= 4` while the declared tensor stays within 2048 cells;
 #'     past that, where the tensor product's `k^d` blow-up bites, it uses the
 #'     CCD. On a four-axis BYM2-copy + IID fit the CCD read the BYM2 mixing
 #'     weight's 97.5\% bound up to 18\% short of a dense reference, the placed
-#'     tensor within 8\%. `"ccd"` lowers the CCD threshold to `>= 3` axes; `"grid"` always forces the full tensor
-#'     product. `"grid_adaptive"` is the low-dimensional companion to the CCD:
+#'     tensor within 8\%. `"ccd"` lowers the CCD threshold to `>= 3` axes; `"grid"` requests the tensor
+#'     product. The planner estimates storage from the axis lengths, row
+#'     count and latent dimension before crossing blocks. For oversized
+#'     grids with at least three axes it uses a CCD. When curvature cannot
+#'     orient this design, its axial pairs span the declared ranges. `"grid_adaptive"` is the low-dimensional companion to the CCD:
 #'     it seeds a coarse subsample of the SAME tensor lattice (latent block axes
 #'     and phi axes together), floods outward from the posterior mode on the fine
 #'     lattice, and evaluates only the cells within a log-density cutoff of the
@@ -629,7 +628,7 @@
 #'     cross-output `rho`), or a flat / ridged / degenerate outer mode-find or
 #'     Hessian; an active `phi_grid` rides as a tensor axis crossed on top of the
 #'     CCD.
-#'     Single-block joint priors always use the tensor grid. The CCD mode-find
+#'     A single covariance block can also use a CCD. The CCD mode-find
 #'     runs cheap warm-started inner solves and does not write to the checkpoint
 #'     file. Under `verbose = TRUE` the engaged integrator is announced in one
 #'     line at selection time (e.g. `outer integration: CCD (4 latent axes, 25
@@ -831,7 +830,7 @@
 #'     & Chopin 2009 Sec 3.2.3) at the fitted MAP grid cell: one extra Newton
 #'     solve via the same `kernel_fn` the outer diagnostic reuses, scoring
 #'     every arm's fixed-effects coefficients by default (pass `skew_idx`,
-#'     1-based indices in the joint `[arm1_beta | arm1_re | arm2_beta | ... |
+#'     1-based indices in the joint `[all arm betas | all arm random effects |
 #'     blocks]` latent layout -- see `$arm_layout` -- to probe additional
 #'     indices). This is the complementary layer to `diagnose_k`: that scores
 #'     the outer hyperparameter-grid integration around a FIXED inner
@@ -1001,9 +1000,8 @@
 #'     axes that produced the count. The count is the number of inner solves,
 #'     so it includes an active `phi_grid`: 2500 latent cells crossed with 4
 #'     dispersion values are 10000 cells. It bounds the dense tensor, including
-#'     the one a declined `"grid_adaptive"` falls back to. Unset, a tensor of
-#'     any size is solved, and one past 2048 cells is announced with a warning
-#'     first.
+#'     the one a declined `"grid_adaptive"` falls back to. The storage
+#'     planner also applies when this ceiling is unset.
 #'   * `checkpoint` (`NULL`) -- grid-cell checkpoint/resume. Set
 #'     `list(path = "fit.ckpt", resume = TRUE)` to make a killed or interrupted
 #'     fit resumable: each completed outer-grid cell is appended to `path`, and
@@ -1047,8 +1045,8 @@
 #'      single-arm fit, which is the one that has a single linear predictor to
 #'      report; a cell that was pruned or whose block preparation failed reads
 #'      `NA`. `fitted_eta_var` is its per-cell within-cell variance, present
-#'      under `control$fitted_var` (the default). Together these are the
-#'      per-cell Gaussian [posterior_predict()] draws a replicate from.
+#'      under `control$fitted_var` (the default). These marginal variances
+#'      describe each row separately.
 #'   * `n_iter` -- inner Newton iterations per grid point.
 #'   * `arm_layout` -- list with per-arm `beta_start`, `re_start`,
 #'      spatial offset(s) and `n_x` for decoding modes.
@@ -1262,7 +1260,8 @@
 #'      received a density grid reads the reason here rather than inferring it.
 #'      `integration_declined` is `NA_character_` when nothing was declined, and
 #'      otherwise one of `"axis_count"` (fewer transformable latent axes than the
-#'      requested mode's threshold), `"unguessable_axis"` (a multi-output
+#'      requested mode's threshold), `"axis_scale"` (a large design uses
+#'      the declared axis ranges for scaling), `"unguessable_axis"` (a multi-output
 #'      HSGP's cross-output `rho`), `"degenerate_axis"` (a single-valued
 #'      axis), `"modefind_ridge"` / `"modefind_boundary"` /
 #'      `"modefind_degenerate"` / `"modefind_failed"`, `"hessian_singular"`,
@@ -1424,7 +1423,7 @@
 #'   lin <- 0.2 + 0.5 * x + 0.8 * field[si]
 #'   y <- if (fam == "binomial") rbinom(m, 1L, plogis(lin)) else lin + rnorm(m, 0, 0.5)
 #'   list(y = as.numeric(y), n_trials = rep(1L, m), X = cbind(1, x),
-#'        spatial_idx = si, family = fam, phi = if (fam == "gaussian") 0.5 else 1)
+#'        spatial_idx = si, family = fam, phi = if (fam == "gaussian") 0.5^2 else 1)
 #' }
 #' prior <- list(type = "icar", n_spatial_units = S,
 #'               adj_row_ptr = c(0L, cumsum(nn)), adj_col_idx = unlist(nb) - 1L,
@@ -1495,7 +1494,7 @@ tulpa_nested_laplace_joint <- function(responses,
     k_quality <- control$k_quality %||% "report"
     if (!is.character(k_quality) || length(k_quality) != 1L ||
         !k_quality %in% c("none", "report", "ok", "good")) {
-        stop("`control$k_quality` must be one of \"none\", \"report\", \"ok\", \"good\".",
+        stop("`control$k_quality` must be one of 'none', 'report', 'ok', 'good'.",
              call. = FALSE)
     }
     k_refine <- control$k_refine %||% "grid"
@@ -1504,8 +1503,7 @@ tulpa_nested_laplace_joint <- function(responses,
         stop("`control$k_refine` must be \"none\", \"grid\", or \"ccd\".", call. = FALSE)
     }
     k_max_rounds <- control$k_max_rounds %||% 2L
-    if (length(k_max_rounds) != 1L || is.na(k_max_rounds) ||
-        k_max_rounds != round(k_max_rounds) || k_max_rounds < 0L) {
+    if (length(k_max_rounds) != 1L || !.valid_integer_vector(k_max_rounds, 0L)) {
         stop("`control$k_max_rounds` must be a single integer >= 0.", call. = FALSE)
     }
     k_max_rounds <- as.integer(k_max_rounds)
@@ -1781,7 +1779,7 @@ tulpa_nested_laplace_joint <- function(responses,
             final$integration <- design
             fit_state(state, final)
         })
-        res[.NL_PLACEMENT_FIELDS] <- placed[.NL_PLACEMENT_FIELDS]
+        res <- .nl_carry_placement(res, placed)
         res$k_quality_rounds <- 0L
     }
     res$k_quality_k_trace    <- res$pareto_k
@@ -1871,17 +1869,7 @@ tulpa_nested_laplace_joint <- function(responses,
                 # seed spread narrowing. The fraction is at most 1/5 by
                 # construction, so this never trips the 20% cap warning.
                 n_draws_r <- n_draws_r + 1L
-                k_prev <- as.integer(res$diagnose_draws %||% .nl_diag("k_samples"))
-                k_next <- as.integer(ceiling(
-                    .nl_diag("k_precision_growth") * k_prev))
-                tp_prev <- res$pareto_k_tail_points
-                if (is.null(ctrl$k_tail_points) && length(tp_prev) == 1L &&
-                    is.finite(tp_prev) && k_prev > 0L) {
-                    ctrl$k_tail_points <- max(
-                        .PSIS_MIN_EVAL,
-                        as.integer(floor(k_next * (tp_prev / k_prev))))
-                }
-                ctrl$k_samples <- k_next
+                ctrl <- .joint_increase_draws(ctrl, res, control$k_tail_points)
             } else {
                 passes <- passes + 1L
                 if (is_ccd_refine) {
@@ -1893,10 +1881,9 @@ tulpa_nested_laplace_joint <- function(responses,
                     ctrl$adaptive_grid_max_passes <- passes
                 }
             }
-            res <- attach_q(.tulpa_nl_joint_once(responses, prior, copy, phi_grid,
-                                                 prior_sigma, prior_alpha, prior_phi,
-                                                 cell_coupling, ctrl,
-                                                 hyperprior = hyperprior))
+            previous <- res
+            res <- fit_state(state, ctrl)
+            res <- .nl_carry_placement(res, previous)
             res$k_quality_rounds <- round
             k_trace <- c(k_trace, res$pareto_k)
             if (!isTRUE(res$k_quality_reached) && !draws_round &&
@@ -1928,7 +1915,8 @@ tulpa_nested_laplace_joint <- function(responses,
                 break
             }
         }
-        if (!isTRUE(res$k_quality_reached) && round >= k_max_rounds) {
+        if (!isTRUE(res$k_quality_reached) && round >= k_max_rounds &&
+            !(exhausted && identical(res$k_quality_miss, "resolution"))) {
             # Name what the budget was actually spent on, so a caller raising
             # k_max_rounds knows which lever the extra rounds will pull.
             rung <- if (is_ccd_refine) "local-CCD-refinement" else "grid-refinement"
@@ -2095,13 +2083,7 @@ tulpa_nested_laplace_joint <- function(responses,
                                  grid_auto = logical(0), field_marginals = FALSE,
                                  design_seed = NULL) {
     tm <- .tulpa_timer()
-    # Resolve and validate the cell-coupling spec name against the C++
-    # registry (separable default is auto-registered on first touch). The
-    # resolved spec is held on the result but not yet routed through the
-    # inner-Newton scatter -- the per-cell branch in
-    # scatter_arm_obs_joint_multi[_sparse] lands with Layer B of Change 2.
-    # In Layer A the default sentinel ("separable", arm_ids() empty) keeps
-    # every existing joint fit on the per-obs path with no behavioural change.
+    # Resolve the per-cell likelihood before preparing the response arms.
     if (!is.character(cell_coupling) || length(cell_coupling) != 1L ||
         is.na(cell_coupling) || !nzchar(cell_coupling)) {
         stop("`cell_coupling` must be a single non-empty character string ",
@@ -2175,7 +2157,7 @@ tulpa_nested_laplace_joint <- function(responses,
       }
       store_Q <- FALSE
     }
-    adaptive_grid             <- control$adaptive_grid %||% FALSE
+    adaptive_grid             <- control[["adaptive_grid"]] %||% FALSE
     adaptive_grid_edge_thresh <- control$adaptive_grid_edge_thresh %||% 0.02
     adaptive_grid_max_passes  <- control$adaptive_grid_max_passes %||% 1L
     axis_refine               <- control$axis_refine
@@ -2223,11 +2205,6 @@ tulpa_nested_laplace_joint <- function(responses,
     # the multi-round escalation live in the front-door wrapper
     # tulpa_nested_laplace_joint(), which drives this single-fit engine.
     k_quality                 <- control$k_quality %||% "report"
-    if (!is.character(k_quality) || length(k_quality) != 1L ||
-        !k_quality %in% c("none", "report", "ok", "good")) {
-        stop("`control$k_quality` must be one of \"none\", \"report\", \"ok\", \"good\".",
-             call. = FALSE)
-    }
     diagnose_k_raw            <- control$diagnose_k %||% TRUE
     pareto_k_by_arm           <- identical(diagnose_k_raw, "by_arm")
     diagnose_k                <- (pareto_k_by_arm || isTRUE(diagnose_k_raw)) &&
@@ -2238,8 +2215,7 @@ tulpa_nested_laplace_joint <- function(responses,
     # tighter k needs MORE actual tail ratios, i.e. a larger `k_samples`.
     diagnose_draws_user       <- control$k_samples
     diagnose_draws            <- diagnose_draws_user %||% .nl_diag("k_samples")
-    if (length(diagnose_draws) != 1L || is.na(diagnose_draws) ||
-        diagnose_draws != round(diagnose_draws) || diagnose_draws < 1L) {
+    if (length(diagnose_draws) != 1L || !.valid_integer_vector(diagnose_draws, 1L)) {
         stop("`control$k_samples` must be a single integer >= 1.", call. = FALSE)
     }
     diagnose_draws            <- as.integer(diagnose_draws)
@@ -2270,15 +2246,13 @@ tulpa_nested_laplace_joint <- function(responses,
     # sample-size-dependent boundaries c(0.5, min(1 - 1/log10(S), 0.7)) at the
     # realised draw count S.
     k_bootstrap               <- control$k_bootstrap %||% .nl_diag("k_bootstrap")
-    if (length(k_bootstrap) != 1L || is.na(k_bootstrap) ||
-        k_bootstrap != round(k_bootstrap) || k_bootstrap < 0L) {
+    if (length(k_bootstrap) != 1L || !.valid_integer_vector(k_bootstrap, 0L)) {
         stop("`control$k_bootstrap` must be a single integer >= 0.", call. = FALSE)
     }
     k_bootstrap               <- as.integer(k_bootstrap)
     k_tail_points             <- control$k_tail_points
     if (!is.null(k_tail_points)) {
-        k_tail_points <- suppressWarnings(as.integer(k_tail_points))
-        if (length(k_tail_points) != 1L || is.na(k_tail_points) || k_tail_points < 1L) {
+        if (length(k_tail_points) != 1L || !.valid_integer_vector(k_tail_points, 1L)) {
             stop("`control$k_tail_points` must be a single positive integer, or NULL.",
                  call. = FALSE)
         }
@@ -2296,11 +2270,7 @@ tulpa_nested_laplace_joint <- function(responses,
     # (one extra Newton solve via kernel_fn, not an importance batch). Default
     # probe scope is every arm's fixed-effects coefficients (see
     # .nlj_inner_skew_at_theta()); pass `control$skew_idx` (1-based, in the
-    # joint [arm1_beta | arm1_re | arm2_beta | ... | blocks] latent layout,
-    # see res$arm_layout) to probe additional indices. Declines to NA for a
-    # genuinely coupled arm (a non-"separable" cell_coupling): the coupled
-    # arm's per-obs likelihood is not what is being scored (see
-    # build_joint_curvature3_fns), so this is honest, not a gap.
+    # joint latent layout). Coupled arms use the cell Hessian contraction.
     diagnose_skew              <- isTRUE(control$diagnose_skew %||% TRUE)
     skew_idx                   <- control$skew_idx
     skew_correct               <- isTRUE(control$skew_correct %||%
@@ -2312,12 +2282,7 @@ tulpa_nested_laplace_joint <- function(responses,
     # >= 4 transformable axes past the dense-grid cap (`.joint_ccd_engage()`),
     # and the placed tensor grid otherwise (a ridged posterior integrates more
     # reliably on it).
-    # "ccd" lowers the threshold to >= 3 axes; "grid" always forces the tensor
-    # product. The CCD auto-falls back to the tensor grid for an unguessable axis
-    # (an hsgp_mo cross-output rho), a flat / ridged outer posterior, or a
-    # degenerate mode-find; an active phi grid rides as a
-    # tensor axis crossed on top of the CCD. Single-block joint
-    # backends always use the tensor grid (CCD applies to the multi-block path).
+    # The storage estimate also applies to a single covariance block.
     integration               <- match.arg(control$integration %||% "auto",
                                             c("auto", "ccd", "grid",
                                               "grid_adaptive",
@@ -2353,9 +2318,8 @@ tulpa_nested_laplace_joint <- function(responses,
     # mode-pass Hessian (log_det / SEs) is always fresh. Applies to the sparse
     # joint path (large fields, LM curvature); the dense small-n_x path
     # re-factorizes cheaply and ignores it. Default 1 = re-factorize every step.
-    inner_refresh             <- as.integer(control$inner_refresh %||% 1L)
-    if (length(inner_refresh) != 1L || is.na(inner_refresh) ||
-        inner_refresh < 1L) {
+    inner_refresh             <- control$inner_refresh %||% 1L
+    if (length(inner_refresh) != 1L || !.valid_integer_vector(inner_refresh, 1L)) {
         stop("`control$inner_refresh` must be a single integer >= 1.",
              call. = FALSE)
     }
@@ -2446,10 +2410,7 @@ tulpa_nested_laplace_joint <- function(responses,
         tulpa.nl_pilot_screen = isTRUE(control$pilot_screen))
     on.exit(options(.op_pilot_screen), add = TRUE)
 
-    # The per-row predictive variance of the linear predictor rides the same
-    # transport. It is what a grid-mixture replicate draws its WITHIN-cell
-    # spread from (`posterior_predict()`), and a real per-cell solve sweep, so
-    # a fit that will not be predicted from can decline it.
+    # Marginal predictor summaries use the per-row conditional variances.
     .op_fitted_var <- options(
         tulpa.nl_fitted_var = isTRUE(control$fitted_var %||% TRUE))
     on.exit(options(.op_fitted_var), add = TRUE)
@@ -2517,10 +2478,7 @@ tulpa_nested_laplace_joint <- function(responses,
 # arms k, generalizing the single-arm default (probe 1:p_fixed) to "every arm's
 # beta", the direct multi-arm analogue.
 #
-# A coupled arm (cell_coupling != "separable" on that arm) has no per-obs
-# oracle to score (build_joint_curvature3_fns excludes it, see
-# laplace_newton_joint.h) -- its indices come back NaN, not a silently wrong
-# 0. `probe(theta_mat, warm, probe_idx)` re-runs the driver's own kernel at
+# Coupled arms use the cell's third derivatives. The probe evaluates
 # the one-row cell `theta_mat`, warm-started from the modal mode `warm` (NULL
 # when none was kept), with `compute_skew = TRUE` at `probe_idx`, handing the
 # probed cell's per-arm dispersions.
@@ -2658,4 +2616,19 @@ tulpa_nested_laplace_joint <- function(responses,
                  checkpoint_path   = checkpoint_path,
                  screen_iters      = as.integer(si),
                  compute_fitted_var = .nl_want_fitted_var())))
+}
+
+# Preserve the fitted tail fraction across successive increases in precision.
+.joint_increase_draws <- function(ctrl, res, explicit_tail) {
+    n <- res$diagnose_draws
+    size <- ceiling(.nl_diag("k_precision_growth") * n)
+    if (!.valid_integer_vector(size, 1L)) {
+        stop("The diagnostic draw budget exceeds the integer range.", call. = FALSE)
+    }
+    tail <- res$pareto_k_tail_points
+    if (is.null(explicit_tail) && length(tail) == 1L && is.finite(tail)) {
+        ctrl$k_tail_points <- max(.PSIS_MIN_EVAL, as.integer(floor(size * tail / n)))
+    }
+    ctrl$k_samples <- as.integer(size)
+    ctrl
 }

@@ -1386,3 +1386,11 @@ test_that("the per-axis decline tally is carried on both sides of the gate", {
   expect_identical(nrow(off$info$bary_axis_reasons),
                    length(off$info$bary_shift))
 })
+
+test_that("local refinement keeps the diagnostics of the new cells", {
+  fit <- .lccd_fit(TRUE)
+  n <- nrow(fit$theta_grid)
+  expect_equal(length(fit$n_iter), n)
+  expect_equal(length(fit$converged), n)
+  expect_equal(length(fit$score_max), n)
+})

@@ -42,8 +42,9 @@
   k <- rep(NA_real_, n); rel <- rep(NA_real_, n)
   k_att   <- fit[["inner_pareto_k"]]
   rel_att <- fit[["inner_pareto_k_rel_ess"]]
-  if (length(k_att) == n && length(rel_att) == n) {
-    k <- as.numeric(k_att); rel <- as.numeric(rel_att)
+  if (length(k_att) == n) {
+    k <- as.numeric(k_att)
+    if (length(rel_att) == n) rel <- as.numeric(rel_att)
   } else {
     lj <- fit[["inner_is_log_joint"]]
     z  <- fit[["inner_is_z"]]
@@ -59,7 +60,7 @@
   # The k-hat is banded only where the importance correction is MATERIAL, the
   # same gate `.tulpa_inner_k_summary()` applies: a scale-free shape index
   # fitted to uniform weights describes residual wiggle, not misfit.
-  material <- is.finite(k) & is.finite(rel) & rel < .nl_diag("inner_k_material_ess")
+  material <- .inner_k_material(k, rel)
   band_k <- rep(NA_character_, n)
   band_k[material] <- vapply(k[material], .tulpa_khat_band, character(1))
 
