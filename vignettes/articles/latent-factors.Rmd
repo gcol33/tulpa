@@ -48,8 +48,10 @@ the scores by $c$ and dividing the loadings by $c$, flipping the sign of both,
 and, with two or more factors, rotating the scores against the loadings. The
 unit variance of the scores fixes the first. The other two are fixed by the
 loading matrix $\Lambda = (\lambda_{kf})$ being lower-triangular with a
-positive diagonal: factor $f$ does not load on species $1, \ldots, f - 1$ and
-loads positively on species $f$. A shift of every score by $a$ moves species
+nonnegative diagonal. Factor $f$ has zero loadings on species
+$1, \ldots, f - 1$. For each posterior draw, a negative diagonal entry
+changes the sign of the entire loading column and the matching site scores.
+Their products stay the same. A shift of every score by $a$ moves species
 $k$ by $a \lambda_{kf}$, which its intercept absorbs.
 
 The factors add the covariance $\Lambda \Lambda^\top$ between the linear
@@ -61,10 +63,8 @@ anchor the factors.
 The loadings carry the prior $\mathcal{N}(0, \sigma_\lambda^2)$, folded onto
 the positive half-line on the diagonal, with $\sigma_\lambda = 1$ unless
 `prior_normal(0, sd)` says otherwise. The fit is a joint nested Laplace with
-one response arm per species; the scores are integrated out site by site by a
-Laplace approximation inside the inner solve, so the loadings and the
-coefficients sit at the mode of their posterior with the scores
-marginalised.
+one response arm per species. Each joint draw contains the regression
+coefficients, loadings and site scores.
 
 ## Simulating data
 
@@ -176,9 +176,10 @@ not lower-triangular; compare $\Lambda \Lambda^\top$ in that case.
 
 ## Fitted values and prediction
 
-`fitted()` returns each row's mean conditional on its site's scores, and
-`predict()` the fixed-effect part at new covariate values, for the species
-named in `newdata`:
+`fitted()` evaluates the response mean at the joint posterior centre.
+At the training rows, `predict()` averages the linear predictor over
+paired draws of coefficients, loadings and site scores. At new covariate
+values it uses the fixed effects for the species named in `newdata`.
 
 ```{r predict}
 head(cbind(y = d$y, fitted = fitted(fit)), 3)

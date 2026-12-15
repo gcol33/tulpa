@@ -6,10 +6,6 @@ template:
   includes:
     in_header: |
       <style>
-      [data-bs-theme="dark"] img.r-plt[src$=".png"] {
-        background-color: white;
-        filter: none;
-      }
       p:has(> math[display="block"]) {
         overflow-x: auto;
       }

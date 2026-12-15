@@ -1,5 +1,26 @@
 # tulpa 0.8.0
 
+* Inline fields use the specified offsets, weights and priors. Spatial and
+  temporal terms can share a fit. Grouped temporal priors retain each series.
+* Joint models apply field coefficients to coupled covariance blocks.
+  Integration weights include the widths of unequal dispersion cells.
+* Diagnostics preserve grid placement and the fraction of samples used for
+  automatic tail fits across precision rounds.
+* Narrow Gaussian intervals, extreme link derivatives and count probability
+  limits use numerically stable expressions.
+
+* Grid predictions share one latent draw across rows and response arms.
+  The `marginal_only` attribute identifies quantities with only row marginals.
+* The joint integrator sizes covariance grids before expanding them.
+  Large designs use fractional factorial points and axial sections.
+
+* `tulpa_em_mc()` maximizes the average complete-data log likelihood with
+  one copy of the prior. Individual fits describe Monte Carlo variation.
+* Posterior calibration checks signed row indices in the declared response
+  field. Equal response values retain separate identities.
+* Tweedie densities use centered Poisson-gamma terms for large event counts
+  and follow both tails to the log-weight cutoff.
+
 * Latent-factor predictions at the training rows use paired coefficient,
   loading and score draws. Each draw has nonnegative diagonal loadings.
   Models without an intercept retain estimable constant columns.

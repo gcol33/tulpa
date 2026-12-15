@@ -58,7 +58,8 @@ Install the released version from CRAN:
 install.packages("tulpa")
 ```
 
-CRAN provides binaries for Windows and macOS, which need no build tools.
+When CRAN provides a binary for your platform and R version, you can
+install it without a compiler.
 
 The development version compiles C++17 code. Install the build tools for
 your operating system first:
@@ -82,10 +83,11 @@ Then install tulpa from GitHub:
 pak::pak("gcol33/tulpa")
 ```
 
-The build uses R’s own linear algebra libraries for matrix operations. Package
-dependencies, including
+The build links to the BLAS and LAPACK linear algebra libraries
+configured for R. The installer resolves R dependencies, including
 [tulpaMesh](https://CRAN.R-project.org/package=tulpaMesh) for spatial
-mesh construction, are installed with tulpa.
+mesh construction. Source builds of dependencies may require additional
+system libraries.
 
 ### Optional: multithreading
 
@@ -96,8 +98,11 @@ and
 [joint-model](https://gillescolling.com/tulpa/reference/tulpa_nested_laplace_joint.html)
 reference pages describe the available controls.
 
-Rtools on Windows and the default compiler on Linux include OpenMP.
-A build without OpenMP runs tulpa’s parallel loops serially.
+OpenMP support depends on the compiler and runtime used to build the
+package. The requested thread count is an upper bound. The runtime can
+limit the team size, and some inner loops use at most the detected
+number of performance cores by default. A build without OpenMP runs
+these loops serially.
 
 #### macOS setup
 

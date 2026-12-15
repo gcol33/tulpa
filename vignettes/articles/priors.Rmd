@@ -238,7 +238,7 @@ A short map from parameter to natural prior family:
 | Fixed effects (`beta`) | whole real line | `prior_normal()` |
 | Random-effect SD (`sigma`) | positive | `prior_pc()`, `prior_half_normal()`, `prior_half_cauchy()` |
 | Dispersion / precision (`phi`) | positive | `prior_pc()`, `prior_gamma()`, `prior_exponential()` |
-| Temporal AR(1) (`rho_temporal`) | `(0, 1)` | `prior_beta()` |
+| Temporal AR(1) (`rho_temporal`) | `(-1, 1)` | `prior_beta()` on `(rho_temporal + 1) / 2` |
 | Spatial mixing (`rho_spatial`) | `(0, 1)` | `prior_beta()` |
 
 Matching a positive prior to a positive parameter is on you: the constructors
