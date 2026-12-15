@@ -203,10 +203,6 @@
 # fit.
 # ----------------------------------------------------------------------------
 .fit_block_via_nested_laplace <- function(block, n_threads) {
-  if (!is.null(block$weights)) {
-    stop("`weights` on a nested-Laplace block is not supported. ",
-         "Use plain Laplace for weighted observations.", call. = FALSE)
-  }
   if (!is.null(block$spatial)) {
     stop("Set `prior` (not `spatial`) on a nested-Laplace block. ",
          "The latent structure is passed via the `prior` field; the ",
@@ -260,6 +256,7 @@
 
   args <- c(.em_block_args(block), list(
     prior       = prior,
+    weights     = block$weights,
     re_idx      = re_idx,
     n_re_groups = n_re_groups,
     sigma_re    = sigma_re,
@@ -867,7 +864,7 @@ apply_m_step_extra <- function(m_step_extra, fits, weights, ...) {
 
 
 # ============================================================================
-# Rubin's rules pool K imputation fits for MI and Monte Carlo EM.
+# Rubin's rules pool K imputation fits.
 # ============================================================================
 
 #' Pool multiple imputation draws via Rubin's rules

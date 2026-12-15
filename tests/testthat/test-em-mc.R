@@ -117,7 +117,7 @@ test_that("tulpa_em_mc recovers mixture means on toy", {
   expect_gt(res$n_iter, 1L)
   expect_identical(res$inference_mode, "structured")
   expect_identical(res$inference_tier, 2L)
-  expect_identical(res$target, "Rubin-pooled complete-data Laplace estimates")
+  expect_identical(res$target, "Monte Carlo expected complete-data log posterior")
 })
 
 
@@ -207,8 +207,7 @@ test_that("e_step_sample receives the pooled point estimate per submodel", {
   expect_identical(names(res$fits), names(f2))
   expect_length(res$draws, res$n_mc_final)
   expect_equal(res$fits$comp1$beta, res$pooled$comp1$mean)
-  expect_equal(res$fits$comp1$mode,
-               mean(vapply(res$draws, function(dr) dr$comp1$mode[1], 0)))
+  expect_equal(res$fits$comp1$mode, res$pooled$comp1$mean)
 })
 
 
@@ -245,4 +244,93 @@ test_that("MCEM on a zero-inflated Poisson converges to the MLE", {
   expect_true(res$converged)
   est <- c(res$pooled$occ$mean, res$pooled$abund$mean)
   expect_lt(max(abs(est - op$par) / se), 0.25)
+})
+
+test_that("MCEM maximizes a weighted objective and counts the prior once", {
+  skip_on_cran()
+  sample_z <- function(fits, n_mc) rep(list(1, 3), n_mc / 2)
+  block <- function(x) list(m = list(X = matrix(x), y = 3 * (x - 1),
+                                     family = "gaussian", phi = 1))
+  run <- function(encode, ...) tulpa_em_mc(sample_z, encode, n_mc = 4,
+    max_iter = 1L, verbose = FALSE, ...)$fits$m
+  expect_equal(run(block, beta_prior = list(sd = Inf))$beta, 1.8, tolerance = 1e-6)
+  bp <- list(mean = 1, sd = 1)
+  expect_equal(run(block, beta_prior = bp)$beta, 10 / 6, tolerance = 1e-6)
+  w <- function(x) {
+    b <- block(x)
+    b$m$weights <- x
+    b$m$offset <- 1
+    b
+  }
+  expect_equal(run(w, beta_prior = list(sd = Inf))$beta, 44 / 28, tolerance = 1e-6)
+  nested <- function(x) {
+    b <- block(x)
+    b$m$prior <- list(type = "iid", obs_idx = 1L, n_units = 1L, sigma_grid = 1)
+    b
+  }
+  f <- run(nested, beta_prior = bp)
+  expect_equal(f$beta, 7 / 4, tolerance = 1e-6)
+  expect_equal(f$se, 0.5, tolerance = 1e-6)
+  extra <- function(fits, weights) {
+    fits$m$extra <- mean(unlist(weights))
+    fits
+  }
+  expect_equal(run(block, m_step_extra = extra)$extra, 2)
+})
+
+test_that("a Gaussian MCEM update recovers a known slope with unequal designs", {
+  skip_on_cran()
+  set.seed(720)
+  d <- lapply(1:10, function(i) {
+    x <- rnorm(200, sd = i / 3)
+    list(m = list(y = 1.7 * x + rnorm(200), X = matrix(x), family = "gaussian"))
+  })
+  f <- tulpa_em_mc(function(fits, n_mc) d, identity, n_mc_growth = 1,
+                   beta_prior = list(sd = Inf), verbose = FALSE)
+  score <- function(b) sum(b$m$X * b$m$y)
+  info <- function(b) sum(b$m$X^2)
+  exact <- sum(vapply(d, score, 0)) / sum(vapply(d, info, 0))
+  expect_equal(f$fits$m$beta, exact, tolerance = 1e-7)
+  expect_lt(abs(exact - 1.7), 0.04)
+})
+
+test_that("each native MCEM family maximizes its averaged log posterior", {
+  skip_on_cran()
+  responses <- list(binomial = c(1, 0, 2, 1), poisson = c(1, 2, 1, 3),
+                    gaussian = c(-1, 3, 0, 2), neg_binomial_2 = c(1, 2, 1, 3),
+                    gamma = c(0.9, 1, 2, 3), beta = c(0.2, 0.3, 0.6, 0.7))
+  for (family in names(responses)) {
+    X <- matrix(c(1, 2, 1, 3))
+    y <- responses[[family]]
+    off <- c(-0.2, 0, 0.1, 0.3)
+    w <- c(1.5, 1, 1, 2)
+    trials <- rep(2L, 4)
+    encode <- function(i) list(m = list(
+      X = X[i, , drop = FALSE], y = y[i], family = family, phi = 1,
+      offset = off[i], weights = w[i], n_trials = trials[i]))
+    f <- tulpa_em_mc(function(fits, n_mc) list(1:2, 3:4), encode,
+                     n_mc = 2L, max_iter = 1L, verbose = FALSE,
+                     beta_prior = list(mean = 0.3, sd = 1.5))
+    Q <- function(b) {
+      ll <- tulpa:::family_loglik(as.numeric(X) * b + off, y, family,
+                                  n_trials = trials)
+      sum(w * ll) / 2 + dnorm(b, 0.3, 1.5, log = TRUE)
+    }
+    ref <- optimize(Q, c(-3, 3), maximum = TRUE, tol = 1e-10)
+    expect_equal(f$fits$m$beta, ref$maximum, tolerance = 2e-5, label = family)
+  }
+})
+
+test_that("a conditional ICAR field shares one prior across MCEM draws", {
+  skip_on_cran()
+  W <- matrix(1, 4, 4) - diag(4)
+  encode <- function(z) list(m = list(
+    X = matrix(1, 4, 1), y = c(2, 1, 4, 5) / z, weights = rep(z^2, 4),
+    family = "gaussian",
+    spatial = list(type = "icar", adjacency = W)))
+  f <- tulpa_em_mc(function(...) list(1, 3), encode, n_mc = 2L,
+    max_iter = 1L, beta_prior = list(mean = 1, sd = 1), verbose = FALSE)
+  # The intercept is orthogonal to the sum-constrained field.
+  expect_equal(f$fits$m$beta, (2 * 12 + 1) / (5 * 4 + 1), tolerance = 1e-6)
+  expect_equal(f$fits$m$se, sqrt(1 / 21), tolerance = 1e-6)
 })

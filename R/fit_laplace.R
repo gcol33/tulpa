@@ -932,6 +932,12 @@ dispatch_laplace_spatial <- function(y, n_trials, X, re_idx, n_re_groups,
     NULL)
 }
 
+.laplace_fixed_block <- function(spatial, theta) {
+  blk <- .spatial_spec_to_nl_prior(spatial)
+  for (nm in names(theta)) blk[[paste0(nm, "_grid")]] <- theta[[nm]]
+  blk
+}
+
 # A restricted field (spatial_rsr()) at the conditional door's fixed
 # hyperparameters (`.laplace_field_theta()`). Observation i receives
 # (P z)[unit_i], P the projector orthogonal to the restricted design, and the
@@ -949,8 +955,7 @@ laplace_rsr_at <- function(y, n_trials, X, spatial, family = "binomial",
     stop(sprintf("A restricted '%s' field is not fitted by conditional Laplace.",
                  spatial$type), call. = FALSE)
   }
-  blk <- .spatial_spec_to_nl_prior(spatial)
-  for (nm in names(theta)) blk[[paste0(nm, "_grid")]] <- theta[[nm]]
+  blk <- .laplace_fixed_block(spatial, theta)
   cargs <- .nl_kernel_args(
     y = y, n_trials = n_trials, X = X, offset = offset,
     re_idx = re_idx %||% rep(0L, length(y)), n_re_groups = n_re_groups,

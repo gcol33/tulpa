@@ -29,8 +29,11 @@ callbacks for a zero-inflated Poisson model with a known truth, runs the
 driver, pools multiple imputations, and samples the joint posterior with
 Metropolis-Hastings (MH) within Gibbs. The EM and imputation intervals are
 also compared with maximum likelihood over 100 simulated datasets. Model packages such as tulpaObs build
-their occupancy and N-mixture fitters on this driver; the callbacks below are
-the whole contract.
+their occupancy and N-mixture fitters on this driver. The required callbacks
+are `e_step` and `m_step_encode`. The optional `m_step_extra` hook updates
+additional parameters. Imputation and Gibbs correction can use `draw_z` to
+sample latent states. Gibbs correction accepts a complete log density through
+`log_complete` and requires all parameters to have stochastic updates.
 
 1. **Simulate** counts with known abundance and zero-inflation coefficients.
 2. **Write** the `e_step` and `m_step_encode` callbacks.
@@ -369,16 +372,16 @@ different prior per block.
 
 ## A Monte Carlo E-step
 
-When $\omega_i$ has no closed form but $z$ can be sampled,
-`tulpa_em_mc()` takes an `e_step_sample(fits, n_mc, ...)` callback that
-returns `n_mc` label draws, fits each through the same `m_step_encode`, and
-pools them by Rubin's rules at every iteration. Its `fits` argument has the
-shape the `e_step` of `tulpa_em_laplace()` receives: per submodel, `mode`
-(the mean of the per-draw modes of the previous iteration) beside the pooled
-`beta` and `se`. The sampler can therefore reuse the closed-form `e_step` and
-draw labels from its weights, which is enough to show the contract:
+When latent labels can be sampled, `tulpa_em_mc()` uses
+`e_step_sample(fits, n_mc, ...)` and `m_step_encode`. Each iteration
+maximizes the average complete-data log likelihood plus one log prior.
+The driver stacks the encoded rows, dividing each likelihood weight by
+`n_mc`. The next E-step receives the resulting mode and fixed-effect
+standard errors. An optional `m_step_extra` receives all draws at once.
+A likelihood that stores its own observations needs `m_step_stack` to
+construct its averaged block.
 
-```{r em-mc, fit = TRUE}
+```{r em-mc, eval = FALSE}
 e_step_sample <- function(fits, n_mc, ...) {
   w <- cb$e_step(fits)$weights
   lapply(seq_len(n_mc), function(s) rbinom(length(w), 1, w))
@@ -395,11 +398,11 @@ tail(fit_mc$history, 4)
 ```
 
 `history$delta` measures the step between iterations in units of each
-coefficient's pooled standard error. Convergence requires the step to remain
+coefficient's conditional standard error. Convergence requires the step to remain
 below `tol` for `n_consecutive` iterations. A step inside its Monte Carlo
 error is marked `swamped` and increases the next iteration's draw count.
 `n_mc_max` caps that growth; a run that reaches the cap with the step still
-at the noise level warns. The Rubin estimator remains Tier 2 as `n_mc` grows.
+at the noise level warns. The conditional curvature gives a Tier 2 approximation.
 `tulpa_em_mc(..., correction = "gibbs")` uses the same true-density posterior
 composition as `tulpa_em_laplace()`. The E-step then receives the current
 sampled coefficients and is called with `n_mc = 1L` for each sweep.

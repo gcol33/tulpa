@@ -29,5 +29,5 @@ test_that("true-density data augmentation agrees with an independent sparse ZIP 
   expect_gt(fit$mean_accept, .2)
   expect_equal(nrow(fit$draws), length(fit$latent_draws))
   expect_true(all(z[, fixture$y > 0, drop = FALSE] == 1))
-  expect_identical(fit$pooled_target, "Rubin-pooled complete-data Laplace estimates")
+  expect_identical(fit$pooled_target, "Monte Carlo expected complete-data log posterior")
 })

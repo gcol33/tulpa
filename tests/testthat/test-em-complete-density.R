@@ -187,7 +187,7 @@ test_that("MCEM and EM share the exact correction and preserve Tier 2 summaries"
   expect_identical(a$draws, b$draws)
   expect_identical(a$latent_draws, b$latent_draws)
   expect_identical(b$inference_tier, 1L)
-  expect_identical(b$pooled_target, "Rubin-pooled complete-data Laplace estimates")
+  expect_identical(b$pooled_target, "Monte Carlo expected complete-data log posterior")
   expect_length(b$em_draws, 2L)
   expect_null(a$pooled)
   expect_equal(nrow(b$draws), 3L)

@@ -20,6 +20,8 @@ tulpa_em_mc(
   log_complete = NULL,
   correction_control = list(),
   beta_prior = NULL,
+  m_step_extra = NULL,
+  m_step_stack = NULL,
   ...
 )
 }
@@ -30,9 +32,8 @@ object of the same shape \code{m_step_encode} consumes (typically a
 numeric vector of length \code{n_obs}, or a matrix \verb{n_obs x K} for
 K-class latent variables). \code{fits} has the shape the \code{e_step} of
 \code{\link[=tulpa_em_laplace]{tulpa_em_laplace()}} receives: a named list with one entry per
-submodel, each carrying \code{mode} (the mean of the per-draw mode vectors of
-the previous M-step), \code{beta} and \code{se} (the pooled fixed effects and their
-standard errors). On the first iteration \code{fits} is \code{list()} -- the
+submodel carrying the previous M-step \code{mode}, \code{beta} and \code{se}.
+On the first iteration \code{fits} is \code{list()} and the
 callback should return draws from the prior or a starting guess.}
 
 \item{m_step_encode}{Function \verb{function(weights, ...) -> list of blocks}.
@@ -67,7 +68,7 @@ hold for (default \code{3L}).}
 
 \item{verbose}{Print per-iteration progress (default \code{TRUE}).}
 
-\item{correction}{\code{"none"} (default) returns the Tier 2 Rubin estimator.
+\item{correction}{\code{"none"} (default) returns the Tier 2 MCEM estimator.
 \code{"gibbs"} adds true-density MH-within-Gibbs, returning paired parameter
 and latent draws from the joint posterior.}
 
@@ -88,24 +89,26 @@ Used only with \code{correction = "gibbs"}.}
 transitions per sweep, default \code{1L}), and \code{scale} (t proposal scale
 inflation, default \code{1}). Unknown entries are errors.}
 
-\item{beta_prior}{Optional Gaussian prior on the fixed effects, applied to
-every block fit via \code{\link[=tulpa_laplace]{tulpa_laplace()}} (i.e. blocks without a \code{prior}
-field). \code{NULL} (default) takes the engine default \code{N(0, 2.5^2)}. Otherwise a list
-with \code{sd} (required) and optional \code{mean}; see \code{\link[=tulpa_laplace]{tulpa_laplace()}}. The same
-prior flows into the MI / Gibbs correction refits, so penalized
-corrections come for free. A block may override the default by setting its
-own \code{beta_prior} field in \code{m_step_encode} (e.g. different priors for the
-occupancy and detection submodels). Use scalar \code{mean} / \code{sd} here when
-blocks differ in width; per-coefficient vectors belong on the block.}
+\item{beta_prior}{Gaussian fixed-effect prior, applied once to the averaged
+objective. A block can supply its own \code{beta_prior}.}
+
+\item{m_step_extra}{Optional function of \code{fits}, \code{weights} and \code{...}.
+Update extra parameters once from the full list of latent draws in
+\code{weights}, maximizing the same averaged objective.}
+
+\item{m_step_stack}{Optional function of a list of encoded draws and
+\code{...} returning named blocks for the averaged objective. Supply this
+for opaque likelihoods that own observation data or custom row maps.}
 
 \item{...}{Forwarded to \code{e_step_sample} and \code{m_step_encode}.}
 }
 \value{
 A list with:
 \itemize{
-\item \code{pooled} -- named list of pooled per-submodel summaries
-(\code{mean}, \code{se}, \code{V_within}, \code{V_between}, \code{V_total}, \code{df}, \code{K}); see
-\code{\link[=rubins_pool]{rubins_pool()}}.
+\item \code{pooled} -- fixed effects at the maximizer (\code{mean}), conditional
+curvature standard errors (\code{se}), their variances (\code{V_within} and
+\code{V_total}), normal reference \code{df}, number of draws \code{K} and diagnostic
+variance of individual fits (\code{V_between}).
 \item \code{fits} -- the point estimate in the shape \code{e_step_sample} receives:
 per submodel, \code{mode}, \code{beta}, \code{se}.
 \item \code{draws} -- with \code{correction = "none"}, per-MC-draw fit lists from the
@@ -119,7 +122,7 @@ MCEM refits and the Tier 2 target of the retained \code{pooled} summaries.
 \item \code{n_mc_final} -- \code{n_mc} used in the last iteration.
 \item \code{converged} -- logical.
 \item \code{inference_mode}, \code{inference_tier}, \code{target} -- \code{"structured"}, \code{2L},
-and \code{"Rubin-pooled complete-data Laplace estimates"} for \code{"none"}.
+and \code{"Monte Carlo expected complete-data log posterior"} for \code{"none"}.
 Gibbs reports \code{"exact"}, \code{1L}, and
 \code{"joint posterior p(theta, Z | y), conditional on fixed block hyperparameters"}.
 \item \code{accept_prob}, \code{mean_accept}, \code{draws_kind} -- with \code{"gibbs"}, conditional
@@ -128,18 +131,18 @@ MH acceptance indicators on retained sweeps, their mean, and \code{"chain"}.
 full parameter covariance and per-block fixed-effect SDs from the chain.
 \item \code{history} -- \code{data.frame(iter, n_mc, delta, mcse, swamped)}: \code{delta}
 the standardized step, \code{mcse} the largest Monte Carlo standard error
-as a fraction of the pooled standard error, \code{swamped} whether the step
+as a fraction of the conditional standard error, \code{swamped} whether the step
 lay inside the Monte Carlo confidence ellipsoid.
 }
 }
 \description{
-Same M-step plumbing as \code{\link[=tulpa_em_laplace]{tulpa_em_laplace()}}: every iteration calls
-\code{m_step_encode(weights, ...)} to assemble per-submodel blocks and
-fits each block via \code{\link[=tulpa_laplace]{tulpa_laplace()}}. The difference is the E-step:
-instead of computing closed-form weights, an \code{e_step_sample}
-callback returns \code{n_mc} weight draws per iteration. Each draw is
-run through the M-step independently and the resulting parameter
-estimates are pooled via \code{\link[=rubins_pool]{rubins_pool()}}.
+Each iteration maximizes the Monte Carlo average of the complete-data
+log likelihood plus one log prior. Each row of draw m receives its
+likelihood weight divided by the number of draws. Random effects and
+prior parameters are shared across copies. A nested block is fitted to
+the stacked rows and summarized as in \code{\link[=tulpa_em_laplace]{tulpa_em_laplace()}}: the
+posterior-weighted mean of its per-cell modes and the grid-marginal
+fixed-effect covariance.
 }
 \section{Convergence and the Monte Carlo sample size}{
 
@@ -148,15 +151,15 @@ between iterations stalls at the noise floor of the draws however long it
 runs, and a change relative to \verb{|theta|} asks for unbounded precision on a
 coefficient near zero. The rule here follows Booth and Hobert (1999):
 \itemize{
-\item \strong{Step against noise.} The Monte Carlo standard error of the pooled
-update is \code{mcse_j = sqrt(V_between_j / n_mc)}. When the previous
+\item \strong{Step against noise.} The Monte Carlo standard error proxy from the individual
+fits is \code{mcse_j = sqrt(V_between_j / n_mc)}. When the previous
 estimate lies inside the \code{1 - alpha} confidence ellipsoid of the update,
 \code{sum_j (theta_j - theta_prev_j)^2 / mcse_j^2 < qchisq(1 - alpha, P)},
 the EM step is swamped by Monte Carlo error and the next iteration
 draws \code{n_mc * n_mc_growth} (capped at \code{n_mc_max}). A step clearly
 larger than the noise keeps the draw count.
 \item \strong{Stopping on the posterior scale.} The change is measured against
-the pooled standard error \code{se_j} of each coefficient,
+the conditional standard error \code{se_j} of each coefficient,
 \verb{delta = max_j |theta_j - theta_prev_j| / se_j}, and the fit stops once
 \code{delta < tol} on \code{n_consecutive} consecutive iterations. A step of
 \code{tol} posterior SDs is small whatever the coefficient's magnitude.
@@ -168,26 +171,16 @@ the precision the draws have to reach; \code{history$mcse} reports
 \code{n_mc_max} and \code{delta} still at that noise level warns: the cap, not the
 EM, is what stopped it.
 
-Each M-step averages the estimates from separate complete-data fits.
-Maximizing the average complete-data log-likelihood can give a different
-estimate when the draws carry different amounts of information.
-For example, two quadratic log-likelihoods with maxima at 0 and 2 and
-precisions 1 and 9 give a mean estimate of 1. Their average peaks at 1.8.
-
-This is an engine block, not a front door: model packages call it
-programmatically, so its tuning knobs (\code{max_iter}, \code{tol}, \code{n_mc})
-sit in the signature rather than in a \code{control} list.
+For example, two quadratic log likelihoods with maxima at 0 and 2 and
+precisions 1 and 9 have their average maximum at 1.8.
 }
 
 \section{Tier}{
 
-Tier 2 (structured): complete-data Laplace fits pooled over latent draws.
-Increasing \code{n_mc} reduces Monte Carlo error in the E-step. The fitted
-modes, Gaussian conditional approximations and Rubin pooling remain the
-inferential approximation. An exact E-step sampler alone supplies no
-posterior correction for those approximations.
+Tier 2 uses conditional curvature at the M-step. Per-draw fits describe
+the spread of complete-data estimates used to adapt the draw count.
 
-With \code{correction = "gibbs"}, the Rubin fit initializes a data-augmentation
+With \code{correction = "gibbs"}, the MCEM fit initializes a data-augmentation
 chain. Each sweep calls \code{e_step_sample(fits, 1L, ...)} for one exact latent
 draw and applies true-density MH to the full complete-data parameter vector
 with a Laplace t proposal. \code{fits[[k]]$mode} and \verb{$beta} then contain the
