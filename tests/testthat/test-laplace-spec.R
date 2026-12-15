@@ -463,3 +463,14 @@ test_that("spec-driven Laplace honours per-process offsets", {
   expect_equal(spec$mode[1:2], ref1, tolerance = 1e-6)
   expect_equal(spec$mode[3:4], ref2, tolerance = 1e-6)
 })
+
+test_that("a field still contributes when the process excludes random effects", {
+  load_cpp_fixture("laplace_spec_harness")
+  X <- matrix(1, 4L, 1L)
+  A <- cbind(X, diag(2)[c(1, 2, 1, 2), ])
+  y <- c(2, -1, 1, -2)
+  f <- cpp_laplace_spec_test_gaussian(y, X, integer(), 0L, 1, 1, 1,
+                                     indexed_field = TRUE)
+  expect_equal(f$mode, drop(solve(crossprod(A) + diag(3), crossprod(A, y))),
+               tolerance = 1e-10)
+})

@@ -7,6 +7,7 @@
 #include "laplace_spec_fit.h"
 #include "nested_laplace_grid.h"
 #include "laplace_spec_solve.h"
+#include "latent_block.h"
 #include <cmath>
 #include <vector>
 
@@ -73,7 +74,8 @@ Rcpp::List cpp_laplace_spec_test_gaussian(
     double phi,
     int max_iter = 100,
     double tol = 1e-8,
-    int n_threads = 1
+    int n_threads = 1,
+    bool indexed_field = false
 ) {
     int N = y.size();
     int p = X.ncol();
@@ -134,6 +136,30 @@ Rcpp::List cpp_laplace_spec_test_gaussian(
     if (has_re) {
         tulpa::nl_check_positive("sigma_re", sigma_re);
         params[layout.log_sigma_re_idx] = std::log(sigma_re);
+    }
+
+    if (indexed_field) {
+        data.sharing.re[0] = false;
+        tulpa::LatentBlock field;
+        field.start = p;
+        field.size = 2;
+        field.idx = [](int i, int) { return 1 + i % 2; };
+        field.d_fac = [](int) { return 1.0; };
+        field.add_prior = [p](auto& g, auto& H, const auto& x, int) {
+            for (int j = p; j < p + 2; ++j) {
+                H[j][j] += 1;
+                g[j] -= x[j];
+            }
+        };
+        field.log_prior = [p](const auto& x, int) {
+            return -0.5 * (x[p]*x[p] + x[p+1]*x[p+1]);
+        };
+        std::vector<tulpa::LatentBlock> blocks{field};
+        layout.total_params = p + 2;
+        params.resize(layout.total_params);
+        const auto fit = tulpa::laplace_mode_spec_dense_solve(
+            data, layout, params, {}, max_iter, tol, n_threads, &blocks, 0);
+        return Rcpp::List::create(Rcpp::Named("mode") = fit.mode);
     }
 
     // Build re_group_1based slice for the impl.

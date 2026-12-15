@@ -734,12 +734,13 @@ struct SpecObservationState {
             double* row = design.data()+static_cast<std::size_t>(i)*L.n_x;
             for (int j = 0; j < process.p; ++j)
                 row[L.latent_offset[0]+j] = process.X_flat[static_cast<std::size_t>(i)*process.p+j];
-            if (!shared) continue;
-            spec_re_row(L, data, designs, i, n_terms, groups, slopes);
-            for (std::size_t t = 0; t < L.re_terms.size(); ++t) if (groups[t] >= 0) {
-                const auto& term = L.re_terms[t];
-                for (int c = 0; c < term.n_coefs; ++c)
-                    row[term.latent_offset+groups[t]*term.n_coefs+c] += slopes[t][c];
+            if (shared) {
+                spec_re_row(L, data, designs, i, n_terms, groups, slopes);
+                for (std::size_t t = 0; t < L.re_terms.size(); ++t) if (groups[t] >= 0) {
+                    const auto& term = L.re_terms[t];
+                    for (int c = 0; c < term.n_coefs; ++c)
+                        row[term.latent_offset+groups[t]*term.n_coefs+c] += slopes[t][c];
+                }
             }
             spec_block_contributions(L, amplitude, k_grid, i, contributions, multi, basis);
             for (const auto& entry : contributions) row[entry.first] += entry.second;
@@ -909,20 +910,11 @@ inline void scatter_spec(
                 const double w_kl = neg_hess_eta[(size_t)k * np + l];
 
                 if (xk && xl) {
-                    if (k == l) {
-                        for (int j = 0; j < pk.p; j++) {
-                            const double w_xj = w_kl * xk[j];
-                            for (int m = 0; m <= j; m++) {
-                                H.add(off_k + j, off_l + m, w_xj * xl[m]);
-                            }
-                        }
-                    } else {
-                        for (int j = 0; j < pk.p; j++) {
-                            const double w_xj = w_kl * xk[j];
-                            for (int m = 0; m < pl.p; m++) {
-                                H.add(off_k + j, off_l + m, w_xj * xl[m]);
-                            }
-                        }
+                    for (int j = 0; j < pk.p; j++) {
+                        const double w_xj = w_kl * xk[j];
+                        const int count = k == l ? j + 1 : pl.p;
+                        for (int m = 0; m < count; m++)
+                            H.add(off_k + j, off_l + m, w_xj * xl[m]);
                     }
                 }
             }
@@ -993,36 +985,25 @@ inline void scatter_spec(
                         const double zc = z_term[t][c];
                         if (zc == 0.0) continue;
                         const int r = row_base_t + c;
-                        if (t == tp) {
-                            // A term reads one group per observation, so
-                            // tp == t carries gp == g: the block sits on the
-                            // diagonal of the H lower triangle and cp <= c.
-                            for (int cp = 0; cp <= c; cp++) {
-                                H.add(r, row_base_tp + cp,
-                                      zc * z_term[tp][cp] * s_hess);
-                            }
-                        } else {
-                            // Different term, tp < t: we are below the
-                            // diagonal block by construction.
-                            for (int cp = 0; cp < qtp; cp++) {
-                                H.add(r, row_base_tp + cp,
-                                      zc * z_term[tp][cp] * s_hess);
-                            }
-                        }
+                        const int count = t == tp ? c + 1 : qtp;
+                        for (int cp = 0; cp < count; cp++)
+                            H.add(r, row_base_tp + cp, zc * z_term[tp][cp] * s_hess);
                     }
                 }
             }
         }
 
+        // Blocks act on process zero independently of random-effect sharing.
+        // Only a block by random-effect cross term needs the shared weight.
+        const double re_cross = s_hess;
+        if (L.n_blocks > 0) {
+            s_grad = grad_eta[0];
+            s_hess = neg_hess_eta[0];
+            w_l_vec[0] = s_hess;
+        }
         if (has_dense_basis) { basis_score[i] = s_grad; basis_weight[i] = s_hess; }
 
         // ============= LATENT BLOCK scatter (lower triangle) =============
-        // Single-process (np == 1): blocks enter process 0, so the effective
-        // eta-space score / weight summed over shared processes are exactly
-        // s_grad / s_hess / w_l_vec computed above. Mirrors the multi-block
-        // nested kernel's accumulate_latent_cross_terms, but the weights come
-        // from the LikelihoodSpec rather than grad_hess_for_family.
-        //
         // The obs contributes through a flat list of (compacted latent index,
         // effective weight) pairs: one pair per INDEXED_SINGLE block (weight
         // d_fac), several per INDEXED_MULTI block (one per FEM mesh node, weight
@@ -1056,7 +1037,7 @@ inline void scatter_spec(
                         for (int cc = 0; cc < qn; cc++) {
                             const double zc = z_term[t][cc];
                             if (zc == 0.0) continue;
-                            H.add(idx_c, re_row_base + cc, a_c * zc * s_hess);
+                            H.add(idx_c, re_row_base + cc, a_c * zc * re_cross);
                         }
                     }
                     // block x block over every contribution pair (route to the
@@ -1708,21 +1689,17 @@ SpecLatentLayout spec_dense_checked_layout(
                        "ParamLayout.process_beta_count[%d] (%d)",
                        {k, proc.p, k, L.beta_count[k]});
         }
-        if (proc.p > 0 && (int)proc.X_flat.size() != data.N * proc.p) {
+        if (!proc.offset.empty() && proc.offset.size() != static_cast<std::size_t>(data.N))
+            tulpa::stop("laplace_spec_dense: process[%d] offset must have N entries", {k});
+        if (proc.p > 0 && proc.X_flat.size() != static_cast<std::size_t>(data.N) * proc.p) {
             tulpa::stop("laplace_spec_dense: process[%d] design matrix shape "
                        "(%d) inconsistent with N * p (%d * %d)",
                        {k, (int)proc.X_flat.size(), data.N, proc.p});
         }
     }
 
-    // GMRF blocks are wired for the single-process (single-arm) path only;
-    // multi-process / joint blocks (arm_scale, per-arm sharing) are the L4 step
-    // of the solver unification.
-    if (L.n_blocks > 0 && np != 1) {
-        tulpa::stop("laplace_spec_dense: GMRF latent blocks currently require "
-                   "n_processes == 1 (got %d); joint/multi-arm blocks land at "
-                   "L4 of the solver unification.", {np});
-    }
+    if (L.n_blocks > 0 && np != 1)
+        tulpa::stop("laplace_spec_dense: GMRF latent blocks require n_processes == 1 (got %d)", {np});
     return L;
 }
 

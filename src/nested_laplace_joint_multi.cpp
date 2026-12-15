@@ -470,37 +470,48 @@ inline void install_field_center(
 // (sigma, alpha) reparameterization, the R side fills
 // theta_grid[, axis_donor] = sigma and theta_grid[, axis_copy] = alpha*sigma
 // before calling this kernel.
-//
-// The returned closure additionally multiplies by each arm's constant
-// `field_coef` (parsed onto JointArm from the per-arm `field_coef_const`
-// field) so per-arm constant multipliers compose cleanly on top of the
-// hyperparam-driven copy axis. `arms_ptr` borrows the kernel's
-// `std::vector<JointArm>`; the caller owns its lifetime for the duration of
-// the outer-grid pass.
 inline std::function<double(int, int)> make_copy_arm_scale_fn(
     int copy_arm, int axis_donor, int axis_copy,
-    const Rcpp::NumericMatrix& theta_grid,
-    const std::vector<tulpa::JointArm>* arms_ptr
+    const Rcpp::NumericMatrix& theta_grid
 ) {
-    return [copy_arm, axis_donor, axis_copy, theta_grid, arms_ptr](
-        int k_arm, int k_grid) -> double {
-        double base = (k_arm == copy_arm) ? theta_grid(k_grid, axis_copy)
-                                          : theta_grid(k_grid, axis_donor);
-        double fc = (arms_ptr ? (*arms_ptr)[k_arm].field_coef : 1.0);
-        return base * fc;
+    return [copy_arm, axis_donor, axis_copy, theta_grid](int arm, int cell) {
+        return theta_grid(cell, arm == copy_arm ? axis_copy : axis_donor);
     };
 }
 
-// Per-arm constant-multiplier arm_scale for the non-copy path. Used when
-// some arm carries a `field_coef != 1` constant and no hyperparam axis is
-// declared. The block's `d_fac` continues to carry sigma (or rolls it into
-// the prior tau as before); this callback only injects the per-arm multiplier.
-inline std::function<double(int, int)> make_field_coef_arm_scale_fn(
-    const std::vector<tulpa::JointArm>* arms_ptr
+// Arm coefficients scale the entire field contribution, including copy
+// amplitudes and all components of a multivariate field.
+inline void apply_field_coefficients(
+    const std::vector<tulpa::JointArm>& arms,
+    std::vector<tulpa::LatentBlock>& blocks
 ) {
-    return [arms_ptr](int k_arm, int /*k_grid*/) -> double {
-        return arms_ptr ? (*arms_ptr)[k_arm].field_coef : 1.0;
-    };
+    std::vector<double> coef;
+    for (const auto& arm : arms) coef.push_back(arm.field_coef);
+    if (std::all_of(coef.begin(), coef.end(), [](double x) { return x == 1.0; })) return;
+    for (auto& block : blocks) {
+        block.arm_scale = [scale = std::move(block.arm_scale), coef](int arm, int cell) {
+            return coef[arm] * (scale ? scale(arm, cell) : 1.0);
+        };
+    }
+}
+
+inline std::vector<std::vector<double>> joint_block_scales(
+    const std::vector<tulpa::LatentBlock>& blocks, int cell, int n_arms,
+    const std::vector<double>& mixing
+) {
+    std::vector<std::vector<double>> result(blocks.size(), std::vector<double>(n_arms));
+    for (std::size_t b = 0; b < blocks.size(); ++b) {
+        const auto& scale = blocks[b].arm_scale;
+        for (int k = 0; k < n_arms; ++k)
+            result[b][k] = (scale ? scale(k, cell) : 1.0) * mixing[b];
+    }
+    return result;
+}
+
+inline std::vector<std::vector<double>> joint_block_scales(
+    const std::vector<tulpa::LatentBlock>& blocks, int cell, int n_arms
+) {
+    return joint_block_scales(blocks, cell, n_arms, block_mixing_coefficients(blocks, cell));
 }
 
 // Build the LatentBlock(s) for one block-spec entry in the joint multi-block
@@ -532,7 +543,7 @@ int build_joint_blocks_of_type(
     int copy_arm,
     std::vector<tulpa::LatentBlock>& blocks,
     const std::vector<tulpa::JointArm>* arms_ptr,
-    bool any_nontrivial_field_coef,
+
     const std::vector<tulpa::ParsedArm>& parsed
 ) {
     std::string type = Rcpp::as<std::string>(bs["type"]);
@@ -549,7 +560,7 @@ int build_joint_blocks_of_type(
     // The donor and copy amplitudes precede any correlation parameter.
     auto copy_scale = [&](int axes) {
         require_axes(axes);
-        return make_copy_arm_scale_fn(copy_arm, axis0, axis0 + 1, theta_grid, arms_ptr);
+        return make_copy_arm_scale_fn(copy_arm, axis0, axis0 + 1, theta_grid);
     };
 
     // The areal block types all hand their CSR triple to graph_partition and
@@ -595,14 +606,7 @@ int build_joint_blocks_of_type(
         } else {
             require_axes(1);  // (tau,)
             block.d_fac = [](int) -> double { return 1.0; };
-            // Non-copy ICAR: tau on the prior, no d_fac scaling. When any
-            // arm carries a `field_coef != 1` constant, inject a per-arm
-            // multiplier so sigma_arm = field_coef * sigma is honored. tau
-            // already encodes sigma through the prior, so the field
-            // amplitude that multiplies x is just field_coef.
-            if (any_nontrivial_field_coef) {
-                block.arm_scale = make_field_coef_arm_scale_fn(arms_ptr);
-            }
+
         }
         block.contrib_kind = tulpa::BlockContribKind::INDEXED_SINGLE;
         // A copy block holds tau at 1, its amplitude riding arm_scale.
@@ -742,11 +746,7 @@ int build_joint_blocks_of_type(
                 double rho   = theta_grid(k_grid, axis_rho);
                 return sigma * tulpa::bym2_sd_unstructured(rho);
             };
-            // When any arm has a `field_coef != 1` constant, the non-copy
-            // BYM2 block still needs a per-arm multiplier on top of d_fac.
-            if (any_nontrivial_field_coef) {
-                arm_scale_fn = make_field_coef_arm_scale_fn(arms_ptr);
-            }
+
         }
 
         tulpa::LatentBlock phi_block;
@@ -846,9 +846,7 @@ int build_joint_blocks_of_type(
                     return theta_grid(k, axis_rho_car);
                 },
                 adj_rp, adj_ci, n_nbr);
-            if (any_nontrivial_field_coef) {
-                block.arm_scale = make_field_coef_arm_scale_fn(arms_ptr);
-            }
+
         }
         block.contrib_kind = tulpa::BlockContribKind::INDEXED_SINGLE;
         block.prior_kind   = tulpa::PriorFillKind::ADJACENCY;
@@ -885,15 +883,12 @@ int build_joint_blocks_of_type(
         // amplitude (donor: sigma, copy: alpha * sigma, materialized R-side)
         // riding on arm_scale -- identical machinery to the spatial copy
         // blocks, since the alpha-scaled eta contribution does not depend on
-        // the field being spatial. Non-copy: tau on the prior off axis0, plus
-        // the per-arm field_coef multiplier when some arm carries one.
+        // the field being spatial. Non-copy: tau on the prior off axis0.
         if (is_copy_block) {
             block.arm_scale = copy_scale(2);
         } else {
             require_axes(1);  // (tau,)
-            if (any_nontrivial_field_coef) {
-                block.arm_scale = make_field_coef_arm_scale_fn(arms_ptr);
-            }
+
         }
         // One walk per group; the field entry points carry the sum-to-zero
         // pin that identifies the level against the intercept. A copy block
@@ -940,17 +935,14 @@ int build_joint_blocks_of_type(
         // arm_scale; the AR1 correlation rho moves to axis0 + 2 so the donor /
         // copy amplitude axes occupy axis0 / axis0 + 1 (the (sigma_donor,
         // sigma_copy, rho) layout, parallel to the spatial copy blocks).
-        // Non-copy: (tau, rho) on axis0 / axis0 + 1, plus the per-arm
-        // field_coef multiplier when set.
+        // Non-copy: (tau, rho) on axis0 / axis0 + 1.
         int axis_rho;
         if (is_copy_block) {
             block.arm_scale = copy_scale(3);
             axis_rho = axis0 + 2;
         } else {
             require_axes(2);  // (tau, rho)
-            if (any_nontrivial_field_coef) {
-                block.arm_scale = make_field_coef_arm_scale_fn(arms_ptr);
-            }
+
             axis_rho = axis0 + 1;
         }
         block.contrib_kind = tulpa::BlockContribKind::INDEXED_SINGLE;
@@ -1014,7 +1006,7 @@ int build_joint_blocks_of_type(
         // Copy block: the unit-precision prior is unchanged (an IID field is
         // already N(0, I)); the per-arm amplitude (donor: sigma, copy:
         // alpha * sigma) rides on arm_scale with d_fac = 1. Non-copy: sigma on
-        // d_fac off axis0, plus the per-arm field_coef multiplier when set.
+        // d_fac off axis0.
         if (is_copy_block) {
             block.arm_scale = copy_scale(2);
             block.d_fac = [](int) -> double { return 1.0; };
@@ -1023,9 +1015,7 @@ int build_joint_blocks_of_type(
             block.d_fac = [axis0, theta_grid](int k) -> double {
                 return theta_grid(k, axis0);
             };
-            if (any_nontrivial_field_coef) {
-                block.arm_scale = make_field_coef_arm_scale_fn(arms_ptr);
-            }
+
         }
         tulpa::set_unit_precision_block_priors(block, start, size);
         block.contrib_kind = tulpa::BlockContribKind::INDEXED_SINGLE;
@@ -1323,13 +1313,13 @@ int build_joint_blocks_from_spec(
     int copy_arm,
     std::vector<tulpa::LatentBlock>& blocks,
     const std::vector<tulpa::JointArm>* arms_ptr,
-    bool any_nontrivial_field_coef,
+
     const std::vector<tulpa::ParsedArm>& parsed
 ) {
     const std::size_t first = blocks.size();
     const int next_offset = build_joint_blocks_of_type(
         bs, theta_grid, axis0, axis_count, latent_offset, n_arms, block_index,
-        is_copy_block, copy_arm, blocks, arms_ptr, any_nontrivial_field_coef,
+        is_copy_block, copy_arm, blocks, arms_ptr,
         parsed);
     const auto row_weight = make_per_arm_row_weight_fn(bs, n_arms, block_index,
                                                        arms_ptr);
@@ -1482,13 +1472,6 @@ static int build_joint_layout(
 
     n_x_after_re = tulpa::parse_joint_arms(arms_list, parsed, arms);
 
-    bool any_nontrivial_field_coef = false;
-    for (const auto& a : arms) {
-        if (std::abs(a.field_coef - 1.0) > 0.0) {
-            any_nontrivial_field_coef = true;
-            break;
-        }
-    }
 
     blocks.reserve(B);
     int latent_offset = n_x_after_re;
@@ -1525,10 +1508,11 @@ static int build_joint_layout(
         latent_offset = build_joint_blocks_from_spec(
             bs, theta_grid, axis0, axis_count, latent_offset, n_arms, b,
             is_copy_b, copy_arm_of_block[b], blocks,
-            &arms, any_nontrivial_field_coef, parsed
+            &arms, parsed
         );
         sizes[b] = latent_offset - starts[b];
     }
+    apply_field_coefficients(arms, blocks);
     starts[B] = latent_offset;
     if (block_latent_offsets) {
         *block_latent_offsets = Rcpp::IntegerVector(starts.begin(), starts.end());
@@ -1702,13 +1686,8 @@ Rcpp::List cpp_nested_laplace_joint_multi(
     // call asks for (nl_cell_request), so refinement-pass
     // cells append under their own keys and a resumed run hits every previously
     // completed cell regardless of order.
-    // The per-cell linear predictor and its within-cell variance are the pair a
-    // predictive read draws a replicate from (`.tulpa_eta_draws_grid()`), and
-    // the predictor is attachable only at ONE arm -- a multi-arm fit has one
-    // eta per arm and no single [n_grid x N] matrix to carry them in. So the
-    // variance, a real per-cell solve sweep, is asked for exactly where the
-    // mean it belongs to is stored, and `control$fitted_var` can still decline
-    // it (gcol33/tulpa#850).
+    // A single arm can retain its fitted predictor and the within-cell
+    // marginal variance of each row. Joint draws use the latent precision.
     const bool want_eta_var = compute_fitted_var && arms.size() == 1u;
 
     std::unique_ptr<tulpa::GridCheckpoint> ckpt;
@@ -1866,10 +1845,12 @@ Rcpp::List cpp_nested_laplace_joint_multi_batch(
                        parsed, arms, blocks, n_x_after_re,
                        &block_latent_offsets);
 
+    if (n_batch < 1) tulpa::stop("n_batch must be positive.");
+    if (y_batch.size() != n_arms) tulpa::stop("y_batch must have one entry per arm.");
+    if (phi_batch.nrow() != n_arms || phi_batch.ncol() != n_batch)
+        tulpa::stop("phi_batch must be [n_arms x n_batch].");
     tulpa::BatchArmBuffers buf;
     buf.allocate(arms, n_batch);
-    if ((int) phi_batch.nrow() != n_arms || (int) phi_batch.ncol() != n_batch)
-        tulpa::stop("phi_batch must be [n_arms x n_batch].");
     for (int k = 0; k < n_arms; k++) {
         for (int s = 0; s < n_batch; s++)
             buf.phi[(std::size_t) k * n_batch + s] = phi_batch(k, s);
@@ -1977,7 +1958,7 @@ Rcpp::List cpp_joint_arm_loadings(
     if (pa.offset.size() == N) {
         for (int i = 0; i < N; i++) offset[i] = pa.offset[i];
     }
-    std::vector<std::vector<double>> d_eff(Bn, std::vector<double>(n_arms, 0.0));
+
     std::vector<double>                basis_scratch;
     std::vector<std::pair<int,double>> multi_scratch;
     Rcpp::List out(cells.size());
@@ -1988,10 +1969,8 @@ Rcpp::List cpp_joint_arm_loadings(
             if (blocks[b].prep && !blocks[b].prep(k)) {
                 tulpa::stop("Block %d is infeasible at cell %d.", {b + 1, k + 1});
             }
-            const double s = blocks[b].arm_scale
-                             ? blocks[b].arm_scale(arm, k) : 1.0;
-            d_eff[b][arm] = s * blocks[b].d_fac_at(k);
         }
+        const auto d_eff = joint_block_scales(blocks, k, n_arms);
         std::vector<int> ri, ci;
         std::vector<double> vx;
         for (int i = 0; i < N; i++) {
@@ -2151,14 +2130,7 @@ Rcpp::List cpp_test_joint_logpost_grad(
     etas.reserve(n_arms);
     for (const auto& a : arms) etas.emplace_back(a.N, 0.0);
 
-    std::vector<std::vector<double>> d_eff(Bn, std::vector<double>(n_arms, 0.0));
-    for (int b = 0; b < Bn; b++) {
-        for (int k_arm = 0; k_arm < n_arms; k_arm++) {
-            const double s = blocks[b].arm_scale
-                             ? blocks[b].arm_scale(k_arm, k_grid) : 1.0;
-            d_eff[b][k_arm] = s * blocks[b].d_fac_at(k_grid);
-        }
-    }
+    const auto d_eff = joint_block_scales(blocks, k_grid, n_arms);
     std::vector<double>               basis_scratch;
     std::vector<std::pair<int,double>> multi_scratch;
     tulpa::compute_eta_joint_sparse_dispatch(
@@ -2270,7 +2242,10 @@ Rcpp::List tulpa::run_multi_block_nested_laplace_joint(
     std::vector<int> coupled_arms;
     if (cell_coupling_spec) coupled_arms = cell_coupling_spec->arm_ids();
     const bool any_coupling = !coupled_arms.empty();
-
+    if (any_coupling && !cell_coupling_spec->thread_safe()) {
+        n_threads_outer = 1;
+        n_threads = 1;
+    }
     std::vector<bool> arm_is_coupled(n_arms, false);
     for (int k : coupled_arms) {
         if (k < 0 || k >= n_arms) {
@@ -2281,6 +2256,8 @@ Rcpp::List tulpa::run_multi_block_nested_laplace_joint(
             tulpa::stop("cell_coupling: spec lists arm %d but the arm "
                        "has coupled = FALSE.", {k + 1});
         }
+        if (arm_is_coupled[k])
+            tulpa::stop("cell_coupling: duplicate arm %d.", {k + 1});
         arm_is_coupled[k] = true;
     }
     for (int k = 0; k < n_arms; k++) {
@@ -2424,12 +2401,10 @@ Rcpp::List tulpa::run_multi_block_nested_laplace_joint(
         // built-in responses so the spec sees the current dispersion.
         specs_use.sync_dispersion(arms);
 
-        // Cache per-block (k_arm, k_grid) -> d_eff. Per-block d_fac(k_grid)
-        // is evaluated once; per-arm scaling is re-evaluated inside the
-        // per-arm loops because compute_eta is called from inside the
-        // Newton step many times.
+        // Cache the effective loadings for every Newton evaluation in this cell.
         const int B = static_cast<int>(blocks.size());
         const auto d_fac_cache = block_mixing_coefficients(blocks, k_grid);
+        const auto d_eff = joint_block_scales(blocks, k_grid, n_arms, d_fac_cache);
 
         auto compute_eta_joint = [&](const Rcpp::NumericVector& x,
                                      std::vector<Rcpp::NumericVector>& etas) {
@@ -2441,14 +2416,6 @@ Rcpp::List tulpa::run_multi_block_nested_laplace_joint(
                 const int bstart = pa.beta_start;
                 const int rstart = pa.re_start;
 
-                // Per-arm effective coefficients per block.
-                std::vector<double> d_eff(B);
-                for (int b = 0; b < B; b++) {
-                    double s = blocks[b].arm_scale
-                                ? blocks[b].arm_scale(k_arm, k_grid)
-                                : 1.0;
-                    d_eff[b] = s * d_fac_cache[b];
-                }
 
                 auto row_eta = [&](int i) -> double {
                     double e = (pa.offset.size() != 0) ? pa.offset[i] : 0.0;
@@ -2461,10 +2428,10 @@ Rcpp::List tulpa::run_multi_block_nested_laplace_joint(
                         // field_coef = 0 arms (and rho = 0 BYM2 components,
                         // etc.) contribute nothing to eta; skip the index
                         // resolution entirely.
-                        if (d_eff[b] == 0.0) continue;
+                        if (d_eff[b][k_arm] == 0.0) continue;
                         int l = blocks[b].idx(i, k_arm);
                         if (l > 0 && l <= blocks[b].size) {
-                            e += d_eff[b] * block_row_weight(blocks[b], i, k_arm)
+                            e += d_eff[b][k_arm] * block_row_weight(blocks[b], i, k_arm)
                                           * x[blocks[b].start + l - 1];
                         }
                     }
@@ -2560,16 +2527,7 @@ Rcpp::List tulpa::run_multi_block_nested_laplace_joint(
             eta_var_req.shift_oracles = mean_shift ? &skew_curvature3_fns : nullptr;
             eta_var_req.keep_eta_shift = (n_arms == 1);
             eta_var_req.loadings = [&](const double* xm, RowLoadings& L) {
-                std::vector<std::vector<double>> d_eff(
-                    B, std::vector<double>(n_arms, 0.0));
-                for (int b = 0; b < B; b++) {
-                    for (int k_arm = 0; k_arm < n_arms; k_arm++) {
-                        const double s = blocks[b].arm_scale
-                                         ? blocks[b].arm_scale(k_arm, k_grid)
-                                         : 1.0;
-                        d_eff[b][k_arm] = s * d_fac_cache[b];
-                    }
-                }
+
                 joint_row_loadings(xm, arms, parsed, blocks, k_grid, d_eff, L);
             };
         }
@@ -3024,17 +2982,7 @@ Rcpp::List tulpa::run_multi_block_nested_laplace_joint_sparse_impl(
             if (b.prep && !b.prep(k_grid)) return infeasible_cell(prev_mode, n_x);
         }
 
-        // Per-block-per-arm d_eff cache: d_fac(k_grid) * arm_scale(k_arm, k_grid).
-        std::vector<std::vector<double>> d_eff(B, std::vector<double>(n_arms, 0.0));
-        for (int b = 0; b < B; b++) {
-            double dfac = blocks[b].d_fac_at(k_grid);
-            for (int k_arm = 0; k_arm < n_arms; k_arm++) {
-                double s = blocks[b].arm_scale
-                            ? blocks[b].arm_scale(k_arm, k_grid)
-                            : 1.0;
-                d_eff[b][k_arm] = s * dfac;
-            }
-        }
+        const auto d_eff = joint_block_scales(blocks, k_grid, n_arms);
 
         // Per-call scratch for the inner scatter / eta dispatch.
         std::vector<double>              basis_scratch;
@@ -3357,11 +3305,7 @@ void nl_retain_fitted_eta_single_arm(
     if (arms.size() != 1 || !std::isfinite(result.log_marginal)) return;
     TULPA_PROFILE_PHASE(PHASE_ETA);
     const int N = arms[0].N;
-    std::vector<std::vector<double>> d_eff(blocks.size(), std::vector<double>(1));
-    for (std::size_t b = 0; b < blocks.size(); ++b) {
-        const double s = blocks[b].arm_scale ? blocks[b].arm_scale(0, cell) : 1.0;
-        d_eff[b][0] = s * blocks[b].d_fac_at(cell);
-    }
+    const auto d_eff = joint_block_scales(blocks, cell, 1);
     std::vector<double> basis_scratch;
     std::vector<std::pair<int, double>> multi_scratch;
     result.eta_mean.resize(N);
