@@ -254,3 +254,23 @@ test_that("a correlated block reports one log-Cholesky coordinate per Sigma para
   expect_identical(fit$re_par_layout[[1]]$index, 1:3)
   expect_true(fit$re_par_layout[[1]]$full)
 })
+test_that("a Gaussian variance-only model integrates out its random effects", {
+  skip_if_fast()
+  y <- c(-3, -2, -1, 1, 2, 3)
+  site <- function(theta) list(
+    eta_re = numeric(length(y)),
+    deriv = function(i, e) list(logL = dnorm(y[i], e, 1, log = TRUE),
+                                d1 = y[i] - e, d2 = rep(-1, length(i))),
+    lmat = function(i, e) dnorm(y[i], e, 1, log = TRUE))
+  args <- list(theta0 = numeric(), Sigma0 = 1, make_site = site,
+               re_terms = list(list(idx = seq_along(y), n_groups = length(y))),
+               n_obs = length(y), n_quad = 3L)
+  fit <- do.call(tulpa_re_aghq, args)
+  v <- mean(y^2)
+  expect_equal(fit$Sigma_list[[1]][1, 1], v - 1, tolerance = 1e-6)
+  expect_equal(fit$log_marginal, sum(dnorm(y, sd = sqrt(v), log = TRUE)))
+  expect_equal(dim(fit$re_par_cov), c(1L, 1L))
+  expect_length(fit$theta, 0)
+  args$sigma_prior <- list(blocks = 1.5, prior_sigma = c(1, 0.1))
+  expect_error(do.call(tulpa_re_aghq, args), "must index")
+})

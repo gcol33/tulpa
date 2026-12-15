@@ -228,6 +228,7 @@ tulpa_re_aghq <- function(theta0, re_terms, Sigma0,
                           gradient = c("fd", "analytic"),
                           max_iter = 200L) {
   gradient <- match.arg(gradient)
+  max_iter <- .check_count(max_iter, "max_iter", min = 0L)
   .check_lkj_eta(lkj_eta, "lkj_eta", "tulpa_re_aghq()")
   native <- !is.null(oracle)
   .check_re_oracle_inputs(make_site, make_group, oracle, n_obs, keep)
@@ -244,7 +245,6 @@ tulpa_re_aghq <- function(theta0, re_terms, Sigma0,
   }
   layout <- .aghq_layout(re_terms, n_obs)
   Sigma0 <- .aghq_check_start(theta0, Sigma0, layout, "tulpa_re_aghq()")
-  ng   <- layout[[1L]]$n_groups
 
   nc_terms <- vapply(layout, function(b) b$nc, integer(1))
   dtot     <- sum(nc_terms)
@@ -265,6 +265,7 @@ tulpa_re_aghq <- function(theta0, re_terms, Sigma0,
   # log-Cholesky packing (.re_cov_theta_to_L_list); `theta` is everything else.
   re_par0 <- .re_cov_L_list_to_theta(lapply(Sigma0, .re_chol_spd), layout)
   n_theta <- length(theta0)
+  re_par_idx <- n_theta + seq_along(re_par0)
 
   # Block dimensions / correlated flags for the compiled engine; the quadrature
   # grid, log-Cholesky packing and LKJ penalty all live in C++
@@ -315,16 +316,15 @@ tulpa_re_aghq <- function(theta0, re_terms, Sigma0,
       fns$fn <- function(par) fn0(par) - sigma_pen$val(par)
       fns$gr <- function(par) gr0(par) - sigma_pen$grad(par)
     }
-    opt <- stats::optim(c(theta0, re_par0), fns$fn, fns$gr, method = "BFGS",
-                        hessian = TRUE, control = list(maxit = max_iter, reltol = 1e-9))
   } else {
     negf <- function(par)
       -cpp_aghq_objective(par, orc, nc_terms, full_vec, n_quad, lkj_eta) +
         ridge * sum(par[seq_len(n_theta)]^2) -
         (if (is.null(sigma_pen)) 0 else sigma_pen$val(par))
-    opt <- stats::optim(c(theta0, re_par0), negf, method = "BFGS", hessian = TRUE,
-                        control = list(maxit = max_iter, reltol = 1e-9))
+    fns <- list(fn = negf, gr = NULL)
   }
+  opt <- stats::optim(par0, fns$fn, fns$gr, method = "BFGS", hessian = TRUE,
+                      control = list(maxit = max_iter, reltol = 1e-9))
   # Pure AGHQ marginal at the optimum, for callers reporting log-lik. Evaluate
   # at lkj_eta = 1 (uniform LKJ) so the reported value excludes the (eta - 1)
   # log|R| penalty as well as the ridge -- otherwise a fit with lkj_eta > 1
@@ -356,7 +356,7 @@ tulpa_re_aghq <- function(theta0, re_terms, Sigma0,
   }
 
   theta_ref  <- opt$par[seq_len(n_theta)]
-  L_list     <- .re_cov_theta_to_L_list(opt$par[-seq_len(n_theta)], layout)
+  L_list     <- .re_cov_theta_to_L_list(opt$par[re_par_idx], layout)
   Sigma_list <- lapply(L_list, tcrossprod)
   # Per-group BLUPs + marginal variances at the optimum. The engine returns the
   # prior fallback for empty groups (mode 0, variance diag(Sigma)). A group whose
@@ -423,7 +423,6 @@ tulpa_re_aghq <- function(theta0, re_terms, Sigma0,
   # collapsing toward its boundary at few groups converges cleanly and leaves no
   # other trace on the fit -- so it is reported alongside theta's rather than
   # discarded.
-  re_par_idx <- seq_len(nrow(V))[-seq_len(n_theta)]
   re_par_layout <- .aghq_re_par_layout(layout)
   re_par_names <- unlist(lapply(re_par_layout, `[[`, "coord"), use.names = FALSE)
   re_par_cov <- V[re_par_idx, re_par_idx, drop = FALSE]
@@ -508,7 +507,7 @@ tulpa_re_aghq <- function(theta0, re_terms, Sigma0,
 .aghq_sigma_penalty <- function(sigma_prior, layout, n_theta) {
   if (is.null(sigma_prior)) return(NULL)
   if (is.list(sigma_prior)) {
-    blks <- as.integer(sigma_prior$blocks %||% seq_along(layout))
+    blks <- sigma_prior$blocks %||% seq_along(layout)
     psig <- sigma_prior$prior_sigma
     eta_pc <- sigma_prior$eta %||% 1
   } else {
@@ -518,12 +517,13 @@ tulpa_re_aghq <- function(theta0, re_terms, Sigma0,
     stop("`sigma_prior` must be `c(U, alpha)` or a list with `prior_sigma = ",
          "c(U, alpha)`.", call. = FALSE)
   }
-  if (anyNA(blks) || any(blks < 1L) || any(blks > length(layout))) {
+  if (!.valid_integer_vector(blks, 1L, length(layout))) {
     stop("`sigma_prior$blocks` must index the RE blocks (1..", length(layout),
          ").", call. = FALSE)
   }
   ks  <- vapply(layout, `[[`, integer(1), "k")
   off <- cumsum(c(0L, ks))
+  re_par_idx <- n_theta + seq_len(sum(ks))
   blk_fns <- lapply(seq_along(layout), function(m)
     if (m %in% blks)
       .re_cov_block_logprior(layout[[m]]$nc, layout[[m]]$full, psig, eta_pc)
@@ -537,10 +537,10 @@ tulpa_re_aghq <- function(theta0, re_terms, Sigma0,
     lp
   }
   list(
-    val = function(par) logprior_re(par[-seq_len(n_theta)]),
+    val = function(par) logprior_re(par[re_par_idx]),
     grad = function(par) {
       g  <- numeric(length(par))
-      rp <- par[-seq_len(n_theta)]; h <- 1e-5
+      rp <- par[re_par_idx]; h <- 1e-5
       for (j in touched) {
         rpp <- rp; rpp[j] <- rpp[j] + h
         rpm <- rp; rpm[j] <- rpm[j] - h
