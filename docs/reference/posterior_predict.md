@@ -14,12 +14,10 @@ Where the draws come from follows what the fit carries:
   jointly with everything else.
 
 - A nested-Laplace fit draws from its outer grid: a replicate picks a
-  cell by its weight and draws each observation from that cell's
-  Gaussian for the linear predictor (`fitted_eta`, `fitted_eta_var`).
-  The cell's joint covariance across observations is not retained, so
-  observations within a replicate are independent given the cell. A fit
-  run with `control$fitted_var = FALSE` carries no `fitted_eta_var`, and
-  its replicates hold the across-cell spread only.
+  cell by its weight and draws a shared latent vector from its
+  constrained Gaussian. All rows use that vector. A fit with only
+  marginal moments reports the affected quantities in the
+  `marginal_only` attribute. This also marks cell-centre-only draws.
 
 - Any other fit carries its coefficients rather than its linear
   predictor. Fits with posterior draws use them (fixed and random
@@ -48,11 +46,13 @@ temporally varying coefficient enters at the `newdata` coordinates /
 times, drawn per replicate from its conditional given that posterior
 draw.
 
-A zero-inflated fit (`ziformula`) draws the structural-zero logit from
-the same posterior draw as the count predictor; each replicate
-observation is a structural zero with probability `plogis(X_zi beta_zi)`
-and otherwise a draw from the family (a zero-truncated family gives the
-hurdle model).
+A zero-inflated fit (`ziformula`, or a
+[`tulpa_nested_laplace_joint()`](https://gillescolling.com/tulpa/reference/tulpa_nested_laplace_joint.md)
+fit with `cell_coupling = "zero_inflated"`) draws the structural-zero
+logit from the same posterior draw as the count predictor; each
+replicate observation is a structural zero with probability
+`plogis(X_zi beta_zi)` and otherwise a draw from the family (a
+zero-truncated family gives the hurdle model).
 
 ## Usage
 

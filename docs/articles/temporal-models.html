@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="../apple-touch-icon.png">
 <link rel="icon" sizes="any" href="../favicon.ico">
 <link rel="manifest" href="../site.webmanifest">
-<script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+<script src="../lightswitch.js"></script><script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
 <link href="../deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet">
 <script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
@@ -20,6 +20,14 @@
 <meta name="description" content="Random-walk and autoregressive time trends end to end: simulate, fit, check, predict and compare with a fit without a time term.">
 <meta property="og:description" content="Random-walk and autoregressive time trends end to end: simulate, fit, check, predict and compare with a fit without a time term.">
 <meta property="og:image" content="https://gillescolling.com/tulpa/logo.svg">
+<style>
+p:has(> math[display="block"]) {
+  overflow-x: auto;
+}
+math[display="block"] {
+  min-width: max-content;
+}
+</style>
 <script>
 (function () {
   var D = String.fromCharCode(36);
@@ -39,7 +47,7 @@
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
-    <nav class="navbar navbar-expand-lg fixed-top bg-light" data-bs-theme="light" aria-label="Site navigation"><div class="container">
+    <nav class="navbar navbar-expand-lg fixed-top " aria-label="Site navigation"><div class="container">
 
     <a class="navbar-brand me-2" href="../index.html">tulpa</a>
 
@@ -54,7 +62,7 @@
       <ul class="navbar-nav me-auto">
 <li class="nav-item"><a class="nav-link" href="../articles/tulpa.html">Get started</a></li>
 <li class="nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
-<li class="active nav-item dropdown">
+<li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
 <li><hr class="dropdown-divider"></li>
@@ -105,6 +113,14 @@
  <input class="form-control" type="search" name="search-input" id="search-input" autocomplete="off" aria-label="Search site" placeholder="Search for" data-search-index="../search.json">
 </form></li>
 <li class="nav-item"><a class="external-link nav-link" href="https://github.com/gcol33/tulpa/" aria-label="GitHub"><span class="fa fab fa-github fa-lg"></span></a></li>
+<li class="nav-item dropdown">
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-lightswitch" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true" aria-label="Light switch"><span class="fa fa-sun"></span></button>
+  <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="dropdown-lightswitch">
+<li><button class="dropdown-item" data-bs-theme-value="light"><span class="fa fa-sun"></span> Light</button></li>
+    <li><button class="dropdown-item" data-bs-theme-value="dark"><span class="fa fa-moon"></span> Dark</button></li>
+    <li><button class="dropdown-item" data-bs-theme-value="auto"><span class="fa fa-adjust"></span> Auto</button></li>
+  </ul>
+</li>
       </ul>
 </div>
 
@@ -401,11 +417,15 @@ no <code>temporal(col)</code> term in the formula.</p>
 <code class="sourceCode R"><span><span class="va">tspec</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/temporal_rw1.html">temporal_rw1</a></span><span class="op">(</span><span class="st">"time"</span><span class="op">)</span></span>
 <span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/tulpa.html">tulpa</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="va">x</span>, data <span class="op">=</span> <span class="va">df</span>, family <span class="op">=</span> <span class="st">"binomial"</span>,</span>
 <span>             temporal <span class="op">=</span> <span class="va">tspec</span>, mode <span class="op">=</span> <span class="st">"auto"</span><span class="op">)</span></span>
-<span><span class="co">#&gt; [nested-laplace] 1/9 cells (11%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] 6/6 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/9 cells (11%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 6/6 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/3 cells (33%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 3/3 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span>
 <span><span class="co">#&gt; (Intercept)           x </span></span>
-<span><span class="co">#&gt;  -0.2131420   0.8876561</span></span></code></pre></div>
+<span><span class="co">#&gt;  -0.2169427   0.9040319</span></span></code></pre></div>
 <p>The slope lands near the true
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0.9</mn><annotation encoding="application/x-tex">0.9</annotation></semantics></math>,
 and the intercept near the true
@@ -457,14 +477,14 @@ standard errors and credible bounds.</p>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Fixed effects:</span></span>
 <span><span class="co">#&gt;             estimate std.error   2.5 %   97.5 %</span></span>
-<span><span class="co">#&gt; (Intercept)  -0.2131   0.07853 -0.3701 -0.06228</span></span>
-<span><span class="co">#&gt; x             0.8877   0.08875  0.7331  1.08098</span></span>
+<span><span class="co">#&gt; (Intercept)  -0.2169   0.07855 -0.3711 -0.06318</span></span>
+<span><span class="co">#&gt; x             0.9040   0.08896  0.7326  1.08133</span></span>
 <span><span class="co">#&gt;   interval read: skew_map_cell </span></span>
 <span><span class="co">#&gt;   interval declined: skew_correct: gamma_3 is retained at the MAP cell only, so the mixture components carry no per-cell skew to compose; the coefficients it declines keep the read they would have had </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Hyperparameters:</span></span>
 <span><span class="co">#&gt;  parameter mean  sd median ci_lo ci_hi</span></span>
-<span><span class="co">#&gt;        tau  Inf Inf  7.362 2.933 18.79</span></span>
+<span><span class="co">#&gt;     b1.tau  Inf Inf  7.362 2.933 18.79</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Fixed-effect prior: normal(0, 2.5)</span></span>
 <span><span class="co">#&gt; </span></span>
@@ -474,9 +494,9 @@ standard errors and credible bounds.</p>
 <p><code><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint()</a></code> returns the same bounds as a matrix.</p>
 <div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span>
-<span><span class="co">#&gt;                  2.5 %      97.5 %</span></span>
-<span><span class="co">#&gt; (Intercept) -0.3701008 -0.06227846</span></span>
-<span><span class="co">#&gt; x            0.7330940  1.08097871</span></span>
+<span><span class="co">#&gt;                  2.5 %     97.5 %</span></span>
+<span><span class="co">#&gt; (Intercept) -0.3710752 -0.0631805</span></span>
+<span><span class="co">#&gt; x            0.7326225  1.0813267</span></span>
 <span><span class="co">#&gt; attr(,"skew_applied")</span></span>
 <span><span class="co">#&gt; (Intercept)           x </span></span>
 <span><span class="co">#&gt;        TRUE        TRUE </span></span>
@@ -562,7 +582,7 @@ and no posterior mean.</p>
 <div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span><span class="op">$</span><span class="va">hyperparameters</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"parameter"</span>, <span class="st">"median"</span>, <span class="st">"ci_lo"</span>, <span class="st">"ci_hi"</span><span class="op">)</span><span class="op">]</span></span>
 <span><span class="co">#&gt;   parameter median    ci_lo    ci_hi</span></span>
-<span><span class="co">#&gt; 1       tau 7.3616 2.932906 18.78675</span></span></code></pre></div>
+<span><span class="co">#&gt; 1    b1.tau 7.3616 2.932906 18.78675</span></span></code></pre></div>
 <p>A larger
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>τ</mi><annotation encoding="application/x-tex">\tau</annotation></semantics></math>
 means a stiffer walk. Here the interval excludes the very large values
@@ -625,8 +645,8 @@ directly, and its standard error is of the size a model with the trend
 as fixed effects under sum-to-zero contrasts would give.</p>
 <div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span><span class="op">)</span><span class="op">[</span><span class="st">"(Intercept)"</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"estimate"</span>, <span class="st">"std.error"</span><span class="op">)</span><span class="op">]</span></span>
-<span><span class="co">#&gt;              estimate  std.error</span></span>
-<span><span class="co">#&gt; (Intercept) -0.213142 0.07852755</span></span></code></pre></div>
+<span><span class="co">#&gt;               estimate  std.error</span></span>
+<span><span class="co">#&gt; (Intercept) -0.2169427 0.07854602</span></span></code></pre></div>
 <p>What the intercept means does depend on the constraint. It is the
 level at the average of the time points, not the level at any one of
 them, and a model that centred the trend differently (on its first time
@@ -647,8 +667,8 @@ slope’s.</p>
 <span>              include_field <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">pr</span>, <span class="fl">2</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span></span>
 <span><span class="co">#&gt;      fit se.fit  lower  upper</span></span>
-<span><span class="co">#&gt; 1 -1.988  0.198 -2.377 -1.600</span></span>
-<span><span class="co">#&gt; 2 -1.916  0.191 -2.291 -1.541</span></span></code></pre></div>
+<span><span class="co">#&gt; 1 -2.025  0.199 -2.414 -1.636</span></span>
+<span><span class="co">#&gt; 2 -1.951  0.192 -2.327 -1.575</span></span></code></pre></div>
 <p>To show how the prediction <em>changes</em> with
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>,
 plot the link-scale prediction centred at its own mean.</p>
@@ -683,17 +703,21 @@ the last observed time and the three after it, at
 <span><span class="va">df_fc</span>  <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span><span class="va">df</span>, <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>y <span class="op">=</span> <span class="cn">NA</span>, x <span class="op">=</span> <span class="fl">0</span>, time <span class="op">=</span> <span class="va">T_pts</span> <span class="op">+</span> <span class="va">h</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">fit_fc</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/tulpa.html">tulpa</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="va">x</span>, data <span class="op">=</span> <span class="va">df_fc</span>, family <span class="op">=</span> <span class="st">"binomial"</span>,</span>
 <span>                temporal <span class="op">=</span> <span class="va">tspec</span>, mode <span class="op">=</span> <span class="st">"auto"</span><span class="op">)</span></span>
-<span><span class="co">#&gt; [nested-laplace] 1/9 cells (11%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] 6/6 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/9 cells (11%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 6/6 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/3 cells (33%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 3/3 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
 <span><span class="va">fc</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">tail</a></span><span class="op">(</span><span class="fu"><a href="../reference/posterior_linpred.html">posterior_linpred</a></span><span class="op">(</span><span class="va">fit_fc</span>, summary <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/base/length.html" class="external-link">length</a></span><span class="op">(</span><span class="va">h</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>time <span class="op">=</span> <span class="va">T_pts</span> <span class="op">+</span> <span class="va">h</span>,</span>
 <span>           <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">fc</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"estimate"</span>, <span class="st">"sd"</span>, <span class="st">"conf.low"</span>, <span class="st">"conf.high"</span><span class="op">)</span><span class="op">]</span>, <span class="fl">3</span><span class="op">)</span>,</span>
 <span>           row.names <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span>
 <span><span class="co">#&gt;   time estimate    sd conf.low conf.high</span></span>
-<span><span class="co">#&gt; 1   30   -0.407 0.324   -1.032     0.240</span></span>
-<span><span class="co">#&gt; 2   31   -0.407 0.507   -1.379     0.625</span></span>
-<span><span class="co">#&gt; 3   32   -0.406 0.639   -1.641     0.897</span></span>
-<span><span class="co">#&gt; 4   33   -0.406 0.748   -1.859     1.119</span></span></code></pre></div>
+<span><span class="co">#&gt; 1   30   -0.418 0.324   -1.042     0.230</span></span>
+<span><span class="co">#&gt; 2   31   -0.417 0.507   -1.390     0.615</span></span>
+<span><span class="co">#&gt; 3   32   -0.417 0.639   -1.651     0.887</span></span>
+<span><span class="co">#&gt; 4   33   -0.417 0.748   -1.869     1.109</span></span></code></pre></div>
 <p>At time 30 the row reads the fitted level of the walk; its interval
 contains the simulated linear predictor at that time,
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>0.2</mn></mrow><annotation encoding="application/x-tex">-0.2</annotation></semantics></math>.
@@ -748,12 +772,12 @@ log-likelihood, read off its linear predictor with the temporal field
 included:</p>
 <div class="sourceCode" id="cb18"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/compare_models.html">compare_models</a></span><span class="op">(</span>no_temporal <span class="op">=</span> <span class="va">m_nt</span>, temporal <span class="op">=</span> <span class="va">fit</span>, criterion <span class="op">=</span> <span class="st">"waic"</span><span class="op">)</span></span>
-<span><span class="co">#&gt;         model      elpd  se_elpd     p_eff        ic    delta  se_diff</span></span>
-<span><span class="co">#&gt; 2    temporal -497.5730 13.88412 13.372409  995.1461   0.0000       NA</span></span>
-<span><span class="co">#&gt; 1 no_temporal -564.0802 10.14962  1.968577 1128.1605 -66.5072 10.80465</span></span>
-<span><span class="co">#&gt;         weight</span></span>
-<span><span class="co">#&gt; 2 1.000000e+00</span></span>
-<span><span class="co">#&gt; 1 1.307043e-29</span></span></code></pre></div>
+<span><span class="co">#&gt;         model      elpd  se_elpd     p_eff        ic     delta  se_diff</span></span>
+<span><span class="co">#&gt; 2    temporal -497.4293 14.10387 13.397444  994.8585   0.00000       NA</span></span>
+<span><span class="co">#&gt; 1 no_temporal -564.0802 10.14962  1.968577 1128.1605 -66.65098 10.95924</span></span>
+<span><span class="co">#&gt;      weight</span></span>
+<span><span class="co">#&gt; 2 1.000e+00</span></span>
+<span><span class="co">#&gt; 1 1.132e-29</span></span></code></pre></div>
 </div>
 <div class="section level2">
 <h2 id="a-second-family">A second family<a class="anchor" aria-label="anchor" href="#a-second-family"></a>
@@ -767,13 +791,19 @@ the trend and slope, swap the binary draw for a Gaussian one.</p>
 <span><span class="va">dfg</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>y <span class="op">=</span> <span class="va">yg</span>, x <span class="op">=</span> <span class="va">x</span>, time <span class="op">=</span> <span class="va">time</span><span class="op">)</span></span>
 <span><span class="va">fitg</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/tulpa.html">tulpa</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="va">x</span>, data <span class="op">=</span> <span class="va">dfg</span>, family <span class="op">=</span> <span class="st">"gaussian"</span>,</span>
 <span>              temporal <span class="op">=</span> <span class="va">tspec</span>, mode <span class="op">=</span> <span class="st">"auto"</span>, phi <span class="op">=</span> <span class="fl">0.5</span><span class="op">)</span></span>
-<span><span class="co">#&gt; [nested-laplace] 1/9 cells (11%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] 1/5 cells (20%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/9 cells (11%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [outer placement] round 1/30 | 4 evals | Newton step 0.0148 sd | logpost -774.1281 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] mode-find done | 4 evals | logpost -774.1281 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/5 cells (20%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fitg</span><span class="op">)</span><span class="op">[</span><span class="st">"x"</span><span class="op">]</span></span>
-<span><span class="co">#&gt;         x </span></span>
-<span><span class="co">#&gt; 0.9226682</span></span></code></pre></div>
+<span><span class="co">#&gt;        x </span></span>
+<span><span class="co">#&gt; 0.922669</span></span></code></pre></div>
 <p>The slope again recovers near
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0.9</mn><annotation encoding="application/x-tex">0.9</annotation></semantics></math>,
 and the same field-extraction recipe lifts the trend out of
@@ -837,13 +867,18 @@ differences for a smoother trend than RW1:</p>
 <div class="sourceCode" id="cb20"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">fit_rw2</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/tulpa.html">tulpa</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="va">x</span>, data <span class="op">=</span> <span class="va">df</span>, family <span class="op">=</span> <span class="st">"binomial"</span>,</span>
 <span>                 temporal <span class="op">=</span> <span class="fu"><a href="../reference/temporal_rw2.html">temporal_rw2</a></span><span class="op">(</span><span class="st">"time"</span><span class="op">)</span>, mode <span class="op">=</span> <span class="st">"auto"</span><span class="op">)</span></span>
-<span><span class="co">#&gt; [nested-laplace] 1/9 cells (11%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] 1/5 cells (20%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/9 cells (11%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [outer placement] round 1/30 | 11 evals | |step| 0.266 | logpost -504.7781 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] round 2/30 | 14 evals | Newton step 0.00375 sd | logpost -504.7781 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] mode-find done | 14 evals | logpost -504.7781 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/5 cells (20%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fit_rw2</span><span class="op">)</span></span>
 <span><span class="co">#&gt; (Intercept)           x </span></span>
-<span><span class="co">#&gt;  -0.2125742   0.8955873</span></span></code></pre></div>
+<span><span class="co">#&gt;  -0.2151373   0.9074244</span></span></code></pre></div>
 <p><code><a href="../reference/temporal_ar1.html">temporal_ar1()</a></code> is a stationary, full-rank alternative
 with an estimated correlation parameter rather than an intrinsic walk.
 Panel trends through <code>group_var=</code> fit a separate walk per
@@ -875,8 +910,8 @@ or <code><a href="../reference/latent.html">latent()</a></code> block, a tempora
 field, and a <code><a href="../reference/temporal_gp.html">temporal_gp()</a></code> or <code><a href="../reference/temporal_tvc.html">temporal_tvc()</a></code>
 field alongside any other field. Each reports an error naming the
 combination rather than dropping a term. <code><a href="../reference/fit_st_nested.html">fit_st_nested()</a></code>
-fits the same additive model directly through its own kernels, for an
-areal, HSGP or NNGP spatial field.</p>
+fits the same additive model from vectors and indices, for an areal,
+HSGP or NNGP spatial field.</p>
 </div>
 </div>
 <div class="section level2">

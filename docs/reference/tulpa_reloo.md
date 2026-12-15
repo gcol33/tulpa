@@ -13,9 +13,9 @@ so the cost is one refit per flagged observation rather than per fold.
 
 The same restrictions as
 [`tulpa_kfold()`](https://gillescolling.com/tulpa/reference/tulpa_kfold.md)
-apply: fixed-effect / GLMM fits only (subsetting breaks a spatial /
-temporal field), and a held-out row is scored at its group's effect as
-there.
+apply. Refit CV supports fixed-effect and GLMM fits, including ordinal
+and multinomial regressions. A held-out row is scored at its group's
+effect as there.
 
 ## Usage
 
@@ -48,8 +48,9 @@ tulpa_reloo(
 
 - n_trials:
 
-  Optional binomial denominators (length `nrow(data)`); defaults to the
-  trials stored on the fit, else 1.
+  Optional binomial denominators (length `nrow(data)`); must match the
+  original fit's trials so the refits and baseline score the same
+  observations. Defaults to the stored trials, else 1.
 
 - ndraws:
 

@@ -165,11 +165,11 @@ fitted again with the `m` and `c` that estimate asks for. In its Phase B
 five functions per dimension are added and the field fitted again until
 the refit passes the diagnostic and is stable against the fit before it:
 the paper names the lengthscale estimate and the predictive accuracy as
-what has to be stable and gives no threshold, and stable is read here as
-the refitted posterior mean of the lengthscale, and of the linear
-predictor at every observation, lying inside the previous fit's 95%
-interval. `m` never shrinks below a size already fitted and stops at 50.
-A supplied `m` or `c` is kept as given, and a supplied `m` ends the
+what has to be stable and gives no threshold. The refitted posterior
+median lengthscale and the posterior mean linear predictor at each
+observation must lie inside their respective 95% intervals from the
+previous fit. `m` never shrinks below a size already fitted and stops at
+50. A supplied `m` or `c` is kept as given, and a supplied `m` ends the
 procedure after Phase A.
 [`diagnostics()`](https://gillescolling.com/tulpa/reference/diagnostics.md)
 reports when the posterior median lengthscale lies outside the window of

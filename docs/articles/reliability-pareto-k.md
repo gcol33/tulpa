@@ -28,16 +28,11 @@ it needs the same kind of verdict. The outer Pareto-k-hat is that
 verdict. It is the accuracy gate for a deterministic fit, the
 counterpart to what Rhat and ESS are for a sampled one.
 
-The one thing to fix before anything else is what the number checks. The
-outer k-hat scores the **outer integration**: whether the Gaussian grid
-the integrator places over the hyperparameters faithfully covers the
-hyperparameter posterior it is integrating. It is computed from the
-outer cells alone and says nothing about the inner Laplace. A fit can
-carry a clean k-hat and still be biased if the inner Gaussian was a poor
-fit to a skewed latent conditional, because the k-hat was never
-measuring that. Read `pareto_k < 0.5` as “the integration is reliable”,
-never as “the posterior is correct”. The distinction decides how you act
-on the number, and the last section comes back to it.
+The outer k-hat measures the upper tail of the importance ratios for a
+proposal over the hyperparameters. The diagnostic evaluates the inner
+approximation at new draws from that proposal. A small k-hat can coexist
+with a coarse integration grid or a biased inner Laplace approximation.
+Check grid sensitivity and the inner approximation separately.
 
 ## A fit to diagnose
 
@@ -93,21 +88,19 @@ fit <- tulpa_nested_laplace_joint(
 #> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
 
 d <- diagnostics(fit)
-#> Device: inference=cpu, laplace_dense=cpu, sparse_inverse_host_factor=cpu
+#> Device: inference=cpu, laplace_dense=cpu, sparse_inverse_host_factor=cpu, sparse_selected_inverse=cpu
 c(pareto_k = round(attr(d, "pareto_k"), 3),
   is_ess   = round(attr(d, "pareto_k_is_ess"), 1))
 #> pareto_k   is_ess 
-#>   -1.137  379.800
+#>   -1.496  398.800
 attr(d, "scope")
 #> [1] "outer (hyperparameter) Gaussian proposal"
 ```
 
-The scope string names what was scored: the Gaussian proposal the
-integrator placed over the joint hyperparameter posterior. The k-hat
-reads below the boundaries discussed next, so the integration over the
-shared field amplitude and the per-arm scales is reliable, and the
-importance-sampling effective sample size confirms the proposal covered
-the target without a few draws carrying all the weight.
+The scope string describes the proposal selected for the joint
+hyperparameter posterior. The importance-sampling effective sample size
+describes how concentrated the weights were among the draws from that
+proposal.
 
 ## What the number means
 
@@ -116,21 +109,17 @@ fitted to the upper tail of the importance weights, and it estimates how
 many moments that weight distribution has. The reading splits into three
 bands.
 
-- **Good, `k < 0.5`.** The weights have finite variance. A central limit
-  theorem applies, the importance-sampling estimate converges at the
-  usual rate, and the integration can be trusted.
-- **Ok, `0.5 <= k < 0.7`.** The weights have a finite mean but infinite
-  variance. The estimate still converges, slower, and the smoothing
-  keeps it usable. The result is acceptable but not as sharp as the good
-  band.
-- **Unreliable, `k >= 0.7`.** The proposal cannot be corrected to the
-  target by importance weighting. A skewed or heavy-tailed
-  hyperparameter posterior is being asked to fit inside a Gaussian grid
-  that does not cover it, and a handful of draws dominate the sum.
+- Below 0.5, the fitted tail suggests finite variance.
+- Between 0.5 and the usable boundary, a few large weights can make the
+  estimate sensitive to the particular draws.
+- At or above the usable boundary, check how the proposal covers the
+  posterior and whether a different integration grid changes the result.
 
-The two boundaries are configurable through `control$k_conf_bands`,
-defaulting to `c(0.5, 0.7)`, and the band the point estimate falls in is
-the first thing to read.
+The usable boundary depends on the draw count. For this fit with 400
+draws, the default is `min(1 - 1 / log10(400), 0.7)`. You can supply
+fixed boundaries through `control$k_conf_bands`. The following example
+illustrates fixed cuts at 0.5 and 0.7. For this fit the estimate is
+below both cuts.
 
 ``` r
 
@@ -155,10 +144,10 @@ heavy-tailed weight distribution converges, so the boundary below which
 the estimate can still be trusted tightens when there are few draws and
 relaxes toward `0.7` only when there are many. The usable boundary is
 `min(1 - 1/log10(S), 0.7)`, with `S` the number of importance draws
-(Vehtari, Simpson, Gelman, Yao and Gabry, 2024). The diagnostic draws
-`S = k_samples` points, each one independent and drawn from a single
-Gaussian proposal, so the nominal draw count is the right `S` and the
-rule applies directly.
+(Vehtari, Simpson, Gelman, Yao and Gabry, 2024). The joint diagnostic
+can evaluate several proposals. It uses the importance ratios from the
+selected proposal for the reported k-hat and its interval. The interval
+describes uncertainty conditional on that selection.
 
 ``` r
 
@@ -179,9 +168,10 @@ reaches the familiar `0.7` only past roughly two thousand draws. The
 engine applies this by default: `pareto_k_band_confident` tests the
 bootstrap interval against `c(0.5, min(1 - 1/log10(S), 0.7))` at the
 realised draw count, so the good cut stays at `0.5` and the usable cut
-tracks `S`. A k-hat that looks acceptable at `0.65` from four hundred
-draws is already past the usable boundary for that draw count, and the
-flag reflects it. Pass `control$k_conf_bands` a fixed vector
+tracks `S`. When the usable cut is at or below `0.5`, the engine uses
+that single boundary. A k-hat that looks acceptable at `0.65` from four
+hundred draws is already past the usable boundary for that draw count,
+and the flag reflects it. Pass `control$k_conf_bands` a fixed vector
 (e.g. `c(0.5, 0.7)`) to override the size-dependent default. The
 practical consequence is conservative either way: a fit near the
 boundary at a modest draw count deserves more draws before it is
@@ -208,7 +198,7 @@ c(k       = round(attr(d, "pareto_k"), 3),
   ci_low  = round(attr(d, "pareto_k_ci_low"), 3),
   ci_high = round(attr(d, "pareto_k_ci_high"), 3))
 #>       k  ci_low ci_high 
-#>  -1.137  -1.428  -0.780
+#>  -1.496  -1.814  -1.113
 attr(d, "pareto_k_band_confident")
 #> [1] TRUE
 ```
@@ -246,10 +236,10 @@ by_S <- do.call(rbind, lapply(S_draws, function(S) {
 
 round(by_S, 3)
 #>      S      k     lo     hi
-#> 1  100 -1.327 -1.835 -0.585
-#> 2  400 -1.137 -1.428 -0.780
-#> 3 1500 -1.496 -1.697 -1.295
-#> 4 4000 -1.691 -1.816 -1.561
+#> 1  100 -1.159 -1.663 -0.449
+#> 2  400 -1.496 -1.814 -1.113
+#> 3 1500 -1.629 -1.822 -1.404
+#> 4 4000 -1.663 -1.787 -1.530
 ```
 
 ``` r
@@ -272,8 +262,8 @@ importance draws, on a log draw-count axis, with the usable boundary
 min(1 - 1/log10(S), 0.7) as a curve and a dashed line at the good cut
 0.5.](reliability-pareto-k_files/figure-html/redraws-plot-1.png)
 
-The k-hat falls from -1.33 at 100 draws to -1.69 at 4000, and its
-bootstrap interval narrows from 1.25 wide to 0.26. Every reading and
+The k-hat falls from -1.16 at 100 draws to -1.66 at 4000, and its
+bootstrap interval narrows from 1.21 wide to 0.26. Every reading and
 every interval sits far below the good cut, and the orange curve, the
 usable boundary from the previous section, lies above all of them.
 
@@ -302,13 +292,13 @@ fit_hi <- tulpa_nested_laplace_joint(
 #> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
 
 d_hi <- diagnostics(fit_hi)
-#> Device: inference=cpu, laplace_dense=cpu, sparse_inverse_host_factor=cpu
+#> Device: inference=cpu, laplace_dense=cpu, sparse_inverse_host_factor=cpu, sparse_selected_inverse=cpu
 c(k              = round(attr(d_hi, "pareto_k"), 3),
   ci_low         = round(attr(d_hi, "pareto_k_ci_low"), 3),
   ci_high        = round(attr(d_hi, "pareto_k_ci_high"), 3),
   band_confident = attr(d_hi, "pareto_k_band_confident"))
 #>              k         ci_low        ci_high band_confident 
-#>         -1.496         -1.697         -1.295          1.000
+#>         -1.629         -1.822         -1.404          1.000
 ```
 
 Raising `k_samples` is the lever for both halves of the reading at once.
@@ -322,13 +312,9 @@ genuinely on the line, and the next rung of the ladder is the answer.
 
 ## The reliability ladder
 
-The bands, the band-confidence flag, and the draw-count lever are rungs
-on a single ladder. Each rung either certifies the fit or hands you the
-reason to climb to the next.
-
 1.  **Report.** Read `pareto_k` and `pareto_k_band_confident`. A
-    confident good reading ends here: the integration is reliable and
-    nothing more is needed.
+    confident good reading suggests stable importance weights for the
+    proposal tested.
 2.  **Resolve the band.** When the band is not confident, raise
     `k_samples` to add tail information until the bootstrap interval
     clears a boundary, or until more draws stop moving it and the fit is
@@ -338,7 +324,6 @@ reason to climb to the next.
     unreliable because the hyperparameter posterior is skewed or
     multi-modal within the grid, the fix is to refine the integration so
     the proposal covers it, then re-diagnose. This rung changes the fit.
-    It is described in the roadmap below.
 4.  **Debias.** When refinement cannot reach the requested band, or when
     the suspected error is the inner Laplace the outer k-hat cannot see,
     escalate to an exact debias: a Gibbs or gradient-sampler correction
@@ -378,7 +363,7 @@ fit_q <- tulpa_nested_laplace_joint(
 #> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
 
 d_q <- diagnostics(fit_q)
-#> Device: inference=cpu, laplace_dense=cpu, sparse_inverse_host_factor=cpu
+#> Device: inference=cpu, laplace_dense=cpu, sparse_inverse_host_factor=cpu, sparse_selected_inverse=cpu
 c(requested = attr(d_q, "k_quality_requested"),
   reached   = attr(d_q, "k_quality_reached"),
   best      = attr(d_q, "k_quality_best"),
@@ -397,13 +382,10 @@ off. `k_quality_reached` is `TRUE` only when the requested band is
 confidently met; when it is not, the fit reports the band it did reach
 (`k_quality_best`) and the reason (`k_quality_reason`).
 
-When the first fit does not reach the requested band, `k_quality` chases
-it by refining the integration grid, driven by the bad k. A bad outer k
-means the grid does not faithfully represent the hyperparameter
-posterior, usually because the posterior mass spills past the grid
-bounds; so with `control$k_refine = "grid"` (the default for `"ok"` /
-`"good"`) each round widens and densifies the grid where that mass
-escapes (`adaptive_grid`), re-fits, and re-diagnoses, up to
+When the first fit misses the requested band, `k_quality` can refine the
+integration grid. With `control$k_refine = "grid"` (the default for
+`"ok"` / `"good"`) each round widens and densifies the grid where that
+mass escapes (`adaptive_grid`), re-fits, and re-diagnoses, up to
 `control$k_max_rounds` times, with each round allowed one more
 refinement pass than the last. `k_quality_rounds` records how many
 rounds it used. `k_samples` is the separate knob that sharpens the k

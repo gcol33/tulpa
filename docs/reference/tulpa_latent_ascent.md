@@ -159,7 +159,7 @@ for a coefficient EM `em_fit` can wrap,
 [`tulpa_hyper_grid()`](https://gillescolling.com/tulpa/reference/tulpa_hyper_grid.md),
 [`tulpa_gauss_hermite()`](https://gillescolling.com/tulpa/reference/tulpa_gauss_hermite.md),
 [`tulpa_car_precision_Q()`](https://gillescolling.com/tulpa/reference/tulpa_car_precision_Q.md),
-[`tulpa_spde_precision_Q()`](https://gillescolling.com/tulpa/reference/tulpa_spde_precision_Q.md)
+[`tulpa_spde_precision_Q()`](https://gillescolling.com/tulpa/reference/tulpa_spde_precision_Q.md).
 
 ## Examples
 

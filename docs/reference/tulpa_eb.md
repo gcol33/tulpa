@@ -136,7 +136,8 @@ tulpa_eb(
   with `fit$phi_estimated` distinguishing the two cases. `log(phi)`
   joins the maximization as one further coordinate, carrying the exact
   derivative of the Laplace log-marginal with respect to it, so the cost
-  is one more coordinate for BFGS and not a second optimization.
+  is one more coordinate for the outer mode-find and not a second
+  optimization.
 
   The dispersion enters unpenalized – the hyperprior covers the
   covariance coordinates only – so this is the ML-II estimate of `phi`,
@@ -188,20 +189,21 @@ tulpa_eb(
   A named list of numerical knobs: `max_iter`, `tol`, `n_threads`
   (inner-solve controls, see
   [`tulpa_laplace()`](https://gillescolling.com/tulpa/reference/tulpa_laplace.md)),
-  and `outer_maxit` (iteration budget for the maximization over `Sigma`,
-  default 500; applies to the Nelder-Mead simplex used from two
-  parameters up, since the one-parameter case is bracketed by Brent).
-  Exhausting the budget warns. `outer_reltol` sets that maximization's
-  convergence tolerance (default `1e-10` for the gradient-driven
-  methods, `1e-8` for the simplex, which cannot resolve as finely); it
-  is converted to L-BFGS-B's `factr` on the bounded path, so one request
-  means the same thing whichever method runs. `sigma_init` supplies the
-  starting random-effect SD – a scalar, or one per coefficient across
-  all blocks – replacing the method-of-moments guess taken from a pilot
-  fit at `Sigma = I`. Worth setting when the true scale is far from 1,
-  where that pilot starts the search on a flat stretch, and when a run
-  should be reproducible from its inputs rather than from a pilot fit.
-  It is diagonal: it sets each coefficient's scale and leaves any
+  and `outer_maxit` (the round budget of the maximization over `Sigma`,
+  default 500). The maximization is the outer mode-find the
+  nested-Laplace doors place their grids with: damped Newton rounds on
+  the analytic gradient and outer Hessian where the family has them, on
+  finite differences of the objective where it does not, every log scale
+  boxed to `[1e-4, 1e3]`. Exhausting the budget warns. `outer_reltol`
+  sets its convergence tolerance (default `1e-10`), relative to the log
+  posterior: the search stops when the gain its next Newton step
+  predicts falls below it, after taking that step. `sigma_init` supplies
+  the starting random-effect SD – a scalar, or one per coefficient
+  across all blocks – replacing the method-of-moments guess taken from a
+  pilot fit at `Sigma = I`. Worth setting when the true scale is far
+  from 1, where that pilot starts the search on a flat stretch, and when
+  a run should be reproducible from its inputs rather than from a pilot
+  fit. It is diagonal: it sets each coefficient's scale and leaves any
   correlation to be fitted. Two further knobs tune `marginal = TRUE` and
   are inert without it: `marginal_step` (the stencil step in `theta`
   space, default `1e-3`) and `marginal_richardson` (default `FALSE`;
@@ -228,8 +230,23 @@ A `tulpa_fit` with:
 
 - `converged`: whether the inner Newton solve at `theta_hat` converged.
 
-- `outer_convergence`: `optim`'s code for the maximization over `Sigma`
-  (`0` on success). A non-zero value also warns.
+- `outer_convergence`: the code of the maximization over `Sigma`, `0` on
+  convergence and `1` where the `outer_maxit` round budget stopped it
+  (which also warns).
+
+- `singular`: `TRUE` when the estimated covariance is singular, a
+  boundary fit in the sense of
+  [`lme4::isSingular()`](https://rdrr.io/pkg/lme4/man/isSingular.html):
+  a standard deviation collapsed to the lower end of its bracket, or a
+  correlated block whose Cholesky diagonal did, so that one
+  coefficient's effect is a linear function of the others (its SD zero
+  or its multiple correlation one). The marginal likelihood then has its
+  supremum on the boundary of the covariance and the search stops at the
+  bracket, which also warns.
+
+- `boundary`: one row per log-scale coordinate at either end of its
+  bracket (`block`, `coef`, `end` `"lower"` / `"upper"`, and `sigma`,
+  that coefficient's standard deviation); no rows when none is.
 
 - With `marginal = TRUE` and a correction that formed: `cov_marginal`
   (the widened fixed-effect covariance, which `vcov` / `summary` /
@@ -259,6 +276,13 @@ objective and the same optimizer, so `tulpa_eb()$theta_hat` and
 at the anchor every scale axis of the engine defaults to, which at small
 G keeps a block off the `sigma = 0` boundary. `hyperprior = "flat"`
 maximizes the marginal likelihood alone.
+
+Under the proper hyperprior the estimate is a posterior mode, and a mode
+moves under a change of coordinates: `theta_hat` is the mode in the
+log-Cholesky coordinates above, and `map` is the covariance read off at
+that point, not the mode of the posterior on `(sigma, rho)`. Under
+`hyperprior = "flat"` the maximizer of the marginal likelihood is the
+same covariance in any coordinates.
 
 The marginal likelihood is marginal over the fixed effects too: the
 inner Laplace approximation integrates `beta` out together with the
@@ -311,6 +335,6 @@ y <- rpois(n, exp(0.3 + 0.5 * x + b[grp]))
 re_term <- list(idx = grp, n_groups = G, n_coefs = 1L)
 fit <- tulpa_eb(y, NULL, cbind(1, x), re_term, family = "poisson")
 fit$map$sigma          # empirical-Bayes RE standard deviation
-#> [1] 0.7650541
+#> [1] 0.765054
 # }
 ```

@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="../apple-touch-icon.png">
 <link rel="icon" sizes="any" href="../favicon.ico">
 <link rel="manifest" href="../site.webmanifest">
-<script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+<script src="../lightswitch.js"></script><script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
 <link href="../deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet">
 <script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
@@ -20,6 +20,14 @@
 <meta name="description" content="The vocabulary the other articles use, each term defined on a small fit, followed by the fitted object, its accessors and the rules the fitting functions enforce.">
 <meta property="og:description" content="The vocabulary the other articles use, each term defined on a small fit, followed by the fitted object, its accessors and the rules the fitting functions enforce.">
 <meta property="og:image" content="https://gillescolling.com/tulpa/logo.svg">
+<style>
+p:has(> math[display="block"]) {
+  overflow-x: auto;
+}
+math[display="block"] {
+  min-width: max-content;
+}
+</style>
 <script>
 (function () {
   var D = String.fromCharCode(36);
@@ -39,7 +47,7 @@
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
-    <nav class="navbar navbar-expand-lg fixed-top bg-light" data-bs-theme="light" aria-label="Site navigation"><div class="container">
+    <nav class="navbar navbar-expand-lg fixed-top " aria-label="Site navigation"><div class="container">
 
     <a class="navbar-brand me-2" href="../index.html">tulpa</a>
 
@@ -54,7 +62,7 @@
       <ul class="navbar-nav me-auto">
 <li class="nav-item"><a class="nav-link" href="../articles/tulpa.html">Get started</a></li>
 <li class="nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
-<li class="active nav-item dropdown">
+<li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
 <li><hr class="dropdown-divider"></li>
@@ -105,6 +113,14 @@
  <input class="form-control" type="search" name="search-input" id="search-input" autocomplete="off" aria-label="Search site" placeholder="Search for" data-search-index="../search.json">
 </form></li>
 <li class="nav-item"><a class="external-link nav-link" href="https://github.com/gcol33/tulpa/" aria-label="GitHub"><span class="fa fab fa-github fa-lg"></span></a></li>
+<li class="nav-item dropdown">
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-lightswitch" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true" aria-label="Light switch"><span class="fa fa-sun"></span></button>
+  <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="dropdown-lightswitch">
+<li><button class="dropdown-item" data-bs-theme-value="light"><span class="fa fa-sun"></span> Light</button></li>
+    <li><button class="dropdown-item" data-bs-theme-value="dark"><span class="fa fa-moon"></span> Dark</button></li>
+    <li><button class="dropdown-item" data-bs-theme-value="auto"><span class="fa fa-adjust"></span> Auto</button></li>
+  </ul>
+</li>
       </ul>
 </div>
 
@@ -309,31 +325,34 @@ over it.</p>
 <code class="sourceCode R"><span><span class="va">fit_t</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/tulpa.html">tulpa</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="va">x</span>, data <span class="op">=</span> <span class="va">dt</span>, family <span class="op">=</span> <span class="st">"poisson"</span>,</span>
 <span>               temporal <span class="op">=</span> <span class="fu"><a href="../reference/temporal_rw1.html">temporal_rw1</a></span><span class="op">(</span><span class="st">"time"</span><span class="op">)</span>,</span>
 <span>               control <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>n_threads <span class="op">=</span> <span class="fl">2</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="co">#&gt; [nested-laplace] 1/9 cells (11%) | elapsed 0s | ETA &gt;=0s | 0.02s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] 6/6 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/9 cells (11%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 6/6 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/3 cells (33%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 3/3 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
 <span><span class="va">fit_t</span></span>
 <span><span class="co">#&gt; tulpa nested-Laplace fit </span></span>
-<span><span class="co">#&gt;   hyperparameters: tau  (grid: 12 cells)</span></span>
+<span><span class="co">#&gt;   hyperparameters: b1.tau  (grid: 12 cells)</span></span>
 <span><span class="co">#&gt;   outer pareto-k: -1.44 (reliable)</span></span>
-<span><span class="co">#&gt;   fit in 0.4s (grid 0.0s)</span></span>
-<span><span class="co">#&gt; Device: inference=cpu, laplace_dense=cpu, sparse_cholesky=cpu</span></span>
+<span><span class="co">#&gt;   fit in 0.6s (grid 0.0s)</span></span>
+<span><span class="co">#&gt; Device: inference=cpu, laplace_dense=cpu, sparse_inverse_host_factor=cpu, sparse_selected_inverse=cpu, sparse_cholesky=cpu</span></span>
 <span><span class="co">#&gt; Call: tulpa(formula = y ~ x, data = dt, family = "poisson", temporal = temporal_rw1("time"), control = list(n_threads = 2))</span></span>
 <span><span class="co">#&gt;   n_obs: 300 </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Coefficients:</span></span>
 <span><span class="co">#&gt; (Intercept)           x </span></span>
-<span><span class="co">#&gt;      0.2637      0.5215 </span></span>
+<span><span class="co">#&gt;      0.2459      0.5216 </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Use summary() for intervals, variance components, hyperparameters and reliability.</span></span></code></pre></div>
 <p>The printed header names the method: nested Laplace over a grid of
-cells for <code>tau</code>. The computation has two layers. For each
-fixed value of <code>tau</code>, the inner Laplace approximation finds
-the mode of the fixed effects and the field and the curvature there, and
-with them an approximate log marginal likelihood of that
-<code>tau</code>. The outer layer lays a grid of <code>tau</code>
-values, the outer grid, whose points are its cells, and turns those log
-marginal likelihoods (plus the hyperprior) into one weight per cell.
-<code><a href="../reference/tulpa_outer_grid.html">tulpa_outer_grid()</a></code> returns the grid.</p>
+cells for <code>b1.tau</code>, the precision <code>tau</code> of the
+random walk. The computation has two layers. For each fixed value of
+<code>tau</code>, the inner Laplace approximation finds the mode of the
+fixed effects and the field and the curvature there, and with them an
+approximate log marginal likelihood of that <code>tau</code>. The outer
+layer lays a grid of <code>tau</code> values, the outer grid, whose
+points are its cells, and turns those log marginal likelihoods (plus the
+hyperprior) into one weight per cell. <code><a href="../reference/tulpa_outer_grid.html">tulpa_outer_grid()</a></code>
+returns the grid.</p>
 <div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">og</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/tulpa_outer_grid.html">tulpa_outer_grid</a></span><span class="op">(</span><span class="va">fit_t</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>tau <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">og</span><span class="op">$</span><span class="va">nodes</span><span class="op">[</span>, <span class="fl">1</span><span class="op">]</span>, <span class="fl">2</span><span class="op">)</span>, weight <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">og</span><span class="op">$</span><span class="va">weights</span>, <span class="fl">3</span><span class="op">)</span><span class="op">)</span></span>
@@ -442,14 +461,14 @@ and notes on its resolution. <a href="reliability-pareto-k.html">Reliability dia
 each line.</p>
 <div class="sourceCode" id="cb17"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/diagnostics.html">diagnostics</a></span><span class="op">(</span><span class="va">fit_t</span><span class="op">)</span></span>
-<span><span class="co">#&gt; Device: inference=cpu, laplace_dense=cpu, sparse_cholesky=cpu</span></span>
+<span><span class="co">#&gt; Device: inference=cpu, laplace_dense=cpu, sparse_inverse_host_factor=cpu, sparse_selected_inverse=cpu, sparse_cholesky=cpu</span></span>
 <span><span class="co">#&gt; Nested-Laplace WHOLE-FIT reliability (i.i.d. draws)</span></span>
 <span><span class="co">#&gt;   two layers: the outer hyperparameter-grid integration, and the inner</span></span>
 <span><span class="co">#&gt;     Gaussian Laplace on the latent field</span></span>
 <span><span class="co">#&gt;   outer PSIS pareto_k = -1.441 (good); IS-ESS = 473.3</span></span>
-<span><span class="co">#&gt;     proposal: grid_mixture; as the backend placed it, 0.727 (unreliable)</span></span>
+<span><span class="co">#&gt;     proposal: grid_mixture</span></span>
 <span><span class="co">#&gt;   outer grid quadrature ESS = 5.57 of 12 cells (max weight 0.252)</span></span>
-<span><span class="co">#&gt;   hyperparameter integration contributes 0.4-3.2% of the fixed-effect marginal variance</span></span>
+<span><span class="co">#&gt;   hyperparameter integration contributes 0.5-4.8% of the fixed-effect marginal variance</span></span>
 <span><span class="co">#&gt;   inner Laplace max |gamma_3| = 0.014 (good), scored 2/2 latents</span></span>
 <span><span class="co">#&gt;   inner Laplace importance pareto_k = 0.465 (good), min IS efficiency 0.9999, scored 2/2 latents</span></span>
 <span><span class="co">#&gt;     the importance weights are uniform on every probed index: the inner</span></span>

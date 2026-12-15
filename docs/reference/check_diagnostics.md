@@ -36,8 +36,8 @@ check_diagnostics(
 
 ## Value
 
-Invisibly, `TRUE` if all checks pass, `FALSE` if any fail, or `NA` for a
-non-chain (approximation) fit where Rhat/ESS do not apply.
+Invisibly, `TRUE` if all checks pass, `FALSE` if any fail, or `NA` when
+convergence cannot be assessed (including non-chain fits).
 
 ## See also
 
@@ -57,7 +57,6 @@ fit <- tulpa(y ~ x, data = df, family = "poisson", mode = "hmc",
                             seed = 1L))
 check_diagnostics(fit)
 #> Convergence warnings:
-#>   - 2 parameter(s) with Rhat > 1.01
 #>   - 2 parameter(s) with bulk-ESS < 400
 # }
 ```

@@ -43,9 +43,9 @@ print(x, ...)
 - approx:
 
   Approximation method: `"nngp"` (default) for Nearest Neighbor GP;
-  `"hsgp"` for a Hilbert-space basis shared by both scales, which is
-  fitted by the nested-Laplace path only (`mode = "auto"` or
-  `"nested_laplace"`); the samplers carry the NNGP form.
+  `"hsgp"` for a Hilbert-space basis per scale, which is fitted by the
+  nested-Laplace path only (`mode = "auto"` or `"nested_laplace"`); the
+  samplers carry the NNGP form.
 
 - m:
 
@@ -154,11 +154,11 @@ C(\phi\_{regional}))\$\$
 **Fitting.** `mode = "auto"`, `"structured"` and `"nested_laplace"` fit
 the field by nested Laplace, as two field blocks of the multi-block
 driver (two NNGP blocks, each on its own neighbour structure, or two
-HSGP blocks on one basis). Each scale carries its own SD and range axes
-on the outer grid, placed and refined like any other field axis, so both
-scales' variances and ranges are integrated. The exact samplers
-(`mode = "exact"` and its siblings) sample the NNGP form with the same
-priors.
+HSGP blocks, each with its own basis). Each scale carries its own SD and
+range axes on the outer grid, placed and refined like any other field
+axis, so both scales' variances and ranges are integrated. The exact
+samplers (`mode = "exact"` and its siblings) sample the NNGP form with
+the same priors.
 [`spatial_range()`](https://gillescolling.com/tulpa/reference/spatial_range.md)
 reports each scale's `sigma` and `range` (`3 * phi`), tagged `[local]` /
 `[regional]`;
@@ -205,22 +205,6 @@ ms <- spatial_multiscale(
   range_regional = c(1, 5)
 )
 print(ms)
-#> tulpa Multi-Scale spatial specification
-#> ========================================
-#> 
-#> Coordinates: lon, lat 
-#> Scales: local + regional 
-#> 
-#> Local scale:
-#>   Range prior: [0.1, 0.5]
-#>   Neighbors: 10 
-#> 
-#> Regional scale:
-#>   Range prior: [1, 5]
-#>   Neighbors: 30 
-#> 
-#> Covariance: exponential 
-#> Shared: Yes (enters both processes) 
 
 # \donttest{
 set.seed(101)
@@ -246,25 +230,7 @@ fit <- tulpa(
     nn_regional = 8L
   )
 )
-#> [nested-laplace] preparing joint Hessian sparsity pattern
-#> [nested-laplace] 1/625 cells (0%) | elapsed 0s | ETA >=1s | 0.00s/cells
-#> [nested-laplace] 191/191 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
-#> [nested-laplace] preparing joint Hessian sparsity pattern
-#> [nested-laplace] 1/625 cells (0%) | elapsed 0s | ETA >=1s | 0.00s/cells
-#> [nested-laplace] 275/275 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
 spatial_range(fit)
-#>                      mean        sd       q2.5       q97.5
-#> sigma[local]    0.2588812 0.2016770 0.01019120   0.7182364
-#> range[local]          Inf       Inf 0.35671721  77.2081895
-#> sigma[regional] 0.3550972 0.3128667 0.01230064   1.1595261
-#> range[regional]       Inf       Inf 3.63862499 688.0435731
 head(field_effects(fit, component = "regional"))
-#>   unit label    estimate        sd   conf.low conf.high  source
-#> 1    1     1 -0.08598745 0.4267037 -1.0333570 0.7551617 mixture
-#> 2    2     2 -0.04477110 0.4142071 -0.9309312 0.8060006 mixture
-#> 3    3     3  0.08382016 0.4155629 -0.6874523 1.0392009 mixture
-#> 4    4     4  0.12629010 0.4258823 -0.6257884 1.1258412 mixture
-#> 5    5     5 -0.12286536 0.4330018 -1.1080479 0.6903297 mixture
-#> 6    6     6 -0.10042866 0.4319503 -1.0704365 0.7365485 mixture
 # }
 ```

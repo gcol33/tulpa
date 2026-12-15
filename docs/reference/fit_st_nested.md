@@ -2,12 +2,15 @@
 
 Fits `y ~ X beta + u_spatial[s] + v_temporal[t]` with a spatial field –
 areal (`icar` / `bym2` / `car_proper`) or continuous (`hsgp` / `nngp`) –
-and a temporal field (`rw1` / `rw2` / `ar1`), integrating the spatial
-hyperparameter(s), temporal precision, and (for `ar1`) the temporal
-autocorrelation over a hyperparameter grid via the
-`cpp_nested_laplace_st_*` kernels. The fixed-effect posterior is the
+and a temporal field (`rw1` / `rw2` / `ar1`). The two fields are latent
+blocks of one nested-Laplace fit
+([`tulpa_nested_laplace()`](https://gillescolling.com/tulpa/reference/tulpa_nested_laplace.md)
+with a two-block `prior`), which integrates the spatial
+hyperparameter(s), the temporal precision and (for `ar1`) the temporal
+autocorrelation on its outer grid. The fixed-effect posterior is the
 grid-marginalised mixture; the spatial and temporal field posterior
-means are the grid-weighted latent modes.
+means are the grid-weighted per-cell latent centres (each cell's mode
+plus its leading-order mean shift).
 
 ## Usage
 
@@ -32,7 +35,7 @@ fit_st_nested(
   control = list(),
   coords = NULL,
   nn = 10L,
-  cov_type = 2L,
+  cov_type = NULL,
   hsgp_m = NULL,
   hsgp_c = NULL,
   hsgp_cov = NULL,
@@ -154,63 +157,11 @@ print(x, ...)
 
 - control:
 
-  A list of numerical / grid knobs: `n_grid_spatial`, `n_grid_temporal`
-  (default 4 each), `n_grid_rho` (ar1 only, default 3), `tau_lower` /
-  `tau_upper` (icar / car_proper precision grid bounds, default 0.25 /
-  16), `sigma_lower` / `sigma_upper` (bym2's spatial SD grid bounds in
-  place of `tau_lower` / `tau_upper`, default 0.1 / 3 – `n_grid_spatial`
-  sizes this axis too; its mixing-weight axis `rho_spatial` is always
-  the fixed default node set and is not a `control` knob), `rho_lower` /
-  `rho_upper` (ar1 grid, default 0.1 / 0.9), `max_iter`, `tol`,
-  `n_threads`, `auto_recenter` (default `TRUE`; `FALSE` holds the grid
-  exactly as specified – the per-axis policy names
+  The numerical knobs of
   [`tulpa_nested_laplace()`](https://gillescolling.com/tulpa/reference/tulpa_nested_laplace.md)
-  takes are refused here with an error, since this driver recentres on
-  the grid's collapsed-edge regime rather than on a per-axis rail;
-  declines outright for `spatial_type = "bym2"`, whose (sigma, rho)
-  spatial axes this recenter has no transform for yet, and for
-  `"hsgp"`/`"nngp"`, same reason), `rho_spatial` (the proper-CAR mixing
-  value the `car_proper` axis is held at, default
-  `.NL_ST_GRID$rho_spatial`; unrelated to bym2's own integrated
-  `rho_spatial` grid axis) and `within_cell` (`"log_quadratic"` /
-  `"box_uniform"` / `"chord"`, the within-cell construction the reported
-  per-axis intervals are read with; defaults to `.NL_DIAG$within_cell`,
-  as on every other nested door).
-
-  For `spatial_type = "hsgp"`/`"nngp"`, the spatial axes are the field
-  variance (`sigma2`) paired with the lengthscale (`lengthscale`) or
-  NNGP range (`phi_gp`), read off the same shared default bounds the
-  single-field
-  [`spatial_gp()`](https://gillescolling.com/tulpa/reference/spatial_gp.md)
-  path uses (`gp_var` / `gp_lengthscale`, `R/settings.R`) – there is no
-  separate `sigma2_lower`/`upper` knob here, only `n_grid_spatial`,
-  which sizes the pair as it does for the areal families.
-
-  The `(tau_lower, tau_upper)` span (and, for `ar1`,
-  `(rho_lower, rho_upper)`) is a starting axis, not a hard ceiling: when
-  the fitted precision (or, for `ar1`, autocorrelation) posterior mode
-  rails a boundary node (that axis's own marginal is maximal there, or
-  the whole grid collapsed onto it:
-  `pareto_k_regime = "collapsed_edge"`, see below), the driver fits a
-  mode-Hessian via a derivative-free
-  [`optim()`](https://rdrr.io/r/stats/optim.html) over the grid and
-  refits a grid re-centred on it (one attempt).
-
-  A grid knob PINS the axes it shapes, and a pin always wins – but
-  pinning is decided by value, not by presence: a knob set to the
-  engine's own default, or marked with
-  [`auto_grid()`](https://gillescolling.com/tulpa/reference/auto_grid.md),
-  expresses no preference and leaves its axes free. That is what lets a
-  wrapper package thread its own `n_grid`-style argument through
-  `control` without silently disabling the recenter for every fit it
-  makes. Pinning is also per axis: `tau_lower` / `tau_upper` hold the
-  two precision axes, `n_grid_spatial` / `n_grid_temporal` one each, and
-  `n_grid_rho` / `rho_lower` / `rho_upper` the `ar1` autocorrelation
-  axis, so pinning one axis leaves the others free to be recentred. A
-  pinned axis keeps its nodes exactly and is named in
-  `outer_grid_pinned_axes`; with EVERY axis pinned the recenter declines
-  outright and `outer_grid_recenter_declined` records which reason
-  applied.
+  (`max_iter`, `tol`, `n_threads`, `auto_recenter`, `axis_refine`,
+  `within_cell`, ...), passed to it unchanged. The outer grid starts
+  from each block family's default axes and is placed and refined there.
 
 - coords:
 
@@ -232,7 +183,8 @@ print(x, ...)
 - cov_type:
 
   Integer NNGP covariance code (`spatial_type = "nngp"` only): 0 =
-  exponential, 1 = Matern 3/2, 2 = Matern 5/2 (default), 3 = Gaussian.
+  exponential, 1 = Matern 3/2, 2 = Gaussian, 3 = spherical, 4 = Matern
+  5/2 (the default when `cov_type = NULL`).
 
 - hsgp_m, hsgp_c:
 
@@ -262,44 +214,25 @@ print(x, ...)
 
 ## Value
 
-A `tulpa_fit` (subclass `tulpa_nested_laplace`) carrying the
-fixed-effect posterior (`draws` via the grid mixture),
-`spatial_effects`, `temporal_effects`, `log_marginal`, `weights`,
-`theta_grid` over `(tau_spatial, tau_temporal, rho)` for an areal
-spatial field or `(sigma2, lengthscale, tau_temporal, rho)` /
-`(sigma2, phi_gp, tau_temporal, rho)` for `"hsgp"` / `"nngp"` (bym2:
-`(sigma_spatial, rho_spatial, tau_temporal, rho)`; the temporal `rho`
-column is present for `temporal_type = "ar1"` only), and `family` /
-`n_trials` / `phi` (the R-level convention), which is what
-[`fitted()`](https://rdrr.io/r/stats/fitted.values.html),
-[`residuals()`](https://rdrr.io/r/stats/residuals.html),
-[`posterior_predict()`](https://gillescolling.com/tulpa/reference/posterior_predict.md)
-and [`simulate()`](https://rdrr.io/r/stats/simulate.html) read the
-response family from. Also carries `pareto_k_regime` (`"spread"` /
-`"collapsed_interior"` / `"collapsed_edge"`, see
-[`tulpa_nested_laplace_joint()`](https://gillescolling.com/tulpa/reference/tulpa_nested_laplace_joint.md)'s
-return docs for the definition) and `outer_grid_placement` (`"fixed"` or
-`"auto_recentered"`) plus, on a `"fixed"` placement,
-`outer_grid_recenter_declined` (`"grid_knobs_overridden"` /
-`"grid_not_collapsed"` / `"no_usable_curvature"` / `"refit_failed"` /
-`"sd_ceiling_unresolved"` / `"sd_floor_unresolved"`). A recentred fit
-also carries `outer_grid_pinned_axes`, the axes whose knobs were pinned
-and whose nodes were therefore kept, and `outer_grid_recenter_sd_clamp`
-/ `_sd_raw` / `_sd_used` – per moved axis, which mode-SD bound the
-placement hit, the SD the stencil measured, and the SD the axis was laid
-from. A bound-decline is PER AXIS here: the axes the mode-find did
-resolve are still re-placed, and `outer_grid_recenter_sd_declined` names
-the ones that kept their incoming nodes and on which bound, so a
-partially re-placed grid is not read as a fully re-placed one. With
-every free axis declined the pass reports the grid as the fixed one it
-still is.
+A `tulpa_fit` (subclass `tulpa_st_nested` of `tulpa_nested_laplace`):
+the multi-block fit
+[`tulpa_nested_laplace()`](https://gillescolling.com/tulpa/reference/tulpa_nested_laplace.md)
+returns for the two blocks, block 1 the spatial field and block 2 the
+temporal one, so its outer axes are named `b1.<axis>` / `b2.<axis>`
+(`b1.tau` for an ICAR or proper-CAR field, `b1.sigma` / `b1.rho` for
+BYM2, `b1.sigma2` with `b1.lengthscale` / `b1.phi_gp` for HSGP / NNGP;
+`b2.tau`, and `b2.rho` under `ar1`). It also carries `spatial_effects`
+and `temporal_effects` (grid-weighted field posterior means: per areal
+unit or NNGP location, per observation for HSGP, per time point),
+`temporal` (the time layout
+[`temporal()`](https://gillescolling.com/tulpa/reference/temporal.md)
+reads), `spatial_type` and `temporal_type`.
 
 ## See also
 
 [`tulpa()`](https://gillescolling.com/tulpa/reference/tulpa.md) (front
 door),
-[`tulpa_nested_laplace()`](https://gillescolling.com/tulpa/reference/tulpa_nested_laplace.md)
-(single field).
+[`tulpa_nested_laplace()`](https://gillescolling.com/tulpa/reference/tulpa_nested_laplace.md).
 
 ## Examples
 
@@ -314,5 +247,57 @@ us <- as.numeric(scale(cumsum(rnorm(n_s)))); vt <- as.numeric(scale(cumsum(rnorm
 x <- rnorm(N)
 y <- rbinom(N, 1, plogis(0.2 + 0.5 * x + 0.7 * us[s] + 0.6 * vt[tt]))
 fit <- fit_st_nested(y, cbind(1, x), s, adj, tt, n_t, family = "binomial")
+#> [nested-laplace-joint] 1/225 cells (0%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 107/107 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/17 cells (6%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 17/17 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/4 cells (25%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/17 cells (6%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 16/16 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/4 cells (25%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/17 cells (6%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 14/14 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/3 cells (33%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/17 cells (6%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 11/11 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/17 cells (6%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 10/10 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/17 cells (6%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 8/8 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/17 cells (6%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 3/3 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/110 cells (1%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 104/104 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/159 cells (1%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 46/46 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/106 cells (1%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 29/29 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/273 cells (0%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 81/81 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/6 cells (17%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/276 cells (0%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 213/213 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/6 cells (17%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/88 cells (1%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 24/24 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/88 cells (1%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.01s/cells
+#> [nested-laplace-joint] 1/109 cells (1%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.01s/cells
+#> [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/134 cells (1%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.02s/cells
+#> [nested-laplace-joint] 1/54 cells (2%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 54/54 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
 # }
 ```

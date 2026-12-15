@@ -457,7 +457,7 @@ summary(fit_rc)$inference$backend
 #> [1] "re_cov_nested"
 rc_cov <- attr(VarCorr(fit_rc), "cov")$g
 rc_k <- attr(diagnostics(fit_rc), "pareto_k")
-#> Device: inference=cpu, sparse_cholesky=cpu
+#> Device: inference=cpu, sparse_cholesky=cpu, sparse_inverse_host_factor=cpu, sparse_selected_inverse=cpu
 ```
 
 The slope term routed the fit to `re_cov_nested` without being named.
@@ -472,12 +472,12 @@ attribute, one per random-effect term.
 
 round(rc_cov, 3)
 #>             (Intercept)     x
-#> (Intercept)       0.998 0.251
+#> (Intercept)       0.997 0.251
 #> x                 0.251 0.551
 #> attr(,"correlation")
-#>             (Intercept)         x
-#> (Intercept)   1.0000000 0.3381203
-#> x             0.3381203 1.0000000
+#>             (Intercept)        x
+#> (Intercept)    1.000000 0.339117
+#> x              0.339117 1.000000
 ```
 
 Integrating the covariance through a Gaussian grid over the
@@ -488,7 +488,7 @@ reports.
 ``` r
 
 round(rc_k, 2)
-#> [1] 0.61
+#> [1] 0.01
 ```
 
 Here k-hat sits below the 0.7 threshold, so the Gaussian grid fits the
@@ -570,8 +570,8 @@ data.frame(
   seconds  = round(c(t_lap, t_mala, t_pf), 3)
 )
 #>      backend tier slope slope_se seconds
-#> 1    laplace    2 0.800    0.128    0.01
-#> 2       mala    1 0.834    0.132    0.38
+#> 1    laplace    2 0.800    0.128    0.03
+#> 2       mala    1 0.834    0.132    0.47
 #> 3 pathfinder    2 0.808    0.124    0.04
 ```
 

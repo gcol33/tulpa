@@ -44,26 +44,24 @@ HSGP, ICAR, BYM2), temporal random walks, spatially and temporally
 varying coefficients, and user-defined latent blocks. It also carries a
 tier system for *how* the posterior is computed: a fast Laplace
 approximation, a gradient sampler, an independence-MH correction, a
-Polya-Gamma Gibbs sampler, or a Pathfinder variational fit, each with a
-stated epistemic guarantee rather than a silent default. The mode that
-ran is recorded on the fit, so the uncertainty you report can always be
-traced to the method that produced it.
+Polya-Gamma Gibbs sampler, or a Pathfinder variational fit. The mode
+that ran is recorded on the fit, so the uncertainty you report can
+always be traced to the method that produced it.
 
-The design philosophy is nested approximation plus debias. A
-hierarchical posterior splits into blocks. Some blocks are well behaved
-and a cheap deterministic approximation handles them accurately: a
-Gaussian latent field under enough data is close to Gaussian near its
-mode, and a Laplace step nails it. Other directions are skewed or
-heavy-tailed, and there a short burst of exact MCMC corrects the
-residual bias the approximation leaves behind. The engine is built to
-compose those two ideas rather than choosing between them once and for
-all. That framing places tulpa between two familiar tools. INLA does the
-nested approximation but stops there, so it inherits the approximation’s
-bias on non-Gaussian residuals. Stan runs exact MCMC on everything,
-which is correct but pays the full sampling price on every block,
-including the ones a Laplace step would have settled instantly. tulpa is
-the synthesis: approximate the easy blocks, sample only the hard
-directions, and never hide which one ran where.
+Nested Laplace approximates the latent variables conditional on the
+hyperparameters, then integrates over those hyperparameters. Some
+samplers use a Laplace approximation to propose draws. For example,
+[`imh_laplace()`](https://gillescolling.com/tulpa/reference/imh_laplace.md)
+accepts or rejects each proposal using the target density. The resulting
+chain needs enough draws to explore the posterior. Check convergence
+before interpreting its estimates.
+
+tulpa combines two approaches that other tools offer separately. INLA
+integrates nested Laplace approximations and is fast when the
+conditional posterior of the latent variables is close to Gaussian. Stan
+samples the full posterior and makes no such approximation, at a higher
+computing cost. In tulpa the same model formula can be fitted either
+way, so an approximate fit can be checked against a sampled one.
 
 The observation likelihood is the one piece tulpa keeps deliberately
 small. The engine fits the common regression families itself, from
@@ -748,11 +746,17 @@ dt    <- data.frame(y = rpois(n, exp(0.4 + 0.5 * xt + trend[time])),
 
 fit_t <- tulpa(y ~ x, data = dt, family = "poisson",
                temporal = temporal_rw1("time"), mode = "auto")
-#> [nested-laplace] 1/9 cells (11%) | elapsed 0s | ETA >=0s | 0.00s/cells
-#> [nested-laplace] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/9 cells (11%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/3 cells (33%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 3/3 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
 coef(fit_t)
 #> (Intercept)           x 
-#>   0.4425575   0.4911166
+#>   0.4298252   0.4913336
 ```
 
 The slope lands near its true 0.5 with the trend absorbed into the field

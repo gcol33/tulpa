@@ -35,12 +35,11 @@ fixed-effect coefficient lives on the link scale and can be any real
 number, so it gets a prior over the whole line. A variance or scale
 parameter is positive by construction, so it gets a prior on the
 positive half-line and the question is how fast that prior decays toward
-zero. A correlation or mixing proportion is trapped in the unit
-interval, so it gets a prior on `(0, 1)` and the only real decision is
-whether you lean it toward one end. tulpa gives you one constructor
-family for each job, and
-[`tulpa_priors()`](https://gillescolling.com/tulpa/reference/tulpa_priors.md)
-keeps one of each in a single object.
+zero. A mixing proportion lies in `(0, 1)`. An autoregressive
+correlation can be negative. For
+[`temporal_ar1()`](https://gillescolling.com/tulpa/reference/temporal_ar1.md)
+the default prior is uniform on `(-1, 1)`, and a supplied beta prior
+applies to `(rho + 1) / 2`.
 
 ## Prior families available
 
@@ -264,7 +263,7 @@ A short map from parameter to natural prior family:
 | Fixed effects (`beta`) | whole real line | [`prior_normal()`](https://gillescolling.com/tulpa/reference/prior_distributions.md) |
 | Random-effect SD (`sigma`) | positive | [`prior_pc()`](https://gillescolling.com/tulpa/reference/prior_distributions.md), [`prior_half_normal()`](https://gillescolling.com/tulpa/reference/prior_distributions.md), [`prior_half_cauchy()`](https://gillescolling.com/tulpa/reference/prior_distributions.md) |
 | Dispersion / precision (`phi`) | positive | [`prior_pc()`](https://gillescolling.com/tulpa/reference/prior_distributions.md), [`prior_gamma()`](https://gillescolling.com/tulpa/reference/prior_distributions.md), [`prior_exponential()`](https://gillescolling.com/tulpa/reference/prior_distributions.md) |
-| Temporal AR(1) (`rho_temporal`) | `(0, 1)` | [`prior_beta()`](https://gillescolling.com/tulpa/reference/prior_distributions.md) |
+| Temporal AR(1) (`rho_temporal`) | `(-1, 1)` | [`prior_beta()`](https://gillescolling.com/tulpa/reference/prior_distributions.md) on `(rho_temporal + 1) / 2` |
 | Spatial mixing (`rho_spatial`) | `(0, 1)` | [`prior_beta()`](https://gillescolling.com/tulpa/reference/prior_distributions.md) |
 
 Matching a positive prior to a positive parameter is on you: the

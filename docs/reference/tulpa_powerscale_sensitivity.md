@@ -40,10 +40,9 @@ tulpa_powerscale_sensitivity(
 
   A `tulpa_fit` fitted through
   [`tulpa()`](https://gillescolling.com/tulpa/reference/tulpa.md)
-  (fixed-effect / GLMM; spatial / temporal-field fits and nested-Laplace
-  outer-grid mixture fits, e.g. a
-  [`latent()`](https://gillescolling.com/tulpa/reference/latent.md)
-  block or a random-slope redirect, are rejected).
+  (fixed-effect / GLMM; categorical fits, spatial / temporal-field fits
+  and fits whose predictors are resampled from a nested-Laplace outer
+  grid are unsupported).
 
 - prior:
 
@@ -88,7 +87,7 @@ fit <- tulpa(y ~ x, data = d, family = "poisson", mode = "laplace",
              beta_prior = list(mean = 0, sd = 5))
 tulpa_powerscale_sensitivity(fit, prior = list(mean = 0, sd = 5))
 #>      variable        prior hyperparameter likelihood diagnosis
-#> 1 (Intercept) 0.0001082344             NA 0.08144299         -
-#> 2           x 0.0001187752             NA 0.08331296         -
+#> 1 (Intercept) 0.0001082343             NA 0.08144299         -
+#> 2           x 0.0001187753             NA 0.08331296         -
 # }
 ```

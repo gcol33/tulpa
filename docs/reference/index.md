@@ -20,6 +20,8 @@ The main fitter, its formula surface, and the mode / family helpers.
 - [`tulpa_family()`](https://gillescolling.com/tulpa/reference/tulpa_family.md)
   [`print(`*`<tulpa_family>`*`)`](https://gillescolling.com/tulpa/reference/tulpa_family.md)
   : Construct a minimal tulpa_family for simulation
+- [`family_names()`](https://gillescolling.com/tulpa/reference/family_names.md)
+  : Supported R-level family names
 - [`tulpa_gaussian()`](https://gillescolling.com/tulpa/reference/tulpa_gaussian.md)
   : Fit a Gaussian linear model via tulpa's generic engine
 - [`tulpa_build_model_data()`](https://gillescolling.com/tulpa/reference/tulpa_build_model_data.md)
@@ -81,13 +83,17 @@ Laplace, nested Laplace, and the free-Sigma random-effect backends.
   [`coef(`*`<tulpa_ordinal>`*`)`](https://gillescolling.com/tulpa/reference/tulpa_ordinal.md)
   [`print(`*`<tulpa_ordinal>`*`)`](https://gillescolling.com/tulpa/reference/tulpa_ordinal.md)
   : Ordinal (ordered K-class) cumulative-logit regression via Laplace
+
+## Sampling and bias correction
+
 - [`imh_laplace()`](https://gillescolling.com/tulpa/reference/imh_laplace.md)
   : Independence Metropolis-Hastings with Laplace proposal
 
-## Tier 1 – exact MCMC and debias
-
 - [`tulpa_gibbs()`](https://gillescolling.com/tulpa/reference/tulpa_gibbs.md)
   : Fit via Polya-Gamma Gibbs sampler
+
+- [`tulpa_rpg()`](https://gillescolling.com/tulpa/reference/tulpa_rpg.md)
+  : Draw Polya-Gamma random variates
 
 - [`tulpa_re_cov_gibbs()`](https://gillescolling.com/tulpa/reference/tulpa_re_cov_gibbs.md)
   : Gibbs estimation of random-effect covariances (exact-target debias)
@@ -154,6 +160,8 @@ Spatial, temporal, and varying-coefficient constructors.
   [`print(`*`<tulpa_gp>`*`)`](https://gillescolling.com/tulpa/reference/spatial_gp.md)
   [`print(`*`<tulpa_hsgp>`*`)`](https://gillescolling.com/tulpa/reference/spatial_gp.md)
   : Gaussian process spatial structure (NNGP)
+- [`validate_gp()`](https://gillescolling.com/tulpa/reference/validate_gp.md)
+  : Validate a GP spatial specification against data
 - [`spatial_multiscale()`](https://gillescolling.com/tulpa/reference/spatial_multiscale.md)
   [`print(`*`<tulpa_multiscale>`*`)`](https://gillescolling.com/tulpa/reference/spatial_multiscale.md)
   : Multi-scale Gaussian process spatial structure
@@ -167,6 +175,10 @@ Spatial, temporal, and varying-coefficient constructors.
   : SPDE spatial field (Matern via triangular mesh)
 - [`spatial_spde_custom()`](https://gillescolling.com/tulpa/reference/spatial_spde_custom.md)
   : SPDE spatial field from custom matrices
+- [`tulpa_spde_precision_Q()`](https://gillescolling.com/tulpa/reference/tulpa_spde_precision_Q.md)
+  : Rebuild the SPDE/Matern field precision matrix
+- [`tulpa_spde_log_hyperprior()`](https://gillescolling.com/tulpa/reference/tulpa_spde_log_hyperprior.md)
+  : SPDE field hyperprior log density on (range, sigma)
 - [`temporal_rw1()`](https://gillescolling.com/tulpa/reference/temporal_rw1.md)
   : RW1 temporal structure (first-order random walk)
 - [`temporal_rw2()`](https://gillescolling.com/tulpa/reference/temporal_rw2.md)
@@ -184,6 +196,8 @@ Spatial, temporal, and varying-coefficient constructors.
 - [`temporal_multiscale()`](https://gillescolling.com/tulpa/reference/temporal_multiscale.md)
   [`print(`*`<tulpa_temporal_multiscale>`*`)`](https://gillescolling.com/tulpa/reference/temporal_multiscale.md)
   : Multi-scale temporal structure
+- [`validate_temporal_multiscale()`](https://gillescolling.com/tulpa/reference/validate_temporal_multiscale.md)
+  : Validate a multi-scale temporal specification against data
 - [`temporal_tvc()`](https://gillescolling.com/tulpa/reference/temporal_tvc.md)
   [`print(`*`<tulpa_tvc>`*`)`](https://gillescolling.com/tulpa/reference/temporal_tvc.md)
   : Time-varying coefficient structure
@@ -296,6 +310,25 @@ The prior surface and the individual prior builders.
   : Compare models by information criteria
 - [`model_average()`](https://gillescolling.com/tulpa/reference/model_average.md)
   : Model-averaged predictions
+- [`predict(`*`<tulpa_fit>`*`)`](https://gillescolling.com/tulpa/reference/predict.tulpa_fit.md)
+  : Predict at new covariate values
+- [`fitted(`*`<tulpa_fit>`*`)`](https://gillescolling.com/tulpa/reference/fitted.tulpa_fit.md)
+  : Fitted values
+- [`residuals(`*`<tulpa_fit>`*`)`](https://gillescolling.com/tulpa/reference/residuals.tulpa_fit.md)
+  : Residuals from a tulpa fit
+- [`simulate(`*`<tulpa_fit>`*`)`](https://gillescolling.com/tulpa/reference/simulate.tulpa_fit.md)
+  : Simulate responses from a fitted tulpa model
+- [`fitted(`*`<tulpa_categorical>`*`)`](https://gillescolling.com/tulpa/reference/categorical_accessors.md)
+  [`residuals(`*`<tulpa_categorical>`*`)`](https://gillescolling.com/tulpa/reference/categorical_accessors.md)
+  [`predict(`*`<tulpa_categorical>`*`)`](https://gillescolling.com/tulpa/reference/categorical_accessors.md)
+  [`posterior_predict(`*`<tulpa_categorical>`*`)`](https://gillescolling.com/tulpa/reference/categorical_accessors.md)
+  [`pp_check(`*`<tulpa_categorical>`*`)`](https://gillescolling.com/tulpa/reference/categorical_accessors.md)
+  : Observation-level accessors for categorical fits
+- [`logLik(`*`<tulpa_fit>`*`)`](https://gillescolling.com/tulpa/reference/logLik.tulpa_fit.md)
+  : The fit's log-scale goodness quantity
+- [`AIC(`*`<tulpa_fit>`*`)`](https://gillescolling.com/tulpa/reference/AIC.tulpa_fit.md)
+  [`BIC(`*`<tulpa_fit>`*`)`](https://gillescolling.com/tulpa/reference/AIC.tulpa_fit.md)
+  : Information criteria on a tulpa fit
 - [`posterior_linpred()`](https://gillescolling.com/tulpa/reference/posterior_linpred.md)
   : Posterior of the linear predictor
 - [`latent_effects()`](https://gillescolling.com/tulpa/reference/latent_effects.md)
@@ -323,6 +356,18 @@ latent effects.
   [`coef(`*`<summary.tulpa_fit>`*`)`](https://gillescolling.com/tulpa/reference/summary.tulpa_fit.md)
   [`print(`*`<summary.tulpa_fit>`*`)`](https://gillescolling.com/tulpa/reference/summary.tulpa_fit.md)
   : Summarize and print a tulpa fit
+- [`coef(`*`<tulpa_fit>`*`)`](https://gillescolling.com/tulpa/reference/coef.tulpa_fit.md)
+  : Fixed-effect coefficients
+- [`confint(`*`<tulpa_fit>`*`)`](https://gillescolling.com/tulpa/reference/confint.tulpa_fit.md)
+  : Credible intervals for the fixed effects
+- [`vcov(`*`<tulpa_fit>`*`)`](https://gillescolling.com/tulpa/reference/vcov.tulpa_fit.md)
+  : Variance-covariance matrix of the fixed effects
+- [`nobs(`*`<tulpa_fit>`*`)`](https://gillescolling.com/tulpa/reference/nobs.tulpa_fit.md)
+  : Number of observations in a tulpa fit
+- [`tidy(`*`<tulpa_fit>`*`)`](https://gillescolling.com/tulpa/reference/tidy.tulpa_fit.md)
+  : Tidy fixed-effect table (broom-compatible)
+- [`glance(`*`<tulpa_fit>`*`)`](https://gillescolling.com/tulpa/reference/glance.tulpa_fit.md)
+  : Model-level summary statistics (broom-compatible)
 - [`tulpa_fit_summary()`](https://gillescolling.com/tulpa/reference/tulpa_fit_summary.md)
   : Build the summary of a tulpa fit around a coefficient table
 - [`fixef()`](https://gillescolling.com/tulpa/reference/fixef.md) :
@@ -339,6 +384,8 @@ latent effects.
   : Posterior draws from a nested-Laplace fit
 - [`tulpa_outer_grid()`](https://gillescolling.com/tulpa/reference/tulpa_outer_grid.md)
   : The outer hyperparameter grid of a nested-Laplace fit
+- [`tulpa_hyper_draws()`](https://gillescolling.com/tulpa/reference/tulpa_hyper_draws.md)
+  : Hyperparameter draws from a nested-Laplace fit
 - [`tulpa_draws_array()`](https://gillescolling.com/tulpa/reference/tulpa_draws_array.md)
   : Posterior draws as a 3D array
 - [`as_draws()`](https://gillescolling.com/tulpa/reference/as_draws.md)
@@ -442,6 +489,8 @@ across the generative model, by reading the whole marginal CDF.
   [`plot_divergences()`](https://gillescolling.com/tulpa/reference/mcmc_plots.md)
   [`plot_energy()`](https://gillescolling.com/tulpa/reference/mcmc_plots.md)
   : MCMC diagnostic plots
+- [`plot(`*`<tulpa_fit>`*`)`](https://gillescolling.com/tulpa/reference/plot.tulpa_fit.md)
+  : Plot fixed-effect posteriors
 - [`plot_diagnostics()`](https://gillescolling.com/tulpa/reference/plot_diagnostics.md)
   : Multi-Panel Diagnostic Figure
 - [`plot_map()`](https://gillescolling.com/tulpa/reference/plot_map.md)
@@ -469,8 +518,23 @@ axis-provenance surface, and the small numerical helpers.
 - [`auto_grid()`](https://gillescolling.com/tulpa/reference/auto_grid.md)
   : Mark an outer-grid setting as a default rather than a pin
 
+- [`auto_grid_place()`](https://gillescolling.com/tulpa/reference/auto_grid_place.md)
+  : May the placement pass move a marked outer-grid axis?
+
 - [`is_auto_grid()`](https://gillescolling.com/tulpa/reference/is_auto_grid.md)
   : Is an outer-grid setting marked as a default?
+
+- [`tulpa_grid_axis()`](https://gillescolling.com/tulpa/reference/tulpa_grid_axis.md)
+  : Read a default nested-Laplace outer-grid axis
+
+- [`tulpa_grid_log_quad()`](https://gillescolling.com/tulpa/reference/tulpa_grid_log_quad.md)
+  : Per-cell log quadrature weight of an outer grid
+
+- [`tulpa_theta_matrix()`](https://gillescolling.com/tulpa/reference/tulpa_theta_matrix.md)
+  : A fit's outer grid as a named matrix
+
+- [`tulpa_normalise_weights_safe()`](https://gillescolling.com/tulpa/reference/tulpa_normalise_weights_safe.md)
+  : Normalise outer-grid log-marginals to posterior cell weights
 
 - [`rubins_pool()`](https://gillescolling.com/tulpa/reference/rubins_pool.md)
   : Pool multiple imputation draws via Rubin's rules
@@ -487,3 +551,26 @@ axis-provenance surface, and the small numerical helpers.
   :
 
   Validate a `control = list()` surface against its canonical key set
+
+## Helpers for model packages
+
+- [`tulpa_joint_axis_specs_from_grid()`](https://gillescolling.com/tulpa/reference/tulpa_joint_axis_specs_from_grid.md)
+  : Rebuild axis specs from an already-assembled outer grid
+- [`tulpa_joint_grid_batch()`](https://gillescolling.com/tulpa/reference/tulpa_joint_grid_batch.md)
+  : Fit multiple joint nested-Laplace models through one fused grid
+  solve
+- [`tulpa_batched_pareto_k()`](https://gillescolling.com/tulpa/reference/tulpa_batched_pareto_k.md)
+  : Outer Pareto-k-hat for a batched-target grid-integrated fit
+- [`tulpa_joint_inner_vcov_blocks()`](https://gillescolling.com/tulpa/reference/tulpa_joint_inner_vcov_blocks.md)
+  : Per-cell constrained inverse-precision sub-block for a joint fit
+- [`tulpa_joint_inner_vcov_mixture()`](https://gillescolling.com/tulpa/reference/tulpa_joint_inner_vcov_mixture.md)
+  : Outer-grid posterior covariance of a joint fit's latent coordinates
+- [`tulpa_hyper_grid_supports()`](https://gillescolling.com/tulpa/reference/tulpa_hyper_grid_supports.md)
+  : Per-axis integrated support of an outer grid
+- [`tulpa_hyper_slice_home()`](https://gillescolling.com/tulpa/reference/tulpa_hyper_slice_home.md)
+  : Per-cell refinement tag of an outer grid
+- [`tulpa_hyper_copy_slab_density()`](https://gillescolling.com/tulpa/reference/tulpa_hyper_copy_slab_density.md)
+  [`tulpa_hyper_check_copy_slab()`](https://gillescolling.com/tulpa/reference/tulpa_hyper_copy_slab_density.md)
+  : The copy-scale axis's slab measure
+- [`tulpa_iter_progress()`](https://gillescolling.com/tulpa/reference/tulpa_iter_progress.md)
+  : Progress reporter for a counted R-side fitting loop

@@ -1,9 +1,13 @@
 # Nested Laplace approximation for latent Gaussian models
 
 Generic outer-grid nested Laplace driver. Builds a grid over the
-hyperparameters of a single latent prior block (spatial or temporal),
-runs an inner Laplace at each grid point with warm-starting, and
-integrates over the grid to give proper hyperparameter marginals.
+hyperparameters of one latent prior block or a list of them (spatial,
+temporal, iid, custom), runs an inner Laplace at each grid point with
+warm-starting, and integrates over the grid to give proper
+hyperparameter marginals. The fit is the one-arm fit of
+[`tulpa_nested_laplace_joint()`](https://gillescolling.com/tulpa/reference/tulpa_nested_laplace_joint.md):
+its outer axes are labelled by block, `b<k>.<hyperparameter>` (`b1.tau`
+for the precision of the first block), a single block included.
 
 Supported priors:
 
@@ -42,7 +46,8 @@ tulpa_nested_laplace(
   likelihood = NULL,
   hyperprior = c("proper", "flat"),
   beta_prior = NULL,
-  control = list()
+  control = list(),
+  weights = NULL
 )
 ```
 
@@ -200,8 +205,8 @@ tulpa_nested_laplace(
   are ignored. Used by model packages to fit a custom response without
   adding a family to tulpa – for example tulpaObs threads its
   marginalized single-season occupancy likelihood (a scaled Bernoulli,
-  with the latent occupancy state integrated out) through this.
-  Multi-block `prior` only. Default `NULL` (use `family`).
+  with the latent occupancy state integrated out) through this. Default
+  `NULL` (use `family`).
 
 - hyperprior:
 
@@ -275,9 +280,10 @@ tulpa_nested_laplace(
     sharpens the same k-hat instead of moving it to a deeper quantile of
     the weight distribution (gcol33/tulpa#631). `k_tail_points`
     overrides that tail size directly (capped at 20% of the draws).
-    Computed for a single-block, single positive-scale-axis grid; left
-    `NA` (with the grid's quadrature ESS as the fallback diagnostic) for
-    multi-block, multi-axis, or bounded-parameter grids. See
+    Scored as
+    [`tulpa_nested_laplace_joint()`](https://gillescolling.com/tulpa/reference/tulpa_nested_laplace_joint.md)
+    scores it; an axis without a guessable coordinate is declined with
+    the grid's quadrature ESS as the fallback diagnostic. See
     [`tulpa_psis()`](https://gillescolling.com/tulpa/reference/tulpa_psis.md).
 
   - `diagnose_skew` (`TRUE`), `skew_idx` (`NULL`) – compute the
@@ -321,20 +327,25 @@ tulpa_nested_laplace(
     weights are untouched.
 
   - `skew_correct` (`TRUE`) – consume the inner-Laplace expansion
-    instead of only grading it: report Cornish-Fisher marginal quantiles
-    at each coefficient's own `gamma_3`, about the centre
-    `gamma_1 + gamma_3 / 2` that Rue, Martino & Chopin (2009) eq. (22)
-    implies, from [`summary()`](https://rdrr.io/r/base/summary.html) /
-    [`confint()`](https://rdrr.io/r/stats/confint.html) wherever the
-    combined inner band says the leading-order expansion is in its
-    regime, and the Gaussian quantiles everywhere else. It is
-    post-processing on the reported quantiles: draws, modes and weights
-    are untouched, so a fit run with it off is bit for bit the fit it
-    was before. A coefficient whose location term could not be formed
-    declines rather than reading it as zero. The band that bounded the
-    relocation itself (`centre_unreliable`) is off (`Inf`): scored over
-    seven fixtures with an exact reference, every finite cutoff declines
-    the coefficients the correction helps most, because a large centre
+    instead of only grading it: report each admitted coefficient at its
+    posterior mean and its Cornish-Fisher marginal quantiles at its own
+    `gamma_3`, from [`coef()`](https://rdrr.io/r/stats/coef.html) /
+    [`summary()`](https://rdrr.io/r/base/summary.html) /
+    [`confint()`](https://rdrr.io/r/stats/confint.html) and the
+    fixed-effect draws, wherever the combined inner band says the
+    leading-order expansion is in its regime, and the mode mixture with
+    its quantiles everywhere else. The mean is the mixture over outer
+    cells of each cell's leading-order posterior mean, mode + (1/2)
+    Sigma A' (l”' \* s) (Rue, Martino & Chopin 2009, eq. (22): the
+    centre `gamma_1 + gamma_3 / 2` in posterior SDs), which the mode is
+    not under a skewed conditional; `$grid_mean_shift` holds each cell's
+    shift. Modes and weights are untouched, so a fit run with it off
+    reports the mode mixture it reported before. A coefficient whose
+    location term could not be formed declines rather than reading it as
+    zero. The band that bounded the relocation itself
+    (`centre_unreliable`) is off (`Inf`): scored over seven fixtures
+    with an exact reference, every finite cutoff declines the
+    coefficients the correction helps most, because a large centre
     carrying a small `gamma_3` is uniformly weak correlation rather than
     an expansion out of its regime. `$skew_correction` records the
     per-coefficient `gamma_3`, `gamma_1` and the centre they form, the
@@ -423,47 +434,31 @@ tulpa_nested_laplace(
     own triangular and permutation solves; an LDL' factor has no square
     root to draw with and is declined with `"sparse_factor_not_ll"`.
 
-  - `auto_recenter` (`TRUE`) – outer-grid placement policy. `TRUE`
-    re-centres the movable default axes on the posterior mode and refits
-    when the grid either RAILS (an axis's own marginal is maximal at one
-    of its own endpoints) or does not RESOLVE its posterior (an axis's
-    node spacing exceeds 2 posterior SDs in its own coordinate). Both
-    tests read the weights the fit already stored, so a grid that
+  - `auto_recenter` (`TRUE`) – outer-grid placement. `TRUE` runs the
+    placement pass of
+    [`tulpa_nested_laplace_joint()`](https://gillescolling.com/tulpa/reference/tulpa_nested_laplace_joint.md):
+    it re-centres the movable default axes on the posterior mode and
+    refits when the grid either RAILS (an axis's own marginal is maximal
+    at one of its own endpoints) or does not RESOLVE its posterior (an
+    axis's node spacing exceeds 2 posterior SDs in its own coordinate).
+    Both tests read the weights the fit already stored, so a grid that
     brackets and resolves its mode costs nothing beyond them; when the
     pass does fire it is a second full grid solve plus a
-    finite-difference mode/Hessian stencil. A recentred axis is
-    `mode +/- 2.5 sd` over 5 nodes, a cell width of 1.25 posterior SDs
-    by construction, against a census median of 3.9 on the fixed spans.
+    finite-difference mode/Hessian stencil. `FALSE` places no axis and
+    records `outer_grid_recenter_declined = "auto_recenter_disabled"`.
+    It governs placement only: the refinement passes still add levels to
+    an axis as `axis_refine` allows, and the at-mode pass can add them
+    beyond the declared span. `axis_refine = "none"` together with
+    `FALSE` integrates the grid exactly as given. Any other value is an
+    error.
 
     Measured over 200 fixed-truth seeds on each of six configurations
-    (icar chain / icar lattice / rw1 / bym2 / iid / nngp), the default
-    moves mean \|coverage - nominal\| from 0.043 to 0.030 at the 95%
-    level, 0.171 to 0.084 at 80% and 0.243 to 0.129 at 50% against the
-    rail-only policy, at 0.63 times the 95% interval width and 0.76
-    times the median bias, for 1.71 times the wall clock.
-
-    Three other values. `"rail"` is the rail test alone, which is what
-    `TRUE` meant before the sizing measurement settled the default.
-    `FALSE` integrates over the grid exactly as given, whatever it is,
-    and records
-    `outer_grid_recenter_declined = "auto_recenter_disabled"`.
-    `"always"` re-centres every movable default axis whatever the fit
-    did, at 2.04 times the wall clock; it agrees with the default seed
-    for seed on five of the six measured configurations and differs on
-    the one whose default axes already resolve their posterior, where it
-    takes 50% coverage to 0.135 against a nominal 0.5.
-
-    Which families carry movable axes is `.NL_REGISTRY_AXIS_FIELD`:
-    icar, rw1, rw2, ar1, iid, st_interaction, bym2, nngp, hsgp and spde.
-    car_proper and hsgp_mo each carry a correlation axis with no
-    guessable coordinate, and mcar / miid / tgmrf hold their axes in one
-    matrix field; a fit of any of them records which through
-    `outer_grid_recenter_declined` rather than passing in silence. The
-    per-axis policy names are the standalone registry path only –
-    [`tulpa_nested_laplace_joint()`](https://gillescolling.com/tulpa/reference/tulpa_nested_laplace_joint.md)
-    and
-    [`fit_st_nested()`](https://gillescolling.com/tulpa/reference/fit_st_nested.md)
-    refuse them rather than accept them and ignore them.
+    (icar chain / icar lattice / rw1 / bym2 / iid / nngp), the
+    rail-or-resolve rule moves mean \|coverage - nominal\| from 0.043 to
+    0.030 at the 95% level, 0.171 to 0.084 at 80% and 0.243 to 0.129 at
+    50% against re-centring on a rail alone, at 0.63 times the 95%
+    interval width and 0.76 times the median bias, for 1.71 times the
+    wall clock.
 
   - `max_grid_cells` (`NULL`, no ceiling) – a ceiling on a multi-block
     outer grid's cell count, one inner Newton solve per cell; a grid
@@ -511,11 +506,10 @@ tulpa_nested_laplace(
     dropped cell is screened no worse than the worst kept one. On by
     default (gcol33/tulpa#925); `FALSE` solves every cell. `prune_tol`
     must be a finite numeric in `[0, 1)` and `screen_iters` a single
-    integer `>= 1`; both are validated whatever `prune` says. `prune` /
-    `prune_tol` reach both the single-block and the multi-block
-    dispatch; the screening DEPTH is declared by the single-block
-    kernels only, so a multi-block prior refuses a pinned `screen_iters`
-    rather than accepting it and ignoring it.
+    integer `>= 1`; both are validated whatever `prune` says. The screen
+    is the one
+    [`tulpa_nested_laplace_joint()`](https://gillescolling.com/tulpa/reference/tulpa_nested_laplace_joint.md)
+    runs.
 
   - `prune_log_gap` (unset) – the screening cut stated in nats instead
     of as a normalised weight: keep every cell within this many nats of
@@ -536,11 +530,9 @@ tulpa_nested_laplace(
     back-solve per distinct loading vector per cell, which on a design
     with few repeated rows is the dominant cost of a cell, so a caller
     reading only `fitted_eta` or the coefficient summaries sets `FALSE`
-    and the fit then carries no `fitted_eta_var`. Every single-block
-    field reports it, the NNGP, HSGP, SPDE and spatiotemporal fields
-    included, each read off its cell's own precision at the mode; a
-    multi-block prior refuses `FALSE` rather than accepting it and
-    ignoring it.
+    and the fit then carries no `fitted_eta_var`. Every block reports
+    it, the NNGP, HSGP, SPDE and spatiotemporal fields included, each
+    read off its cell's own precision at the mode.
 
   - `var_of_means_consistency` (`TRUE`) – the consistency pass of
     [`tulpa_nested_laplace_joint()`](https://gillescolling.com/tulpa/reference/tulpa_nested_laplace_joint.md):
@@ -556,10 +548,15 @@ tulpa_nested_laplace(
     `adaptive_grid_max_passes` (`1L`) – the opt-in boundary / interior
     pass, on the same axes.
 
-  - `integration` (`"aghq"` for a local/regional HSGP field, `"qmc"` for
-    a local/regional NNGP field, `"grid"` otherwise) – `"aghq"` uses
-    nested Genz-Keister quadrature in jointly standardized coordinates.
-    A smooth logit shift centres the regional prior-CDF coordinates at
+  - `integration` defaults to `"aghq"` for local/regional HSGP fields
+    and pairs of local/regional NNGP blocks with freely extending axes.
+    Other multiscale layouts use `"qmc"`. The ordinary default is
+    `"grid"`. For NNGP pairs, the variance coordinates use the sum and
+    allocation of the two exponential-reference semivariances at the
+    root mean square distance between sites. The other coordinates are
+    the two correlation lengths. For HSGP fields it uses nested
+    Genz-Keister quadrature in jointly standardized coordinates. A
+    smooth logit shift centres the regional prior-CDF coordinates at
     their placement posterior medians. A normal quantile transform maps
     their endpoints to infinity. A joint affine map uses the placement
     posterior mean and covariance in these coordinates.
@@ -651,11 +648,15 @@ tulpa_nested_laplace(
     solves. The placement grid uses the pruning controls.
 
   - `axis_refine` (`NULL`) – per-axis override of how far those axes may
-    be moved, named by the grid's axes (`"tau"`; `"b1.tau"` on a
-    multi-block prior): `"none"`, `"densify"` (inside the declared span)
-    or `"extend"`. Nodes the caller wrote down densify by default and an
-    engine-placed axis extends, as in
+    be moved, named by the grid's axes (`"b1.tau"`): `"none"`,
+    `"densify"` (inside the declared span) or `"extend"`. Nodes the
+    caller wrote down densify by default and an engine-placed axis
+    extends, as in
     [`tulpa_nested_laplace_joint()`](https://gillescolling.com/tulpa/reference/tulpa_nested_laplace_joint.md).
+
+- weights:
+
+  Optional non-negative likelihood weights, one per observation.
 
 ## Value
 
@@ -742,14 +743,15 @@ the fixed effects.
 
 ## Computation device
 
-`control$device` is `"auto"`, `"cpu"`, or `"cuda"`. The default `"auto"`
-uses CUDA for registered operations above their measured size crossover.
-Operations with no measured crossover run on CPU. `"cuda"` requests CUDA
-for each registered operation and errors with the reason from
-[`gpu_info()`](https://gillescolling.com/tulpa/reference/gpu_info.md)
-when its device or library is unavailable. Host inference stages run on
-CPU. The fit's `device$stages` table records CPU and CUDA call counts
-per stage; [`print()`](https://rdrr.io/r/base/print.html) and
+`control$device` is `"auto"`, `"cpu"`, or `"cuda"`. CUDA routes are
+provided by the tulpaGPU package (<https://gcol33.r-universe.dev>),
+loaded when a fit asks for `"auto"` or `"cuda"`. The default `"auto"`
+uses CUDA for registered operations above their measured size crossover
+when tulpaGPU is installed, and the CPU otherwise. `"cuda"` requests
+CUDA for each registered operation and errors with the reason when
+tulpaGPU, its device, or a library is unavailable. Host inference stages
+run on CPU. The fit's `device$stages` table records CPU and CUDA call
+counts per stage; [`print()`](https://rdrr.io/r/base/print.html) and
 [`diagnostics()`](https://gillescolling.com/tulpa/reference/diagnostics.md)
 report these stages.
 
@@ -775,9 +777,13 @@ prior <- list(type = "icar", n_spatial_units = S, spatial_idx = idx,
               n_neighbors = nn, tau_grid = c(0.5, 1, 2, 4, 8))
 fit <- tulpa_nested_laplace(y, rep(1L, n), cbind(1, x), prior = prior,
                             family = "binomial")
-#> [nested-laplace] 1/5 cells (20%) | elapsed 0s | ETA >=0s | 0.00s/cells
-#> [nested-laplace] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/5 cells (20%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [outer placement] round 1/30 | 11 evals | |step| 0.0525 | logpost -117.3172 | elapsed 0s | 0s/eval
+#> [outer placement] round 2/30 | 14 evals | Newton step 0.000157 sd | logpost -117.3172 | elapsed 0s | 0s/eval
+#> [outer placement] mode-find done | 14 evals | logpost -117.3172 | elapsed 0s | 0s/eval
 fit$theta_mean        # marginalized ICAR precision
-#> [1] Inf
+#> b1.tau 
+#>    Inf 
 # }
 ```

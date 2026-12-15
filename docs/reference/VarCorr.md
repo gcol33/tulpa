@@ -37,16 +37,16 @@ VarCorr(x, sigma = 1, ...)
 
 A data frame with one row per random-effect coefficient: `term`, `coef`,
 `sd`, and `source` (one of `"estimated"`, `"sampled"`, `"conditioned"`).
-A gaussian fit adds a final `term = "Residual"` row (`coef` `NA`) with
-the residual SD `sqrt(phi)`, labelled `"estimated"` under
-`estimate_phi = TRUE` and `"conditioned"` otherwise; it has no entry in
-`"cov"`. Correlated terms additionally carry the covariance matrices in
-the `"cov"` attribute, one per term, each with a `"correlation"`
-attribute. A fit with no random effects returns the gaussian residual
-row alone, or an empty data frame for any other family. The
-hyperparameters of a spatial or temporal field (its SD, range,
-autocorrelation) are not random-effect covariances and are not listed
-here;
+A gaussian fit adds a final `term = "Residual"` row (`coef` `NA`). With
+dispersion draws it reports the posterior mean residual SD, labelled
+`"sampled"`. Otherwise it reports `sqrt(phi)`, labelled `"estimated"` or
+`"conditioned"`. The residual has no entry in `"cov"`. Correlated terms
+additionally carry the covariance matrices in the `"cov"` attribute, one
+per term, each with a `"correlation"` attribute. A fit with no random
+effects returns the gaussian residual row alone, or an empty data frame
+for any other family. The hyperparameters of a spatial or temporal field
+(its SD, range, autocorrelation) are not random-effect covariances and
+are not listed here;
 [`summary.tulpa_fit()`](https://gillescolling.com/tulpa/reference/summary.tulpa_fit.md)
 reports them in its `hyperparameters` table.
 
@@ -69,7 +69,7 @@ d <- data.frame(y = rpois(n, exp(0.3 + 0.5 * x + b[grp])), x = x,
                 g = factor(grp))
 fit <- tulpa(y ~ x + (1 | g), data = d, family = "poisson", mode = "eb")
 VarCorr(fit)
-#>   term        coef        sd    source
-#> 1    g (Intercept) 0.7650541 estimated
+#>   term        coef       sd    source
+#> 1    g (Intercept) 0.765054 estimated
 # }
 ```

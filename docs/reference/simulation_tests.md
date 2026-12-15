@@ -15,12 +15,17 @@ simulation-based residual checks of the DHARMa package:
 
 - `test_outliers()`: counts how many observations fall outside the
   min-to-max range of all simulations. Under a correct model, the
-  expected number is approximately `2 * N / (nsim + 1)`. Equivalent to
+  expected number for a continuous response is `2 * N / (S + 1)`, where
+  `S` is the number of returned replicates. Ties can reduce this count.
+  Equivalent to
   [`DHARMa::testOutliers()`](https://rdrr.io/pkg/DHARMa/man/testOutliers.html).
 
 - `test_zero_inflation()`: compares the number of zeros in the observed
-  data to the distribution expected under the fitted model. Equivalent
-  to
+  data to the distribution expected under the fitted model. The ratio
+  divides the observed count by the mean simulated count. When every
+  replicate has zero such observations, the ratio is infinite for a
+  positive observed count and undefined when the observed count is also
+  zero. Equivalent to
   [`DHARMa::testZeroInflation()`](https://rdrr.io/pkg/DHARMa/man/testZeroInflation.html).
 
 ## Usage
@@ -120,7 +125,7 @@ test_uniformity(fit, nsim = 50)
 #>  Exact one-sample Kolmogorov-Smirnov test
 #> 
 #> data:  r
-#> D = 0.044078, p-value = 0.9959
+#> D = 0.050661, p-value = 0.98
 #> alternative hypothesis: two-sided
 #> 
 test_dispersion(fit, nsim = 50)
@@ -149,8 +154,8 @@ test_zero_inflation(fit, nsim = 50)
 #>  Simulation-based zero-inflation test
 #> 
 #> data:  fit
-#> zero-inflation ratio = 0.90476, observed zeros = 19, expected zeros =
-#> 21, p-value = 0.76
+#> zero-inflation ratio = 0.91876, observed zeros = 19.00, expected zeros
+#> = 20.68, p-value = 0.76
 #> alternative hypothesis: two.sided
 #> 
 # }

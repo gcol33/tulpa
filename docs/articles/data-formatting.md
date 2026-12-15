@@ -99,9 +99,9 @@ fields the backends read.
 
 bundle <- tulpa_build_model_data(pf, df)
 names(bundle)
-#>  [1] "y"               "n_trials"        "X"               "offset"         
-#>  [5] "re_terms"        "n_obs"           "n_fixed"         "n_re_terms"     
-#>  [9] "fixed_names"     "response_bounds"
+#>  [1] "y"               "n_trials"        "X"               "design_spec"    
+#>  [5] "offset"          "re_terms"        "n_obs"           "n_fixed"        
+#>  [9] "n_re_terms"      "fixed_names"     "response_bounds"
 ```
 
 The design matrix `X` is the ordinary `model.matrix` output for the
@@ -365,7 +365,7 @@ label that appeared on the left of `~`.
 
 tulpa_build_model_data(tulpa_parse_formula(count ~ x), df)
 #> Error:
-#> ! Response 'count' not found in data
+#> ! variable(s) 'count' in the formula are not columns of `data` and are not defined in the formula's environment. `data` has: y, x, z, g, site.
 ```
 
 The special terms check their own shape at parse time. A `spatial(...)`

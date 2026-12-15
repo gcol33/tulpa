@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="../apple-touch-icon.png">
 <link rel="icon" sizes="any" href="../favicon.ico">
 <link rel="manifest" href="../site.webmanifest">
-<script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+<script src="../lightswitch.js"></script><script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
 <link href="../deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet">
 <script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
@@ -20,6 +20,14 @@
 <meta name="description" content="Two responses with correlated spatial fields on one graph (MCAR) or correlated unit effects without a graph (MIID): simulate, fit, recover the cross-response correlation, predict where one response has no data, and compare with two independent fits.">
 <meta property="og:description" content="Two responses with correlated spatial fields on one graph (MCAR) or correlated unit effects without a graph (MIID): simulate, fit, recover the cross-response correlation, predict where one response has no data, and compare with two independent fits.">
 <meta property="og:image" content="https://gillescolling.com/tulpa/logo.svg">
+<style>
+p:has(> math[display="block"]) {
+  overflow-x: auto;
+}
+math[display="block"] {
+  min-width: max-content;
+}
+</style>
 <script>
 (function () {
   var D = String.fromCharCode(36);
@@ -39,7 +47,7 @@
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
-    <nav class="navbar navbar-expand-lg fixed-top bg-light" data-bs-theme="light" aria-label="Site navigation"><div class="container">
+    <nav class="navbar navbar-expand-lg fixed-top " aria-label="Site navigation"><div class="container">
 
     <a class="navbar-brand me-2" href="../index.html">tulpa</a>
 
@@ -54,7 +62,7 @@
       <ul class="navbar-nav me-auto">
 <li class="nav-item"><a class="nav-link" href="../articles/tulpa.html">Get started</a></li>
 <li class="nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
-<li class="active nav-item dropdown">
+<li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
 <li><hr class="dropdown-divider"></li>
@@ -105,6 +113,14 @@
  <input class="form-control" type="search" name="search-input" id="search-input" autocomplete="off" aria-label="Search site" placeholder="Search for" data-search-index="../search.json">
 </form></li>
 <li class="nav-item"><a class="external-link nav-link" href="https://github.com/gcol33/tulpa/" aria-label="GitHub"><span class="fa fab fa-github fa-lg"></span></a></li>
+<li class="nav-item dropdown">
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-lightswitch" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true" aria-label="Light switch"><span class="fa fa-sun"></span></button>
+  <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="dropdown-lightswitch">
+<li><button class="dropdown-item" data-bs-theme-value="light"><span class="fa fa-sun"></span> Light</button></li>
+    <li><button class="dropdown-item" data-bs-theme-value="dark"><span class="fa fa-moon"></span> Dark</button></li>
+    <li><button class="dropdown-item" data-bs-theme-value="auto"><span class="fa fa-adjust"></span> Auto</button></li>
+  </ul>
+</li>
       </ul>
 </div>
 
@@ -362,30 +378,30 @@ blocks.</p>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Fixed effects:</span></span>
 <span><span class="co">#&gt;              estimate std.error   2.5 %  97.5 %</span></span>
-<span><span class="co">#&gt; count.beta1    0.5512   0.12079  0.2561 0.72960</span></span>
-<span><span class="co">#&gt; count.x        0.4549   0.04706  0.3655 0.55000</span></span>
-<span><span class="co">#&gt; detect.beta1  -0.2530   0.13846 -0.5327 0.01003</span></span>
-<span><span class="co">#&gt; detect.x       0.8640   0.06207  0.7669 1.01018</span></span>
+<span><span class="co">#&gt; count.beta1    0.4937   0.12162  0.2552 0.73190</span></span>
+<span><span class="co">#&gt; count.x        0.4574   0.04706  0.3655 0.55001</span></span>
+<span><span class="co">#&gt; detect.beta1  -0.2612   0.13848 -0.5327 0.01015</span></span>
+<span><span class="co">#&gt; detect.x       0.8868   0.06222  0.7661 1.01005</span></span>
 <span><span class="co">#&gt;   interval read: skew_map_cell </span></span>
 <span><span class="co">#&gt;   interval declined: skew_correct: gamma_3 is retained at the MAP cell only, so the mixture components carry no per-cell skew to compose; the coefficients it declines keep the read they would have had </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Hyperparameters:</span></span>
 <span><span class="co">#&gt;    parameter     mean     sd    median   ci_lo  ci_hi</span></span>
 <span><span class="co">#&gt;       b1.L11  0.08092 0.1052  0.081175 -0.1267 0.2893</span></span>
-<span><span class="co">#&gt;       b1.L21  0.68822 0.1711  0.685252  0.3503 1.0303</span></span>
+<span><span class="co">#&gt;       b1.L21  0.68822 0.1711  0.685253  0.3503 1.0303</span></span>
 <span><span class="co">#&gt;       b1.L22 -0.02557 0.1387 -0.008743 -0.2790 0.2402</span></span>
-<span><span class="co">#&gt;   b1.sigma_1  1.09069 0.1159  1.084601  0.8811 1.3354</span></span>
-<span><span class="co">#&gt;   b1.sigma_2  1.21097 0.1417  1.201213  0.9631 1.5160</span></span>
-<span><span class="co">#&gt;    b1.rho_12  0.56639 0.1180  0.576464  0.3072 0.7664</span></span>
-<span><span class="co">#&gt;  b1.Sigma_11  1.20305 0.2577  1.176360  0.7763 1.7833</span></span>
-<span><span class="co">#&gt;  b1.Sigma_12  0.75454 0.2236  0.737836  0.3620 1.2423</span></span>
-<span><span class="co">#&gt;  b1.Sigma_22  1.48651 0.3519  1.442912  0.9276 2.2981</span></span>
+<span><span class="co">#&gt;   b1.sigma_1  1.09070 0.1159  1.084606  0.8811 1.3355</span></span>
+<span><span class="co">#&gt;   b1.sigma_2  1.21097 0.1417  1.201206  0.9631 1.5159</span></span>
+<span><span class="co">#&gt;    b1.rho_12  0.56639 0.1180  0.576493  0.3072 0.7664</span></span>
+<span><span class="co">#&gt;  b1.Sigma_11  1.20306 0.2577  1.176370  0.7763 1.7834</span></span>
+<span><span class="co">#&gt;  b1.Sigma_12  0.75455 0.2236  0.737799  0.3621 1.2423</span></span>
+<span><span class="co">#&gt;  b1.Sigma_22  1.48651 0.3519  1.442896  0.9276 2.2981</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Reliability (iid draws):</span></span>
-<span><span class="co">#&gt;   outer pareto_k -0.6028 (good); grid ESS 90.27 of 1571 cells; inner skew 0.04413 (good)</span></span>
+<span><span class="co">#&gt;   outer pareto_k -0.6028 (good); grid ESS 90.27 of 1683 cells; inner skew 0.04413 (good)</span></span>
 <span><span class="co">#&gt;   verdict: reliable (both layers good)</span></span></code></pre></div>
 <p>The coefficients are prefixed by the arm name. The detection slope
-comes back at 0.86 against a true 0.8, and the count slope at 0.45
+comes back at 0.89 against a true 0.8, and the count slope at 0.46
 against 0.4. A Poisson regression of the same counts with the true field
 as an offset shows what the counts alone say about the count slope:</p>
 <div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
@@ -446,7 +462,7 @@ and the same weights give posterior means of the two amplitudes:</p>
 <span><span class="co">#&gt;    0.3    0.6    0.7</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/colSums.html" class="external-link">colSums</a></span><span class="op">(</span><span class="va">og</span><span class="op">$</span><span class="va">weights</span> <span class="op">*</span> <span class="fu">sigma_rho</span><span class="op">(</span><span class="va">og</span><span class="op">$</span><span class="va">nodes</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="co">#&gt;    sigma1    sigma2       rho </span></span>
-<span><span class="co">#&gt; 1.0903063 1.2130964 0.5656558</span></span></code></pre></div>
+<span><span class="co">#&gt; 1.0903092 1.2130960 0.5656574</span></span></code></pre></div>
 <p>The interval for
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ρ</mi><annotation encoding="application/x-tex">\rho</annotation></semantics></math>
 runs from 0.3 to 0.7 with its median at 0.6, and contains both the true
@@ -462,14 +478,14 @@ above both its true value and the 0.88 spread of the drawn field.</p>
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Σ</mi><annotation encoding="application/x-tex">\Sigma</annotation></semantics></math>.</p>
 <div class="sourceCode" id="cb13"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/diagnostics.html">diagnostics</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span>
-<span><span class="co">#&gt; Device: inference=cpu, sparse_cholesky=cpu, sparse_inverse_host_factor=cpu</span></span>
+<span><span class="co">#&gt; Device: inference=cpu, sparse_cholesky=cpu, sparse_inverse_host_factor=cpu, sparse_selected_inverse=cpu</span></span>
 <span><span class="co">#&gt; Nested-Laplace WHOLE-FIT reliability (i.i.d. draws)</span></span>
 <span><span class="co">#&gt;   two layers: the outer hyperparameter-grid integration, and the inner</span></span>
 <span><span class="co">#&gt;     Gaussian Laplace on the latent field</span></span>
 <span><span class="co">#&gt;   outer PSIS pareto_k = -0.603 (good); IS-ESS = 305.9</span></span>
 <span><span class="co">#&gt;     proposal: grid_mixture</span></span>
-<span><span class="co">#&gt;   outer grid quadrature ESS = 90.27 of 1571 cells (max weight 0.025)</span></span>
-<span><span class="co">#&gt;   hyperparameter integration contributes 0.1-2.0% of the fixed-effect marginal variance</span></span>
+<span><span class="co">#&gt;   outer grid quadrature ESS = 90.27 of 1683 cells (max weight 0.025)</span></span>
+<span><span class="co">#&gt;   hyperparameter integration contributes 0.1-3.3% of the fixed-effect marginal variance</span></span>
 <span><span class="co">#&gt;   note: outer grid coarser than its own posterior on b1.L22 (cell width / posterior SD = 5.80, both in that axis's own coordinate): the reported interval's endpoints are resolved to within one cell, so part of their width and their realized coverage are properties of where the grid fell rather than of the posterior -- the auto-placement pass reads that axis as PINNED, so it was left exactly where it was declared: mark it with `auto_grid()` (or drop it and let the engine place it) to have the pass size it to the posterior instead of adding nodes by hand</span></span>
 <span><span class="co">#&gt;   inner Laplace max |gamma_3| = 0.044 (good), scored 4/4 latents</span></span>
 <span><span class="co">#&gt;   inner Laplace importance pareto_k = 0.575 (good), min IS efficiency 0.9994, scored 4/4 latents</span></span>
@@ -514,7 +530,7 @@ against the observed variance:</p>
 <p><img src="multivariate-spatial_files/figure-html/ppc-1.png" class="r-plt" alt="Histogram of the variance of replicated counts across 1000 posterior draws with a vertical line at the observed variance, which sits inside the bulk of the histogram" width="576"></p>
 <div class="sourceCode" id="cb16"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean</a></span><span class="op">(</span><span class="va">v_rep</span> <span class="op">&gt;=</span> <span class="fu"><a href="https://rdrr.io/r/stats/cor.html" class="external-link">var</a></span><span class="op">(</span><span class="va">dat</span><span class="op">$</span><span class="va">y1</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="co">#&gt; [1] 0.598</span></span></code></pre></div>
+<span><span class="co">#&gt; [1] 0.486</span></span></code></pre></div>
 <p>The observed variance falls inside the replicated distribution, and
 the printed share is the posterior predictive p-value of that
 statistic.</p>
@@ -544,7 +560,7 @@ the detection arm never visited.</p>
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/graphics/par.html" class="external-link">par</a></span><span class="op">(</span><span class="va">op</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>cor_field1 <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/cor.html" class="external-link">cor</a></span><span class="op">(</span><span class="va">q1</span><span class="op">[</span><span class="fl">2</span>, <span class="op">]</span>, <span class="va">dat</span><span class="op">$</span><span class="va">f</span><span class="op">[</span>, <span class="fl">1</span><span class="op">]</span><span class="op">)</span>, cor_field2 <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/cor.html" class="external-link">cor</a></span><span class="op">(</span><span class="va">q2</span><span class="op">[</span><span class="fl">2</span>, <span class="op">]</span>, <span class="va">dat</span><span class="op">$</span><span class="va">f</span><span class="op">[</span>, <span class="fl">2</span><span class="op">]</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="co">#&gt; cor_field1 cor_field2 </span></span>
-<span><span class="co">#&gt;  0.8921057  0.8988417</span></span></code></pre></div>
+<span><span class="co">#&gt;  0.8917337  0.8996554</span></span></code></pre></div>
 <p>Both fields lie along the identity line, with correlations of 0.89
 and 0.90 between estimate and truth. The ICAR prior pulls each unit
 toward its neighbours, which flattens the extremes of each surface.</p>
@@ -557,8 +573,10 @@ fit of the detection data alone can only interpolate its field there
 from neighbouring visited units. The MCAR fit can also read the count
 field at the same unit and carry it over through
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ρ</mi><annotation encoding="application/x-tex">\rho</annotation></semantics></math>.
-The separate fit is a joint fit with one arm and an ICAR block, as in <a href="joint-models.html">Joint models</a>, whose field is the amplitude
-times a unit-precision ICAR vector.</p>
+The separate fit is a joint fit with one arm and an ICAR block, as in <a href="joint-models.html">Joint models</a>. Its latent block is the field
+itself, with precision
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>τ</mi><annotation encoding="application/x-tex">\tau</annotation></semantics></math>
+times the ICAR structure, so its draws need no rescaling.</p>
 <div class="sourceCode" id="cb19"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">icar</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>type <span class="op">=</span> <span class="st">"icar"</span><span class="op">)</span>, <span class="va">graph</span><span class="op">)</span></span>
 <span><span class="va">sep_count</span>  <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="va">arms</span><span class="op">$</span><span class="va">count</span>,  <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>spatial_idx <span class="op">=</span> <span class="va">dat</span><span class="op">$</span><span class="va">s1</span><span class="op">)</span><span class="op">)</span></span>
@@ -569,8 +587,7 @@ times a unit-precision ICAR vector.</p>
 <span>                                    control <span class="op">=</span> <span class="va">ctl</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">3</span><span class="op">)</span></span>
 <span><span class="va">dd</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/tulpa_posterior_draws.html">tulpa_posterior_draws</a></span><span class="op">(</span><span class="va">fit_d</span>, n <span class="op">=</span> <span class="fl">1000</span><span class="op">)</span></span>
-<span><span class="va">ud</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/attr.html" class="external-link">attr</a></span><span class="op">(</span><span class="va">dd</span>, <span class="st">"theta"</span><span class="op">)</span><span class="op">[</span>, <span class="st">"sigma"</span><span class="op">]</span> <span class="op">*</span></span>
-<span>  <span class="va">dd</span><span class="op">[</span>, <span class="va">fit_d</span><span class="op">$</span><span class="va">arm_layout</span><span class="op">$</span><span class="va">phi_start</span> <span class="op">+</span> <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq_len</a></span><span class="op">(</span><span class="va">S</span><span class="op">)</span><span class="op">]</span></span></code></pre></div>
+<span><span class="va">ud</span> <span class="op">&lt;-</span> <span class="va">dd</span><span class="op">[</span>, <span class="va">fit_d</span><span class="op">$</span><span class="va">arm_layout</span><span class="op">$</span><span class="va">phi_start</span> <span class="op">+</span> <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq_len</a></span><span class="op">(</span><span class="va">S</span><span class="op">)</span><span class="op">]</span></span></code></pre></div>
 <p><code>u2</code> holds the MCAR draws of field 2 and <code>ud</code>
 the separate fit’s draws of the same field. On the unvisited units each
 is compared with the truth: the root mean squared error of the posterior
@@ -586,11 +603,11 @@ contain the true value.</p>
 <span><span class="op">}</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span>mcar <span class="op">=</span> <span class="fu">score</span><span class="op">(</span><span class="va">u2</span><span class="op">)</span>, separate <span class="op">=</span> <span class="fu">score</span><span class="op">(</span><span class="va">ud</span><span class="op">)</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span></span>
 <span><span class="co">#&gt;           rmse width coverage</span></span>
-<span><span class="co">#&gt; mcar     0.468 2.466        1</span></span>
-<span><span class="co">#&gt; separate 0.522 3.451        1</span></span></code></pre></div>
+<span><span class="co">#&gt; mcar     0.469 2.458        1</span></span>
+<span><span class="co">#&gt; separate 0.513 2.719        1</span></span></code></pre></div>
 <p>The MCAR fit predicts field 2 at the unvisited units with an error of
-0.47 against 0.52 for the separate fit. Its intervals are 2.5 wide on
-average against 3.5, and both sets contain the truth at all 30 units.
+0.47 against 0.51 for the separate fit. Its intervals are 2.5 wide on
+average against 2.7, and both sets contain the truth at all 30 units.
 The detection probability at those units, for a covariate value of zero,
 follows from each draw as
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mrow><mi mathvariant="normal">logit</mi><mo>⁡</mo></mrow><mrow><mi>−</mi><mn>1</mn></mrow></msup><mo stretchy="false" form="prefix">(</mo><msub><mi>β</mi><mn>20</mn></msub><mo>+</mo><msub><mi>u</mi><mrow><mn>2</mn><mi>s</mi></mrow></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\operatorname{logit}^{-1}(\beta_{20} + u_{2s})</annotation></semantics></math>:</p>
@@ -625,7 +642,7 @@ the graph by <code>n_groups</code> and the unit index by
 <span><span class="va">og_i</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/tulpa_outer_grid.html">tulpa_outer_grid</a></span><span class="op">(</span><span class="va">fit_i</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/colSums.html" class="external-link">colSums</a></span><span class="op">(</span><span class="va">og_i</span><span class="op">$</span><span class="va">weights</span> <span class="op">*</span> <span class="fu">sigma_rho</span><span class="op">(</span><span class="va">og_i</span><span class="op">$</span><span class="va">nodes</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="co">#&gt;    sigma1    sigma2       rho </span></span>
-<span><span class="co">#&gt; 0.8175236 1.0154240 0.4126673</span></span></code></pre></div>
+<span><span class="co">#&gt; 0.8175255 1.0154238 0.4126690</span></span></code></pre></div>
 <p>The MIID fit also finds a positive correlation between the two
 responses, a posterior mean of 0.41: units with high counts tend to have
 high detection rates, and MIID reads that without using the map.</p>
@@ -732,7 +749,7 @@ slope.</p>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Fixed effects (posterior mean):</span></span>
 <span><span class="co">#&gt;      ia      ib      xa      xb </span></span>
-<span><span class="co">#&gt;  0.5501  0.1735  0.3346 -0.3057 </span></span>
+<span><span class="co">#&gt;  0.4899  0.1000  0.3356 -0.3078 </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Correlated areal fields (separable MCAR):</span></span>
 <span><span class="co">#&gt;   cell.ia, cell.ib</span></span>
@@ -746,7 +763,7 @@ slope.</p>
 <p>The printed <code>rho_12</code> is the cross-response correlation,
 read from the outer grid by the front door: 0.36 with a 95% interval
 from 0.04 to 0.62 on this seed, against a true 0.6. The slopes come back
-at 0.33 and
+at 0.34 and
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>0.31</mn></mrow><annotation encoding="application/x-tex">-0.31</annotation></semantics></math>
 against 0.4 and
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>0.3</mn></mrow><annotation encoding="application/x-tex">-0.3</annotation></semantics></math>.
@@ -794,7 +811,7 @@ coordinate.</li>
 <li>
 <strong>The gain from the correlation is largest where one response
 is missing.</strong> At the 30 unvisited units the error of field 2 fell
-from 0.52 to 0.47 and the interval width from 3.5 to 2.5.</li>
+from 0.51 to 0.47 and the interval width from 2.7 to 2.5.</li>
 <li>
 <strong><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>σ</mi><annotation encoding="application/x-tex">\sigma</annotation></semantics></math>
 is the amplitude of an unscaled ICAR field.</strong> Compare fields on

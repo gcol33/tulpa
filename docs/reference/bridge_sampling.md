@@ -36,8 +36,9 @@ bridge_sampling(
 
   Function `function(theta) -> numeric` returning the *unnormalized* log
   posterior density `log p(theta, y)` at a single parameter vector. Must
-  accept a numeric vector of length `ncol(draws)` and return a finite
-  scalar.
+  accept a numeric vector of length `ncol(draws)`. Return `-Inf` for a
+  proposal outside the target support. At posterior draws the log
+  density must be finite.
 
 - n_proposal:
 

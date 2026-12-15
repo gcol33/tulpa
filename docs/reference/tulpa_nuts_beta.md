@@ -3,12 +3,9 @@
 Bayesian counterpart to
 [`tulpa_laplace_beta()`](https://gillescolling.com/tulpa/reference/tulpa_laplace_beta.md).
 Routes the Beta GLM through tulpa's full NUTS backend via the generic
-`LikelihoodSpec` interface, sampling the precision `phi` jointly with
-the regression coefficients on the log scale. NUTS performs exact
-marginalisation over `phi`, replacing the Brent outer-opt in
-[`tulpa_laplace_beta()`](https://gillescolling.com/tulpa/reference/tulpa_laplace_beta.md)
-and the deterministic nested-Laplace grid that would otherwise integrate
-over the Beta dispersion.
+`LikelihoodSpec` interface. NUTS samples the log precision and
+regression coefficients jointly. The coefficient draws include
+uncertainty in the precision.
 
 Mean-precision parameterisation, default logit link:
 `y_i ~ Beta(mu_i * phi, (1 - mu_i) * phi)` with
@@ -79,14 +76,15 @@ A `tulpa_fit` object with:
 
 ## Computation device
 
-`control$device` is `"auto"`, `"cpu"`, or `"cuda"`. The default `"auto"`
-uses CUDA for registered operations above their measured size crossover.
-Operations with no measured crossover run on CPU. `"cuda"` requests CUDA
-for each registered operation and errors with the reason from
-[`gpu_info()`](https://gillescolling.com/tulpa/reference/gpu_info.md)
-when its device or library is unavailable. Host inference stages run on
-CPU. The fit's `device$stages` table records CPU and CUDA call counts
-per stage; [`print()`](https://rdrr.io/r/base/print.html) and
+`control$device` is `"auto"`, `"cpu"`, or `"cuda"`. CUDA routes are
+provided by the tulpaGPU package (<https://gcol33.r-universe.dev>),
+loaded when a fit asks for `"auto"` or `"cuda"`. The default `"auto"`
+uses CUDA for registered operations above their measured size crossover
+when tulpaGPU is installed, and the CPU otherwise. `"cuda"` requests
+CUDA for each registered operation and errors with the reason when
+tulpaGPU, its device, or a library is unavailable. Host inference stages
+run on CPU. The fit's `device$stages` table records CPU and CUDA call
+counts per stage; [`print()`](https://rdrr.io/r/base/print.html) and
 [`diagnostics()`](https://gillescolling.com/tulpa/reference/diagnostics.md)
 report these stages.
 
@@ -108,7 +106,7 @@ y <- rbeta(n, mu * phi, (1 - mu) * phi)
 # \donttest{
 fit <- tulpa_nuts_beta(y, X, control = list(n_iter = 500L, n_warmup = 250L))
 colMeans(fit$draws)
-#>   beta[1]   beta[2]   log_phi 
-#> 0.0903092 0.6679765 2.1454850 
+#>    beta[1]    beta[2]    log_phi 
+#> 0.09209689 0.67200267 2.15266240 
 # }
 ```

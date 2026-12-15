@@ -20,10 +20,11 @@ tgmrf(
   init,
   mu = NULL,
   graph = NULL,
-  bounds = NULL,
+  grid_span = NULL,
   obs_idx = NULL,
   name = NULL,
-  n_grid = NULL
+  n_grid = NULL,
+  theta_domain = NULL
 )
 
 # S3 method for class 'tgmrf'
@@ -46,8 +47,11 @@ summary(object, ...)
 
 - prior:
 
-  A function `function(theta)` returning a finite numeric scalar – the
-  log-prior density at `theta`.
+  A function `function(theta)` returning a numeric scalar – the
+  log-prior density at `theta`, `-Inf` outside its support. `theta` is
+  the coordinate this density is written in, and its support is the
+  support of the model. A declared `theta_domain` describes that support
+  to the outer grid.
 
 - init:
 
@@ -65,12 +69,15 @@ summary(object, ...)
   pattern. If supplied, the registration check verifies that the nonzero
   pattern of `Q(init)` is a subset.
 
-- bounds:
+- grid_span:
 
   Optional list with components `lower` and `upper`, each a numeric
-  vector of length `length(init)`. Used by `nested_laplace + CCD` to
-  build the outer grid and sampler pilot. VI also uses them as an
-  optimisation wall. IMH and NUTS use the support of `prior(theta)`.
+  vector of length `length(init)`: the box the outer theta grid is laid
+  over on the nested-Laplace path, and so the span of the pilot grid the
+  IMH, VI and NUTS adapters start from. It places nodes; it does not
+  restrict `theta`, whose support is that of `prior(theta)`. A stated
+  span is kept as declared, where a default grid may be recentred on the
+  posterior.
 
 - obs_idx:
 
@@ -90,8 +97,18 @@ summary(object, ...)
   Optional integer: the number of equispaced outer-grid nodes per theta
   axis on the nested-Laplace path (length 1, recycled, or
   `length(init)`), each at least 2. `NULL` (default) takes the engine's
-  default node count. The axis spans `bounds` where supplied, else
-  `init` plus or minus a fixed half-width. Unused by NUTS / VI.
+  default node count. The axis spans `grid_span` where supplied, else a
+  fixed half-width around `init` on the domain's placement coordinate.
+
+- theta_domain:
+
+  Optional named character vector giving the support of selected
+  parameters in the coordinates received by `Q` and `prior`. Use
+  `"positive"` for (0, Inf), `"correlation"` for (-1, 1), `"unit"` for
+  (0, 1), or `"unbounded"` for the real line. The outer grid places
+  levels on log, atanh, logit, or identity coordinates, respectively.
+  Undeclared parameters keep their natural coordinate and receive no
+  refinement levels. The prior remains a density on the supplied theta.
 
 - x:
 
@@ -120,10 +137,10 @@ An object of class `c("tgmrf", "tulpa_latent_block")` with components:
 
 - `graph` – user-supplied pattern, validated against `pattern` if given.
 
-- `bounds`, `name` – passed through.
+- `grid_span`, `name` – passed through.
 
 [`summary()`](https://rdrr.io/r/base/summary.html) prints the block, its
-log prior at `init` and its bounds, and returns `object` invisibly.
+log prior at `init` and its grid span, and returns `object` invisibly.
 
 ## Details
 

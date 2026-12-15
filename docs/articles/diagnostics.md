@@ -94,16 +94,24 @@ sp  <- list(type = "icar", adjacency = W)
 ctl <- list(n_threads = 2)
 fit <- tulpa(y ~ x + spatial(region), data = d, family = "poisson",
              spatial = sp, mode = "nested_laplace", control = ctl)
-#> [nested-laplace] 1/9 cells (11%) | elapsed 0s | ETA >=0s | 0.00s/cells
-#> [nested-laplace] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/9 cells (11%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/3 cells (33%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 3/3 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
 fit_od <- tulpa(y_od ~ x + spatial(region), data = d, family = "poisson",
                 spatial = sp, mode = "nested_laplace", control = ctl)
-#> [nested-laplace] 1/9 cells (11%) | elapsed 0s | ETA >=0s | 0.00s/cells
-#> [nested-laplace] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/9 cells (11%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
 rbind(correct = coef(fit), misspecified = coef(fit_od))
 #>              (Intercept)         x
-#> correct        0.5294855 0.4036127
-#> misspecified   0.5989578 0.4345329
+#> correct        0.5158919 0.4037993
+#> misspecified   0.5858562 0.4347003
 ```
 
 The slope reads 0.40 on the Poisson data and 0.43 on the overdispersed
@@ -158,15 +166,15 @@ variances](diagnostics_files/figure-html/panel-misspecified-1.png)
 rbind(correct = unlist(cm[c("ks_p", "disp_ratio")]),
       misspecified = unlist(cm_od[c("ks_p", "disp_ratio")]))
 #>                      ks_p disp_ratio
-#> correct      6.568746e-01   1.043197
-#> misspecified 1.654764e-08   1.848630
+#> correct      6.032859e-01   1.047136
+#> misspecified 1.086772e-07   1.872624
 ```
 
 On the correct fit the PIT points lie on the diagonal
-(Kolmogorov-Smirnov p = 0.66) and the observed variance sits inside the
-simulated ones, at 1.04 times their median. On the misspecified fit the
-QQ plot bends away from the diagonal (p = 1.7e-08), and the observed
-variance, 1.85 times the simulated median, falls beyond the right edge
+(Kolmogorov-Smirnov p = 0.56) and the observed variance sits inside the
+simulated ones, at 1.05 times their median. On the misspecified fit the
+QQ plot bends away from the diagonal (p = 6.0e-08), and the observed
+variance, 1.87 times the simulated median, falls beyond the right edge
 of the histogram, so its red line is not drawn. The correlogram reads
 Moran’s I between -0.075 and -0.04 on the correct fit: it is built from
 [`residuals()`](https://rdrr.io/r/stats/residuals.html), which include
@@ -225,19 +233,19 @@ test_uniformity(fit)
 #>  Asymptotic one-sample Kolmogorov-Smirnov test
 #> 
 #> data:  r
-#> D = 0.029899, p-value = 0.6569
+#> D = 0.031199, p-value = 0.6033
 #> alternative hypothesis: two-sided
 test_uniformity(fit_od)
 #> 
 #>  Asymptotic one-sample Kolmogorov-Smirnov test
 #> 
 #> data:  r
-#> D = 0.12453, p-value = 1.655e-08
+#> D = 0.11807, p-value = 1.087e-07
 #> alternative hypothesis: two-sided
 ```
 
 The largest gap between the empirical and the uniform distribution
-function, `D`, is 0.030 on the correct fit and 0.125 on the misspecified
+function, `D`, is 0.032 on the correct fit and 0.120 on the misspecified
 one; only the second is far outside what 600 uniform draws produce.
 
 ### Dispersion
@@ -254,19 +262,19 @@ test_dispersion(fit)
 #>  Simulation-based dispersion test
 #> 
 #> data:  fit
-#> dispersion ratio = 1.0432, p-value = 0.664
+#> dispersion ratio = 1.0471, p-value = 0.544
 #> alternative hypothesis: two.sided
 test_dispersion(fit_od)
 #> 
 #>  Simulation-based dispersion test
 #> 
 #> data:  fit_od
-#> dispersion ratio = 1.8486, p-value < 2.2e-16
+#> dispersion ratio = 1.8726, p-value < 2.2e-16
 #> alternative hypothesis: two.sided
 ```
 
-The Poisson data give a ratio of 1.04 (p = 0.66), the overdispersed data
-1.85 (p below 2.2e-16). The same comparison as a plot: simulate from the
+The Poisson data give a ratio of 1.05 (p = 0.54), the overdispersed data
+1.87 (p below 2.2e-16). The same comparison as a plot: simulate from the
 misspecified fit and place the observed variance among the simulated
 ones.
 
@@ -358,24 +366,24 @@ test_zero_inflation(fit)
 #>  Simulation-based zero-inflation test
 #> 
 #> data:  fit
-#> zero-inflation ratio = 1.1189, observed zeros = 160, expected zeros =
-#> 143, p-value = 0.048
+#> zero-inflation ratio = 1.1017, observed zeros = 160.00, expected zeros
+#> = 145.22, p-value = 0.112
 #> alternative hypothesis: two.sided
 test_zero_inflation(fit_od)
 #> 
 #>  Simulation-based zero-inflation test
 #> 
 #> data:  fit_od
-#> zero-inflation ratio = 1.4632, observed zeros = 199, expected zeros =
-#> 136, p-value < 2.2e-16
+#> zero-inflation ratio = 1.434, observed zeros = 199.00, expected zeros =
+#> 138.77, p-value < 2.2e-16
 #> alternative hypothesis: two.sided
 ```
 
-The Poisson data have 160 zeros against 143 expected (p = 0.048), the
-overdispersed data 199 against 136 (p below 2.2e-16). The first model is
+The Poisson data have 160 zeros against 145 expected (p = 0.112), the
+overdispersed data 199 against 138 (p below 2.2e-16). The first model is
 the one that generated its data, so its p-value is a draw from a uniform
 distribution and falls below 0.05 in one dataset out of twenty; the
-ratio of 1.12 against 1.46 is what separates the two fits here.
+ratio of 1.10 against 1.44 is what separates the two fits here.
 
 ``` r
 
@@ -422,26 +430,30 @@ estimating it, so pass the size the data were drawn with.
 fit_nb <- tulpa(y_od ~ x + spatial(region), data = d,
                 family = "neg_binomial_2", phi = 1.5,
                 spatial = sp, mode = "nested_laplace", control = ctl)
-#> [nested-laplace] 1/9 cells (11%) | elapsed 0s | ETA >=0s | 0.00s/cells
-#> [nested-laplace] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/9 cells (11%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/3 cells (33%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 3/3 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
 test_dispersion(fit_nb)
 #> 
 #>  Simulation-based dispersion test
 #> 
 #> data:  fit_nb
-#> dispersion ratio = 1.055, p-value = 0.744
+#> dispersion ratio = 1.0102, p-value = 0.936
 #> alternative hypothesis: two.sided
 test_uniformity(fit_nb)
 #> 
 #>  Asymptotic one-sample Kolmogorov-Smirnov test
 #> 
 #> data:  r
-#> D = 0.025462, p-value = 0.8314
+#> D = 0.027925, p-value = 0.7376
 #> alternative hypothesis: two-sided
 ```
 
-The dispersion ratio drops to 1.06 (p = 0.74) and the PIT residuals pass
-the uniformity test (p = 0.83).
+The dispersion ratio drops to 1.01 (p = 0.94) and the PIT residuals pass
+the uniformity test (p = 0.74).
 
 ## Spatial and temporal structure
 
@@ -481,11 +493,11 @@ moran_i(fit, coords)
 #>  Moran's I (inverse-distance weights)
 #> 
 #> data:  fit
-#> Moran's I = -0.00016144, Expected I = -0.0016694, p-value = 0.2749
+#> Moran's I = -0.00018599, Expected I = -0.0016694, p-value = 0.2828
 #> alternative hypothesis: two.sided
 ```
 
-On the spatial fit’s residuals Moran’s I is -0.0002 (p = 0.27): the
+On the spatial fit’s residuals Moran’s I is -0.0002 (p = 0.28): the
 field has taken up the regional pattern.
 
 The PIT residuals give the same check from the simulation side: they
@@ -508,11 +520,11 @@ moran_i(z_pit, coords)
 #>  Moran's I (inverse-distance weights)
 #> 
 #> data:  z_pit
-#> Moran's I = -0.00062299, Expected I = -0.0016694, p-value = 0.4487
+#> Moran's I = -0.00066203, Expected I = -0.0016694, p-value = 0.4658
 #> alternative hypothesis: two.sided
 ```
 
-On these residuals Moran’s I is -0.0006 (p = 0.45), the same reading.
+On these residuals Moran’s I is -0.0007 (p = 0.46), the same reading.
 
 An empirical semivariogram shows the same contrast as a function of
 distance.
@@ -573,12 +585,12 @@ durbin_watson(z_pit, time = d$year)
 #>  Durbin-Watson test for temporal autocorrelation
 #> 
 #> data:  z_pit
-#> DW = 1.9831, lag-1 r = 0.0084594, p-value = 0.8358
+#> DW = 2.0004, lag-1 r = -0.00020628, p-value = 0.996
 #> alternative hypothesis: two.sided
 ```
 
 The year has no effect in the simulation, and the test finds no
-autocorrelation (DW = 1.98, p = 0.84). A trend over years that the model
+autocorrelation (DW = 2.00, p = 0.98). A trend over years that the model
 left out would push the statistic below 2; [Temporal
 models](https://gillescolling.com/tulpa/articles/temporal-models.md)
 shows how to add one.
@@ -657,7 +669,7 @@ n_divergent(fit_bad)
 #> [1] 99
 round(energy_bfmi(fit_bad$energy, fit_bad$chain_id)$per_chain, 2)
 #>    1    2    3    4 
-#> 1.16 1.08 1.15 0.95
+#> 1.15 1.07 1.14 0.94
 ```
 
 Every chain’s E-BFMI is above 0.3 (0.95 to 1.16), so this check does not
@@ -758,14 +770,14 @@ reports how many grid cells carry the weight.
 ``` r
 
 diagnostics(fit)
-#> Device: inference=cpu, laplace_dense=cpu, sparse_cholesky=cpu, sparse_selected_inverse=cpu
+#> Device: inference=cpu, laplace_dense=cpu, sparse_inverse_host_factor=cpu, sparse_selected_inverse=cpu, sparse_cholesky=cpu
 #> Nested-Laplace WHOLE-FIT reliability (i.i.d. draws)
 #>   two layers: the outer hyperparameter-grid integration, and the inner
 #>     Gaussian Laplace on the latent field
 #>   outer PSIS pareto_k = -1.471 (good); IS-ESS = 443.5
-#>     proposal: grid_mixture; as the backend placed it, 0.783 (unreliable)
+#>     proposal: grid_mixture
 #>   outer grid quadrature ESS = 3.78 of 14 cells (max weight 0.361)
-#>   hyperparameter integration contributes 0.0-4.2% of the fixed-effect marginal variance
+#>   hyperparameter integration contributes 0.0-5.8% of the fixed-effect marginal variance
 #>   inner Laplace max |gamma_3| = 0.008 (good), scored 2/2 latents
 #>   inner Laplace importance pareto_k = 0.223 (good), min IS efficiency 0.9999, scored 2/2 latents
 #>     the importance weights are uniform on every probed index: the inner
@@ -799,8 +811,12 @@ standard error of that gap.
 
 fit_nox <- tulpa(y ~ 1 + spatial(region), data = d, family = "poisson",
                  spatial = sp, mode = "nested_laplace", control = ctl)
-#> [nested-laplace] 1/9 cells (11%) | elapsed 0s | ETA >=0s | 0.00s/cells
-#> [nested-laplace] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/9 cells (11%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
 cmp_waic <- compare_models(full = fit, field_only = fit_nox,
                            covariate_only = fit0, criterion = "waic")
 cmp_loo  <- compare_models(full = fit, field_only = fit_nox,
@@ -815,17 +831,17 @@ tab  <- merge(cmp_waic[, cols], cmp_loo[, cols], by = "model",
 tab[, -1] <- round(tab[, -1], 1)
 tab
 #>            model elpd_waic delta_waic se_diff_waic elpd_loo delta_loo
-#> 1           full    -991.8        0.0           NA   -992.1       0.0
-#> 2     field_only   -1104.2     -112.4         16.9  -1104.5    -112.4
-#> 3 covariate_only   -1192.2     -200.3         24.4  -1192.2    -200.1
+#> 1           full    -991.5        0.0           NA   -991.7       0.0
+#> 2     field_only   -1103.9     -112.4         17.0  -1104.1    -112.4
+#> 3 covariate_only   -1192.2     -200.6         24.4  -1192.2    -200.4
 #>   se_diff_loo
 #> 1          NA
-#> 2        16.9
+#> 2        17.0
 #> 3        24.4
 ```
 
 Both criteria rank the full model first. Dropping the covariate costs
-112.4 elpd (standard error 16.9) and dropping the field 200.3 (standard
+112.4 elpd (standard error 17.0) and dropping the field 200.6 (standard
 error 24.4), each several standard errors away from zero. A gap within
 about two standard errors of zero would not separate the models.
 

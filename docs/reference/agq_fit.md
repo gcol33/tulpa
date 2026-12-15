@@ -24,7 +24,7 @@ agq_fit(
   y,
   X,
   group,
-  n_groups = max(group),
+  n_groups = NULL,
   family = c("binomial", "poisson", "gaussian"),
   n_trials = NULL,
   sigma_eps = 1,
@@ -50,11 +50,13 @@ agq_fit(
 
 - group:
 
-  Integer cluster labels (1-based, length `n_obs`).
+  Cluster labels, length `n_obs`: 1-based integers or a factor (its
+  level codes).
 
 - n_groups:
 
-  Number of clusters (default `max(group)`).
+  Number of clusters (default `nlevels(group)` for a factor,
+  `max(group)` otherwise).
 
 - family:
 

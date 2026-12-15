@@ -81,7 +81,8 @@ A list with class `tulpa_fit` carrying:
 
 - `cov`: the proposal covariance (`solve(-hessian)`).
 
-- `elbo`: Monte-Carlo estimate of `E_q[log p - log q]`.
+- `elbo`: Monte-Carlo estimate of `E_q[log p - log q]`, equal to `-Inf`
+  if a Gaussian draw lands outside the target support.
 
 - `n_iter`: L-BFGS iterations.
 

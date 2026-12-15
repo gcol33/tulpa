@@ -6,10 +6,9 @@ backend through the tier/mode system (see
 [`inference_mode_info()`](https://gillescolling.com/tulpa/reference/inference_mode_info.md)),
 assembles the arguments that backend needs, and dispatches.
 
-The fit conditions on the random-effect standard deviations `sigma_re`
-(and, for non-Gaussian dispersion, `phi`): both the Laplace (Tier 2) and
-the sampler (Tier 1) paths target the posterior given these. Integrating
-over the hyperparameters is the role of the nested-Laplace / EM layer.
+The conditional Laplace fit uses the supplied random-effect scales.
+Nested Laplace integrates over free scales. Hamiltonian Monte Carlo
+samples them jointly with the other parameters.
 
 ## Usage
 
@@ -64,7 +63,11 @@ tulpa(
   [`stats::lm()`](https://rdrr.io/r/stats/lm.html) and lme4, aliased
   fixed-effect columns of a rank-deficient design are dropped with a
   warning, and unused levels of a grouping factor are dropped. A
-  binomial response may be logical (`TRUE` a success).
+  binomial response may be logical (`TRUE` a success). A `.` among the
+  fixed effects stands for the columns of `data` that have no other role
+  ([`tulpa_parse_formula()`](https://gillescolling.com/tulpa/reference/tulpa_parse_formula.md)
+  lists them); the coordinate, time and grouping columns of a `spatial`,
+  `temporal` or `spatiotemporal` spec are left out too.
 
   A gaussian response may carry a bound term after a `|`:
 
@@ -102,16 +105,25 @@ tulpa(
 
 - data:
 
-  A data frame. Incomplete rows (an `NA` in the response, a predictor or
-  a grouping variable) are refused, not dropped.
+  A data frame with complete predictors and grouping variables. A
+  missing response (`NA`) on a nested-Laplace path retains the row for
+  prediction and omits its contribution to the likelihood.
 
 - family:
 
-  Character family name: one of
+  The response family: a name from
   [`family_names()`](https://gillescolling.com/tulpa/reference/family_names.md)
   (`"binomial"`, `"poisson"`, `"neg_binomial_2"`, `"gaussian"`,
-  `"beta"`, ...), or a categorical response family – `"multinomial"`
-  (baseline-category logit via
+  `"beta"`, ...), a `<family>_<link>` code for a non-default link
+  (`"binomial_probit"`, `"gamma_inverse"`), or a
+  [`stats::family`](https://rdrr.io/r/stats/family.html) object
+  ([`binomial()`](https://rdrr.io/r/stats/family.html),
+  `Gamma(link = "log")`), whose link is carried. Common alternative
+  spellings resolve to the registry name (`"negbin"`, `"nb2"`,
+  `"nbinom2"` and `"negative_binomial"` to `"neg_binomial_2"`, `"nb1"`
+  and `"nbinom1"` to `"neg_binomial_1"`, `"student_t"` to `"t"`), as
+  does a capitalized name (`"Gamma"`). Also a categorical response
+  family – `"multinomial"` (baseline-category logit via
   [`tulpa_multinomial()`](https://gillescolling.com/tulpa/reference/tulpa_multinomial.md)),
   `"ordinal"` (cumulative logit via
   [`tulpa_ordinal()`](https://gillescolling.com/tulpa/reference/tulpa_ordinal.md)),
@@ -130,14 +142,13 @@ tulpa(
   beside the random-effect and field scales, the axis laid at its
   posterior mode; `fit$phi` is then its posterior mean and
   `fit$phi_estimated` is `TRUE`. Where that backend cannot carry the
-  call (observation weights, zero inflation, `phi2`, a sampler-only
-  field) the selection stands and `phi` is conditioned on, with a
-  warning. Inline `spatial(graph =, formula =)` and
-  `temporal(formula =)` fields also use that joint backend under
-  `mode = "laplace"`: an omitted `phi` is integrated and a supplied
-  `phi` is conditioned on. `"eb"` estimates the random-effect
-  covariance(s) by empirical Bayes instead of conditioning on `sigma_re`
-  (see
+  call (for example, a sampler-only field) the selection stands and
+  `phi` is conditioned on, with a warning. Inline
+  `spatial(graph =, formula =)` and `temporal(formula =)` fields also
+  use that joint backend under `mode = "laplace"`: an omitted `phi` is
+  integrated and a supplied `phi` is conditioned on. `"eb"` estimates
+  the random-effect covariance(s) by empirical Bayes instead of
+  conditioning on `sigma_re` (see
   [`tulpa_eb()`](https://gillescolling.com/tulpa/reference/tulpa_eb.md));
   it is opt-in by name, because its intervals are conditional on that
   estimate rather than marginal over it. The maximized likelihood
@@ -157,7 +168,11 @@ tulpa(
 
 - n_trials:
 
-  Binomial denominators (length `nrow(data)`), or `NULL`.
+  Binomial denominators: positive integers, length 1 (recycled) or
+  `nrow(data)`; `NULL` for one trial per row. Read by `"binomial"` and
+  `"beta_binomial"` only; refused for any other family, and beside a
+  `cbind(successes, failures)` response, which carries the denominators
+  itself.
 
 - weights:
 
@@ -274,15 +289,15 @@ tulpa(
 - ziformula:
 
   Optional one-sided formula for the zero-inflation probability, e.g.
-  `~ 1` for a constant structural-zero rate or `~ x` to model it. The
-  response becomes a mixture: with probability `plogis(X_zi beta_zi)`
-  the observation is a structural zero, otherwise it is drawn from
-  `family`. Available for the count families with a compiled
-  zero-inflated kernel; paired with `truncated_poisson` or
-  `truncated_neg_binomial_2` it is the hurdle model, since the base
-  `P(Y = 0)` is then 0 and the mixture degenerates to the two-part
-  likelihood. Backends that do not carry the mixture refuse it rather
-  than fit the model without it.
+  `~ 1` for a constant structural-zero rate or `~ x` to model it. This
+  formula accepts fixed effects only and excludes offsets. The response
+  becomes a mixture: with probability `plogis(X_zi beta_zi)` the
+  observation is a structural zero, otherwise it is drawn from `family`.
+  Available for the count families with a compiled zero-inflated kernel;
+  paired with `truncated_poisson` or `truncated_neg_binomial_2` it is
+  the hurdle model, since the base `P(Y = 0)` is then 0 and the mixture
+  degenerates to the two-part likelihood. Backends that do not carry the
+  mixture refuse it rather than fit the model without it.
 
 - zi_prior:
 
@@ -405,7 +420,8 @@ tulpa(
   scores integrated out unit by unit by a Laplace approximation; the
   loading prior is `factors$prior` (`prior_normal(0, sd)`, default
   `sd = 1`). The formula carries fixed effects only (no offset), the
-  dispersion of each level is held at `phi`, and `mode` is `"auto"`,
+  dispersion of each level is held at `phi` (a family with a dispersion
+  warns when `phi` is left at its default), and `mode` is `"auto"`,
   `"laplace"` or `"nested_laplace"`. The fit (class `tulpa_factor_fit`)
   carries `$loadings` (posterior mean, levels x factors, also read by
   [`stats::loadings()`](https://rdrr.io/r/stats/loadings.html)),
@@ -541,14 +557,15 @@ draws matrix on engine fits, while model-package fits may carry a list
 
 ## Computation device
 
-`control$device` is `"auto"`, `"cpu"`, or `"cuda"`. The default `"auto"`
-uses CUDA for registered operations above their measured size crossover.
-Operations with no measured crossover run on CPU. `"cuda"` requests CUDA
-for each registered operation and errors with the reason from
-[`gpu_info()`](https://gillescolling.com/tulpa/reference/gpu_info.md)
-when its device or library is unavailable. Host inference stages run on
-CPU. The fit's `device$stages` table records CPU and CUDA call counts
-per stage; [`print()`](https://rdrr.io/r/base/print.html) and
+`control$device` is `"auto"`, `"cpu"`, or `"cuda"`. CUDA routes are
+provided by the tulpaGPU package (<https://gcol33.r-universe.dev>),
+loaded when a fit asks for `"auto"` or `"cuda"`. The default `"auto"`
+uses CUDA for registered operations above their measured size crossover
+when tulpaGPU is installed, and the CPU otherwise. `"cuda"` requests
+CUDA for each registered operation and errors with the reason when
+tulpaGPU, its device, or a library is unavailable. Host inference stages
+run on CPU. The fit's `device$stages` table records CPU and CUDA call
+counts per stage; [`print()`](https://rdrr.io/r/base/print.html) and
 [`diagnostics()`](https://gillescolling.com/tulpa/reference/diagnostics.md)
 report these stages.
 

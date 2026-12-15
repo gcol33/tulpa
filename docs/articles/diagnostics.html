@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="../apple-touch-icon.png">
 <link rel="icon" sizes="any" href="../favicon.ico">
 <link rel="manifest" href="../site.webmanifest">
-<script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+<script src="../lightswitch.js"></script><script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
 <link href="../deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet">
 <script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
@@ -20,6 +20,14 @@
 <meta name="description" content="One Poisson areal model checked through every diagnostic tulpa offers: simulated residuals, spatial and temporal structure, sampler convergence, approximation reliability, model comparison and prior sensitivity, with a misspecified twin that shows what failing looks like.">
 <meta property="og:description" content="One Poisson areal model checked through every diagnostic tulpa offers: simulated residuals, spatial and temporal structure, sampler convergence, approximation reliability, model comparison and prior sensitivity, with a misspecified twin that shows what failing looks like.">
 <meta property="og:image" content="https://gillescolling.com/tulpa/logo.svg">
+<style>
+p:has(> math[display="block"]) {
+  overflow-x: auto;
+}
+math[display="block"] {
+  min-width: max-content;
+}
+</style>
 <script>
 (function () {
   var D = String.fromCharCode(36);
@@ -39,7 +47,7 @@
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
-    <nav class="navbar navbar-expand-lg fixed-top bg-light" data-bs-theme="light" aria-label="Site navigation"><div class="container">
+    <nav class="navbar navbar-expand-lg fixed-top " aria-label="Site navigation"><div class="container">
 
     <a class="navbar-brand me-2" href="../index.html">tulpa</a>
 
@@ -54,7 +62,7 @@
       <ul class="navbar-nav me-auto">
 <li class="nav-item"><a class="nav-link" href="../articles/tulpa.html">Get started</a></li>
 <li class="nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
-<li class="active nav-item dropdown">
+<li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
 <li><hr class="dropdown-divider"></li>
@@ -105,6 +113,14 @@
  <input class="form-control" type="search" name="search-input" id="search-input" autocomplete="off" aria-label="Search site" placeholder="Search for" data-search-index="../search.json">
 </form></li>
 <li class="nav-item"><a class="external-link nav-link" href="https://github.com/gcol33/tulpa/" aria-label="GitHub"><span class="fa fab fa-github fa-lg"></span></a></li>
+<li class="nav-item dropdown">
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-lightswitch" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true" aria-label="Light switch"><span class="fa fa-sun"></span></button>
+  <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="dropdown-lightswitch">
+<li><button class="dropdown-item" data-bs-theme-value="light"><span class="fa fa-sun"></span> Light</button></li>
+    <li><button class="dropdown-item" data-bs-theme-value="dark"><span class="fa fa-moon"></span> Dark</button></li>
+    <li><button class="dropdown-item" data-bs-theme-value="auto"><span class="fa fa-adjust"></span> Auto</button></li>
+  </ul>
+</li>
       </ul>
 </div>
 
@@ -221,16 +237,24 @@ model on the nested-Laplace path.</p>
 <span><span class="va">ctl</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>n_threads <span class="op">=</span> <span class="fl">2</span><span class="op">)</span></span>
 <span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/tulpa.html">tulpa</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="va">x</span> <span class="op">+</span> <span class="fu"><a href="../reference/spatial.html">spatial</a></span><span class="op">(</span><span class="va">region</span><span class="op">)</span>, data <span class="op">=</span> <span class="va">d</span>, family <span class="op">=</span> <span class="st">"poisson"</span>,</span>
 <span>             spatial <span class="op">=</span> <span class="va">sp</span>, mode <span class="op">=</span> <span class="st">"nested_laplace"</span>, control <span class="op">=</span> <span class="va">ctl</span><span class="op">)</span></span>
-<span><span class="co">#&gt; [nested-laplace] 1/9 cells (11%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/9 cells (11%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/3 cells (33%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 3/3 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
 <span><span class="va">fit_od</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/tulpa.html">tulpa</a></span><span class="op">(</span><span class="va">y_od</span> <span class="op">~</span> <span class="va">x</span> <span class="op">+</span> <span class="fu"><a href="../reference/spatial.html">spatial</a></span><span class="op">(</span><span class="va">region</span><span class="op">)</span>, data <span class="op">=</span> <span class="va">d</span>, family <span class="op">=</span> <span class="st">"poisson"</span>,</span>
 <span>                spatial <span class="op">=</span> <span class="va">sp</span>, mode <span class="op">=</span> <span class="st">"nested_laplace"</span>, control <span class="op">=</span> <span class="va">ctl</span><span class="op">)</span></span>
-<span><span class="co">#&gt; [nested-laplace] 1/9 cells (11%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/9 cells (11%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span>correct <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span>, misspecified <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fit_od</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="co">#&gt;              (Intercept)         x</span></span>
-<span><span class="co">#&gt; correct        0.5294855 0.4036127</span></span>
-<span><span class="co">#&gt; misspecified   0.5989578 0.4345329</span></span></code></pre></div>
+<span><span class="co">#&gt; correct        0.5158919 0.4037993</span></span>
+<span><span class="co">#&gt; misspecified   0.5858562 0.4347003</span></span></code></pre></div>
 <p>The slope reads 0.40 on the Poisson data and 0.43 on the
 overdispersed data, both near the true 0.4, so the two fits are told
 apart by the diagnostics below.</p>
@@ -268,13 +292,13 @@ on (0, 1). The panel also returns its headline numbers invisibly.</p>
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span>correct <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/unlist.html" class="external-link">unlist</a></span><span class="op">(</span><span class="va">cm</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"ks_p"</span>, <span class="st">"disp_ratio"</span><span class="op">)</span><span class="op">]</span><span class="op">)</span>,</span>
 <span>      misspecified <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/unlist.html" class="external-link">unlist</a></span><span class="op">(</span><span class="va">cm_od</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"ks_p"</span>, <span class="st">"disp_ratio"</span><span class="op">)</span><span class="op">]</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="co">#&gt;                      ks_p disp_ratio</span></span>
-<span><span class="co">#&gt; correct      6.568746e-01   1.043197</span></span>
-<span><span class="co">#&gt; misspecified 1.654764e-08   1.848630</span></span></code></pre></div>
+<span><span class="co">#&gt; correct      6.032859e-01   1.047136</span></span>
+<span><span class="co">#&gt; misspecified 1.086772e-07   1.872624</span></span></code></pre></div>
 <p>On the correct fit the PIT points lie on the diagonal
-(Kolmogorov-Smirnov p = 0.66) and the observed variance sits inside the
-simulated ones, at 1.04 times their median. On the misspecified fit the
-QQ plot bends away from the diagonal (p = 1.7e-08), and the observed
-variance, 1.85 times the simulated median, falls beyond the right edge
+(Kolmogorov-Smirnov p = 0.56) and the observed variance sits inside the
+simulated ones, at 1.05 times their median. On the misspecified fit the
+QQ plot bends away from the diagonal (p = 6.0e-08), and the observed
+variance, 1.87 times the simulated median, falls beyond the right edge
 of the histogram, so its red line is not drawn. The correlogram reads
 Moran’s I between -0.075 and -0.04 on the correct fit: it is built from
 <code><a href="https://rdrr.io/r/stats/residuals.html" class="external-link">residuals()</a></code>, which include the fitted field (see <a href="#spatial-and-temporal-structure">Spatial and temporal
@@ -317,17 +341,17 @@ the PIT residuals against the uniform distribution.</p>
 <span><span class="co">#&gt;  Asymptotic one-sample Kolmogorov-Smirnov test</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; data:  r</span></span>
-<span><span class="co">#&gt; D = 0.029899, p-value = 0.6569</span></span>
+<span><span class="co">#&gt; D = 0.031199, p-value = 0.6033</span></span>
 <span><span class="co">#&gt; alternative hypothesis: two-sided</span></span>
 <span><span class="fu"><a href="../reference/simulation_tests.html">test_uniformity</a></span><span class="op">(</span><span class="va">fit_od</span><span class="op">)</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt;  Asymptotic one-sample Kolmogorov-Smirnov test</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; data:  r</span></span>
-<span><span class="co">#&gt; D = 0.12453, p-value = 1.655e-08</span></span>
+<span><span class="co">#&gt; D = 0.11807, p-value = 1.087e-07</span></span>
 <span><span class="co">#&gt; alternative hypothesis: two-sided</span></span></code></pre></div>
 <p>The largest gap between the empirical and the uniform distribution
-function, <code>D</code>, is 0.030 on the correct fit and 0.125 on the
+function, <code>D</code>, is 0.032 on the correct fit and 0.120 on the
 misspecified one; only the second is far outside what 600 uniform draws
 produce.</p>
 </div>
@@ -343,17 +367,17 @@ response by the median variance of the simulated datasets. A ratio above
 <span><span class="co">#&gt;  Simulation-based dispersion test</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; data:  fit</span></span>
-<span><span class="co">#&gt; dispersion ratio = 1.0432, p-value = 0.664</span></span>
+<span><span class="co">#&gt; dispersion ratio = 1.0471, p-value = 0.544</span></span>
 <span><span class="co">#&gt; alternative hypothesis: two.sided</span></span>
 <span><span class="fu"><a href="../reference/simulation_tests.html">test_dispersion</a></span><span class="op">(</span><span class="va">fit_od</span><span class="op">)</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt;  Simulation-based dispersion test</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; data:  fit_od</span></span>
-<span><span class="co">#&gt; dispersion ratio = 1.8486, p-value &lt; 2.2e-16</span></span>
+<span><span class="co">#&gt; dispersion ratio = 1.8726, p-value &lt; 2.2e-16</span></span>
 <span><span class="co">#&gt; alternative hypothesis: two.sided</span></span></code></pre></div>
-<p>The Poisson data give a ratio of 1.04 (p = 0.66), the overdispersed
-data 1.85 (p below 2.2e-16). The same comparison as a plot: simulate
+<p>The Poisson data give a ratio of 1.05 (p = 0.54), the overdispersed
+data 1.87 (p below 2.2e-16). The same comparison as a plot: simulate
 from the misspecified fit and place the observed variance among the
 simulated ones.</p>
 <div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
@@ -429,22 +453,22 @@ fit.</p>
 <span><span class="co">#&gt;  Simulation-based zero-inflation test</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; data:  fit</span></span>
-<span><span class="co">#&gt; zero-inflation ratio = 1.1189, observed zeros = 160, expected zeros =</span></span>
-<span><span class="co">#&gt; 143, p-value = 0.048</span></span>
+<span><span class="co">#&gt; zero-inflation ratio = 1.1017, observed zeros = 160.00, expected zeros</span></span>
+<span><span class="co">#&gt; = 145.22, p-value = 0.112</span></span>
 <span><span class="co">#&gt; alternative hypothesis: two.sided</span></span>
 <span><span class="fu"><a href="../reference/simulation_tests.html">test_zero_inflation</a></span><span class="op">(</span><span class="va">fit_od</span><span class="op">)</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt;  Simulation-based zero-inflation test</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; data:  fit_od</span></span>
-<span><span class="co">#&gt; zero-inflation ratio = 1.4632, observed zeros = 199, expected zeros =</span></span>
-<span><span class="co">#&gt; 136, p-value &lt; 2.2e-16</span></span>
+<span><span class="co">#&gt; zero-inflation ratio = 1.434, observed zeros = 199.00, expected zeros =</span></span>
+<span><span class="co">#&gt; 138.77, p-value &lt; 2.2e-16</span></span>
 <span><span class="co">#&gt; alternative hypothesis: two.sided</span></span></code></pre></div>
-<p>The Poisson data have 160 zeros against 143 expected (p = 0.048), the
-overdispersed data 199 against 136 (p below 2.2e-16). The first model is
+<p>The Poisson data have 160 zeros against 145 expected (p = 0.112), the
+overdispersed data 199 against 138 (p below 2.2e-16). The first model is
 the one that generated its data, so its p-value is a draw from a uniform
 distribution and falls below 0.05 in one dataset out of twenty; the
-ratio of 1.12 against 1.46 is what separates the two fits here.</p>
+ratio of 1.10 against 1.44 is what separates the two fits here.</p>
 <div class="sourceCode" id="cb16"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">z_sim</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/colSums.html" class="external-link">colSums</a></span><span class="op">(</span><span class="va">sims_od</span> <span class="op">==</span> <span class="fl">0</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/graphics/hist.html" class="external-link">hist</a></span><span class="op">(</span><span class="va">z_sim</span>, breaks <span class="op">=</span> <span class="fl">20</span>, xlim <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/range.html" class="external-link">range</a></span><span class="op">(</span><span class="va">z_sim</span>, <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">d</span><span class="op">$</span><span class="va">y_od</span> <span class="op">==</span> <span class="fl">0</span><span class="op">)</span><span class="op">)</span>,</span>
@@ -478,24 +502,28 @@ with.</p>
 <code class="sourceCode R"><span><span class="va">fit_nb</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/tulpa.html">tulpa</a></span><span class="op">(</span><span class="va">y_od</span> <span class="op">~</span> <span class="va">x</span> <span class="op">+</span> <span class="fu"><a href="../reference/spatial.html">spatial</a></span><span class="op">(</span><span class="va">region</span><span class="op">)</span>, data <span class="op">=</span> <span class="va">d</span>,</span>
 <span>                family <span class="op">=</span> <span class="st">"neg_binomial_2"</span>, phi <span class="op">=</span> <span class="fl">1.5</span>,</span>
 <span>                spatial <span class="op">=</span> <span class="va">sp</span>, mode <span class="op">=</span> <span class="st">"nested_laplace"</span>, control <span class="op">=</span> <span class="va">ctl</span><span class="op">)</span></span>
-<span><span class="co">#&gt; [nested-laplace] 1/9 cells (11%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/9 cells (11%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/3 cells (33%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 3/3 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
 <span><span class="fu"><a href="../reference/simulation_tests.html">test_dispersion</a></span><span class="op">(</span><span class="va">fit_nb</span><span class="op">)</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt;  Simulation-based dispersion test</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; data:  fit_nb</span></span>
-<span><span class="co">#&gt; dispersion ratio = 1.055, p-value = 0.744</span></span>
+<span><span class="co">#&gt; dispersion ratio = 1.0102, p-value = 0.936</span></span>
 <span><span class="co">#&gt; alternative hypothesis: two.sided</span></span>
 <span><span class="fu"><a href="../reference/simulation_tests.html">test_uniformity</a></span><span class="op">(</span><span class="va">fit_nb</span><span class="op">)</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt;  Asymptotic one-sample Kolmogorov-Smirnov test</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; data:  r</span></span>
-<span><span class="co">#&gt; D = 0.025462, p-value = 0.8314</span></span>
+<span><span class="co">#&gt; D = 0.027925, p-value = 0.7376</span></span>
 <span><span class="co">#&gt; alternative hypothesis: two-sided</span></span></code></pre></div>
-<p>The dispersion ratio drops to 1.06 (p = 0.74) and the PIT residuals
-pass the uniformity test (p = 0.83).</p>
+<p>The dispersion ratio drops to 1.01 (p = 0.94) and the PIT residuals
+pass the uniformity test (p = 0.74).</p>
 </div>
 </div>
 <div class="section level2">
@@ -529,9 +557,9 @@ absorbed it.</p>
 <span><span class="co">#&gt;  Moran's I (inverse-distance weights)</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; data:  fit</span></span>
-<span><span class="co">#&gt; Moran's I = -0.00016144, Expected I = -0.0016694, p-value = 0.2749</span></span>
+<span><span class="co">#&gt; Moran's I = -0.00018599, Expected I = -0.0016694, p-value = 0.2828</span></span>
 <span><span class="co">#&gt; alternative hypothesis: two.sided</span></span></code></pre></div>
-<p>On the spatial fit’s residuals Moran’s I is -0.0002 (p = 0.27): the
+<p>On the spatial fit’s residuals Moran’s I is -0.0002 (p = 0.28): the
 field has taken up the regional pattern.</p>
 <p>The PIT residuals give the same check from the simulation side: they
 come from <code><a href="https://rdrr.io/r/stats/simulate.html" class="external-link">simulate()</a></code>, which draws the field. Transformed to
@@ -548,9 +576,9 @@ first kept half a replicate away from the ends.</p>
 <span><span class="co">#&gt;  Moran's I (inverse-distance weights)</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; data:  z_pit</span></span>
-<span><span class="co">#&gt; Moran's I = -0.00062299, Expected I = -0.0016694, p-value = 0.4487</span></span>
+<span><span class="co">#&gt; Moran's I = -0.00066203, Expected I = -0.0016694, p-value = 0.4658</span></span>
 <span><span class="co">#&gt; alternative hypothesis: two.sided</span></span></code></pre></div>
-<p>On these residuals Moran’s I is -0.0006 (p = 0.45), the same
+<p>On these residuals Moran’s I is -0.0007 (p = 0.46), the same
 reading.</p>
 <p>An empirical semivariogram shows the same contrast as a function of
 distance. <code><a href="../reference/tulpa_variogram.html">tulpa_variogram()</a></code> bins half the squared
@@ -596,10 +624,10 @@ autocorrelation.</p>
 <span><span class="co">#&gt;  Durbin-Watson test for temporal autocorrelation</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; data:  z_pit</span></span>
-<span><span class="co">#&gt; DW = 1.9831, lag-1 r = 0.0084594, p-value = 0.8358</span></span>
+<span><span class="co">#&gt; DW = 2.0004, lag-1 r = -0.00020628, p-value = 0.996</span></span>
 <span><span class="co">#&gt; alternative hypothesis: two.sided</span></span></code></pre></div>
 <p>The year has no effect in the simulation, and the test finds no
-autocorrelation (DW = 1.98, p = 0.84). A trend over years that the model
+autocorrelation (DW = 2.00, p = 0.98). A trend over years that the model
 left out would push the statistic below 2; <a href="temporal-models.html">Temporal models</a> shows how to add
 one.</p>
 </div>
@@ -662,7 +690,7 @@ records, and a chain below 0.3 explores poorly.</p>
 <span><span class="co">#&gt; [1] 99</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="../reference/energy_bfmi.html">energy_bfmi</a></span><span class="op">(</span><span class="va">fit_bad</span><span class="op">$</span><span class="va">energy</span>, <span class="va">fit_bad</span><span class="op">$</span><span class="va">chain_id</span><span class="op">)</span><span class="op">$</span><span class="va">per_chain</span>, <span class="fl">2</span><span class="op">)</span></span>
 <span><span class="co">#&gt;    1    2    3    4 </span></span>
-<span><span class="co">#&gt; 1.16 1.08 1.15 0.95</span></span></code></pre></div>
+<span><span class="co">#&gt; 1.15 1.07 1.14 0.94</span></span></code></pre></div>
 <p>Every chain’s E-BFMI is above 0.3 (0.95 to 1.16), so this check does
 not flag the run: E-BFMI detects a sampler that cannot move between
 energy levels, which is not the failure here.</p>
@@ -725,14 +753,14 @@ below 0.5 is good, 0.5 to 0.7 usable, 0.7 or more unreliable. The table
 also reports how many grid cells carry the weight.</p>
 <div class="sourceCode" id="cb34"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/diagnostics.html">diagnostics</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span>
-<span><span class="co">#&gt; Device: inference=cpu, laplace_dense=cpu, sparse_cholesky=cpu, sparse_selected_inverse=cpu</span></span>
+<span><span class="co">#&gt; Device: inference=cpu, laplace_dense=cpu, sparse_inverse_host_factor=cpu, sparse_selected_inverse=cpu, sparse_cholesky=cpu</span></span>
 <span><span class="co">#&gt; Nested-Laplace WHOLE-FIT reliability (i.i.d. draws)</span></span>
 <span><span class="co">#&gt;   two layers: the outer hyperparameter-grid integration, and the inner</span></span>
 <span><span class="co">#&gt;     Gaussian Laplace on the latent field</span></span>
 <span><span class="co">#&gt;   outer PSIS pareto_k = -1.471 (good); IS-ESS = 443.5</span></span>
-<span><span class="co">#&gt;     proposal: grid_mixture; as the backend placed it, 0.783 (unreliable)</span></span>
+<span><span class="co">#&gt;     proposal: grid_mixture</span></span>
 <span><span class="co">#&gt;   outer grid quadrature ESS = 3.78 of 14 cells (max weight 0.361)</span></span>
-<span><span class="co">#&gt;   hyperparameter integration contributes 0.0-4.2% of the fixed-effect marginal variance</span></span>
+<span><span class="co">#&gt;   hyperparameter integration contributes 0.0-5.8% of the fixed-effect marginal variance</span></span>
 <span><span class="co">#&gt;   inner Laplace max |gamma_3| = 0.008 (good), scored 2/2 latents</span></span>
 <span><span class="co">#&gt;   inner Laplace importance pareto_k = 0.223 (good), min IS efficiency 0.9999, scored 2/2 latents</span></span>
 <span><span class="co">#&gt;     the importance weights are uniform on every probed index: the inner</span></span>
@@ -762,8 +790,12 @@ the best, and <code>se_diff</code> the standard error of that gap.</p>
 <div class="sourceCode" id="cb35"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">fit_nox</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/tulpa.html">tulpa</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="fl">1</span> <span class="op">+</span> <span class="fu"><a href="../reference/spatial.html">spatial</a></span><span class="op">(</span><span class="va">region</span><span class="op">)</span>, data <span class="op">=</span> <span class="va">d</span>, family <span class="op">=</span> <span class="st">"poisson"</span>,</span>
 <span>                 spatial <span class="op">=</span> <span class="va">sp</span>, mode <span class="op">=</span> <span class="st">"nested_laplace"</span>, control <span class="op">=</span> <span class="va">ctl</span><span class="op">)</span></span>
-<span><span class="co">#&gt; [nested-laplace] 1/9 cells (11%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/9 cells (11%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
 <span><span class="va">cmp_waic</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/compare_models.html">compare_models</a></span><span class="op">(</span>full <span class="op">=</span> <span class="va">fit</span>, field_only <span class="op">=</span> <span class="va">fit_nox</span>,</span>
 <span>                           covariate_only <span class="op">=</span> <span class="va">fit0</span>, criterion <span class="op">=</span> <span class="st">"waic"</span><span class="op">)</span></span>
 <span><span class="va">cmp_loo</span>  <span class="op">&lt;-</span> <span class="fu"><a href="../reference/compare_models.html">compare_models</a></span><span class="op">(</span>full <span class="op">=</span> <span class="va">fit</span>, field_only <span class="op">=</span> <span class="va">fit_nox</span>,</span>
@@ -775,15 +807,15 @@ the best, and <code>se_diff</code> the standard error of that gap.</p>
 <span><span class="va">tab</span><span class="op">[</span>, <span class="op">-</span><span class="fl">1</span><span class="op">]</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">tab</span><span class="op">[</span>, <span class="op">-</span><span class="fl">1</span><span class="op">]</span>, <span class="fl">1</span><span class="op">)</span></span>
 <span><span class="va">tab</span></span>
 <span><span class="co">#&gt;            model elpd_waic delta_waic se_diff_waic elpd_loo delta_loo</span></span>
-<span><span class="co">#&gt; 1           full    -991.8        0.0           NA   -992.1       0.0</span></span>
-<span><span class="co">#&gt; 2     field_only   -1104.2     -112.4         16.9  -1104.5    -112.4</span></span>
-<span><span class="co">#&gt; 3 covariate_only   -1192.2     -200.3         24.4  -1192.2    -200.1</span></span>
+<span><span class="co">#&gt; 1           full    -991.5        0.0           NA   -991.7       0.0</span></span>
+<span><span class="co">#&gt; 2     field_only   -1103.9     -112.4         17.0  -1104.1    -112.4</span></span>
+<span><span class="co">#&gt; 3 covariate_only   -1192.2     -200.6         24.4  -1192.2    -200.4</span></span>
 <span><span class="co">#&gt;   se_diff_loo</span></span>
 <span><span class="co">#&gt; 1          NA</span></span>
-<span><span class="co">#&gt; 2        16.9</span></span>
+<span><span class="co">#&gt; 2        17.0</span></span>
 <span><span class="co">#&gt; 3        24.4</span></span></code></pre></div>
 <p>Both criteria rank the full model first. Dropping the covariate costs
-112.4 elpd (standard error 16.9) and dropping the field 200.3 (standard
+112.4 elpd (standard error 17.0) and dropping the field 200.6 (standard
 error 24.4), each several standard errors away from zero. A gap within
 about two standard errors of zero would not separate the models.</p>
 <p>Refit-based K-fold cross-validation, <code><a href="../reference/tulpa_kfold.html">tulpa_kfold()</a></code>,

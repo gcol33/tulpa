@@ -58,8 +58,6 @@ field <- as.numeric(scale(cumsum(rnorm(S, 0, 0.5))))
 d$y <- rpois(nrow(d), exp(0.3 + 0.4 * d$x + field[d$region]))
 fit <- tulpa(y ~ x + spatial(region), data = d, family = "poisson",
              spatial = spatial_car(adj, level = "group", group_var = "region"))
-#> [nested-laplace] 1/9 cells (11%) | elapsed 0s | ETA >=0s | 0.00s/cells
-#> [nested-laplace] 8/8 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
 spatial_range(fit)
 #>            mean        sd      q2.5   q97.5
 #> sigma 0.6660589 0.2017354 0.3649507 1.14908

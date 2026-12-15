@@ -96,7 +96,8 @@ covariance) of the EP Gaussian, which is the posterior
 [`summary.tulpa_fit()`](https://gillescolling.com/tulpa/reference/summary.tulpa_fit.md)
 and [`confint()`](https://rdrr.io/r/stats/confint.html) report; `draws`
 sampled from that Gaussian; `log_marginal` (the EP approximation);
-`converged` (the sweep tolerance was met AND every site's adaptive
+`converged` (both site parameters met the sweep tolerance, every site
+update was resolved with nonnegative precision, every site's adaptive
 quadrature mode search converged AND no site's tilted variance floored –
 a site that is not well resolved by the quadrature turns this `FALSE`
 even when the outer sweep loop itself settled); `n_site_not_converged`,

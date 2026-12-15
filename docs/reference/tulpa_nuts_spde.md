@@ -161,14 +161,15 @@ log-range moments.
 
 ## Computation device
 
-`control$device` is `"auto"`, `"cpu"`, or `"cuda"`. The default `"auto"`
-uses CUDA for registered operations above their measured size crossover.
-Operations with no measured crossover run on CPU. `"cuda"` requests CUDA
-for each registered operation and errors with the reason from
-[`gpu_info()`](https://gillescolling.com/tulpa/reference/gpu_info.md)
-when its device or library is unavailable. Host inference stages run on
-CPU. The fit's `device$stages` table records CPU and CUDA call counts
-per stage; [`print()`](https://rdrr.io/r/base/print.html) and
+`control$device` is `"auto"`, `"cpu"`, or `"cuda"`. CUDA routes are
+provided by the tulpaGPU package (<https://gcol33.r-universe.dev>),
+loaded when a fit asks for `"auto"` or `"cuda"`. The default `"auto"`
+uses CUDA for registered operations above their measured size crossover
+when tulpaGPU is installed, and the CPU otherwise. `"cuda"` requests
+CUDA for each registered operation and errors with the reason when
+tulpaGPU, its device, or a library is unavailable. Host inference stages
+run on CPU. The fit's `device$stages` table records CPU and CUDA call
+counts per stage; [`print()`](https://rdrr.io/r/base/print.html) and
 [`diagnostics()`](https://gillescolling.com/tulpa/reference/diagnostics.md)
 report these stages.
 
@@ -197,9 +198,9 @@ fit <- tulpa_nuts_spde(y, cbind(1, x), spatial = spec, family = "gaussian",
                                       seed = 1L))
 colMeans(fit$draws[, c("beta[1]", "beta[2]")])
 #>    beta[1]    beta[2] 
-#>  0.7248073 -0.8516661 
+#>  0.6694874 -0.8478422 
 fit$phi_summary
 #>      mean    median       q05       q95 
-#> 0.2905253 0.2897761 0.2298089 0.3614401 
+#> 0.2845130 0.2821209 0.2373259 0.3391037 
 # }
 ```

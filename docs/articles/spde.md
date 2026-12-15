@@ -190,22 +190,57 @@ term, and the fit goes to the SPDE backend.
 
 fit <- tulpa(y ~ x, data = obs, family = "poisson", spatial = fine,
              control = list(n_threads = 2))
-#> [nested-laplace] preparing joint Hessian sparsity pattern
-#> [nested-laplace] 1/441 cells (0%) | elapsed 0s | ETA >=6s | 0.01s/cells
-#> [nested-laplace] 267/441 cells (61%) | elapsed 2s | ETA ~1s | 0.01s/cells
-#> [nested-laplace] 441/441 cells (100%) | elapsed 3s | ETA done | 0.01s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/25 cells (4%) | elapsed 0s | ETA >=0s | 0.01s/cells
+#> [nested-laplace-joint] 5/5 cells (100%) | elapsed 0s | ETA done | 0.02s/cells
+#> [outer placement] round 1/30 | 17 evals | |step| 2.43 | logpost -526.1653 | elapsed 0s | 0s/eval
+#> [outer placement] round 2/30 | 33 evals | |step| 0.373 | logpost -520.2813 | elapsed 0s | 0s/eval
+#> [outer placement] round 3/30 | 49 evals | |step| 0.238 | logpost -519.7694 | elapsed 0s | 0s/eval
+#> [outer placement] round 4/30 | 65 evals | |step| 0.0332 | logpost -519.7487 | elapsed 0s | 0s/eval
+#> [outer placement] round 5/30 | 74 evals | Newton step 0.0116 sd | logpost -519.7487 | elapsed 0s | 0s/eval
+#> [outer placement] mode-find done | 74 evals | logpost -519.7487 | elapsed 0s | 0s/eval
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/25 cells (4%) | elapsed 0s | ETA >=0s | 0.02s/cells
+#> [nested-laplace-joint] 19/19 cells (100%) | elapsed 0s | ETA done | 0.01s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/10 cells (10%) | elapsed 0s | ETA >=0s | 0.01s/cells
+#> [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.02s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/5 cells (20%) | elapsed 0s | ETA >=0s | 0.01s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.03s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/12 cells (8%) | elapsed 0s | ETA >=0s | 0.01s/cells
+#> [nested-laplace-joint] 3/3 cells (100%) | elapsed 0s | ETA done | 0.02s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA >=0s | 0.01s/cells
+#> [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.01s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/6 cells (17%) | elapsed 0s | ETA >=0s | 0.01s/cells
+#> [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.01s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.01s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.01s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/6 cells (17%) | elapsed 0s | ETA >=0s | 0.01s/cells
+#> [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.01s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.01s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.01s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA >=0s | 0.01s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.01s/cells
 fit$backend
 #> [1] "spde"
 coef(summary(fit))
 #>              estimate  std.error      2.5 %    97.5 %
-#> (Intercept) 0.4355807 0.29121145 -0.1351833 1.0063446
-#> x           0.3292975 0.04857726  0.2340878 0.4245072
+#> (Intercept) 0.4357190 0.28912784 -0.1309612 1.0023991
+#> x           0.3292914 0.04858746  0.2340617 0.4245211
 ```
 
 The slope interval contains the simulated 0.4. With `range` and `sigma`
 left unset, the fit integrates over both by nested Laplace: an inner
-Laplace solve of the coefficients and the vertex field at each design
-point of a central composite design in $`(\log\rho, \log\sigma)`$,
+Laplace solve of the coefficients and the vertex field at each cell of a
+grid in $`(\log\rho, \log\sigma)`$ laid around the posterior mode,
 weighted by the marginal likelihood and the priors.
 [`spatial_range()`](https://gillescolling.com/tulpa/reference/spatial_range.md)
 reports the two hyperparameters with their posterior mean, SD and 95%
@@ -214,17 +249,17 @@ bounds.
 ``` r
 
 spatial_range(fit)
-#>            mean       sd      q2.5     q97.5
-#> range 0.3887560      Inf 0.2136350 0.7103332
-#> sigma 0.9154577 0.187789 0.6426455 1.5157501
+#>            mean        sd      q2.5     q97.5
+#> range 0.3879930       Inf 0.2160095 0.7172641
+#> sigma 0.9139982 0.1373337 0.6573184 1.3784974
 ```
 
 Both intervals contain the simulated values, a range of 0.3 and an SD of
 0.8.
 [`diagnostics()`](https://gillescolling.com/tulpa/reference/diagnostics.md)
 scores the outer integration over $`(\rho, \sigma)`$ with a
-Pareto-$`\hat k`$ from importance sampling against the Gaussian the
-design was laid on; here it reads 0.491, marked good.
+Pareto-$`\hat k`$ from importance sampling against a mixture over the
+grid cells; here it reads 0.135, marked good.
 
 ``` r
 
@@ -233,8 +268,8 @@ diagnostics(fit)
 #> SPDE nested-Laplace OUTER-integration reliability (i.i.d. draws)
 #>   scope: the outer (range, sigma) integration; the latent-field Laplace is a
 #>     separate, unscored layer.
-#>   outer PSIS pareto_k = 0.491 (good); IS-ESS = 462.7
-#>     proposal: mode_hessian; as the backend placed it, 0.491 (good)
+#>   outer PSIS pareto_k = 0.135 (good); IS-ESS = 391.7
+#>     proposal: grid_mixture
 #>   whole-fit verdict: outer integration good; inner Laplace not assessed
 #>   per-parameter columns: none.
 #>     the fit carries no posterior draws, so the per-parameter mean / sd / per-parameter columns are empty; tulpa_posterior_draws(fit) samples the retained outer-grid mixture if a sample is wanted
@@ -278,17 +313,76 @@ prior_fit <- function(pr) {
 }
 round(rbind(median_0.05 = prior_fit(c(0.05, 0.5)),
             median_1    = prior_fit(c(1, 0.5))), 3)
-#> [nested-laplace] preparing joint Hessian sparsity pattern
-#> [nested-laplace] 1/441 cells (0%) | elapsed 0s | ETA >=6s | 0.01s/cells
-#> [nested-laplace] 270/441 cells (61%) | elapsed 2s | ETA ~1s | 0.01s/cells
-#> [nested-laplace] 441/441 cells (100%) | elapsed 3s | ETA done | 0.01s/cells
-#> [nested-laplace] preparing joint Hessian sparsity pattern
-#> [nested-laplace] 1/441 cells (0%) | elapsed 0s | ETA >=6s | 0.01s/cells
-#> [nested-laplace] 251/441 cells (57%) | elapsed 2s | ETA ~2s | 0.01s/cells
-#> [nested-laplace] 441/441 cells (100%) | elapsed 4s | ETA done | 0.01s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/25 cells (4%) | elapsed 0s | ETA >=0s | 0.01s/cells
+#> [nested-laplace-joint] 5/5 cells (100%) | elapsed 0s | ETA done | 0.02s/cells
+#> [outer placement] round 1/30 | 17 evals | |step| 3.17 | logpost -522.6713 | elapsed 0s | 0s/eval
+#> [outer placement] round 2/30 | 33 evals | |step| 0.371 | logpost -521.1528 | elapsed 0s | 0s/eval
+#> [outer placement] round 3/30 | 49 evals | |step| 0.0789 | logpost -521.0089 | elapsed 0s | 0s/eval
+#> [outer placement] round 4/30 | 65 evals | |step| 0.018 | logpost -521.0056 | elapsed 0s | 0s/eval
+#> [outer placement] round 5/30 | 74 evals | Newton step 0.002 sd | logpost -521.0056 | elapsed 0s | 0s/eval
+#> [outer placement] mode-find done | 74 evals | logpost -521.0056 | elapsed 0s | 0s/eval
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/25 cells (4%) | elapsed 0s | ETA >=0s | 0.01s/cells
+#> [nested-laplace-joint] 19/19 cells (100%) | elapsed 0s | ETA done | 0.01s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/10 cells (10%) | elapsed 0s | ETA >=0s | 0.01s/cells
+#> [nested-laplace-joint] 3/3 cells (100%) | elapsed 0s | ETA done | 0.02s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/12 cells (8%) | elapsed 0s | ETA >=0s | 0.01s/cells
+#> [nested-laplace-joint] 4/4 cells (100%) | elapsed 0s | ETA done | 0.02s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/6 cells (17%) | elapsed 0s | ETA >=0s | 0.01s/cells
+#> [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.02s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/6 cells (17%) | elapsed 0s | ETA >=0s | 0.01s/cells
+#> [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.02s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA >=0s | 0.01s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.02s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/25 cells (4%) | elapsed 0s | ETA >=0s | 0.02s/cells
+#> [nested-laplace-joint] 5/5 cells (100%) | elapsed 0s | ETA done | 0.03s/cells
+#> [outer placement] round 1/30 | 17 evals | |step| 1.15 | logpost -524.1949 | elapsed 0s | 0s/eval
+#> [outer placement] round 2/30 | 33 evals | |step| 0.64 | logpost -520.8323 | elapsed 0s | 0s/eval
+#> [outer placement] round 3/30 | 49 evals | |step| 0.619 | logpost -520.305 | elapsed 0s | 0s/eval
+#> [outer placement] round 4/30 | 65 evals | |step| 0.13 | logpost -519.8536 | elapsed 0s | 0s/eval
+#> [outer placement] round 5/30 | 81 evals | |step| 0.0486 | logpost -519.8317 | elapsed 0s | 0s/eval
+#> [outer placement] round 6/30 | 90 evals | Newton step 0.0129 sd | logpost -519.8317 | elapsed 0s | 0s/eval
+#> [outer placement] mode-find done | 90 evals | logpost -519.8317 | elapsed 0s | 0s/eval
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/25 cells (4%) | elapsed 0s | ETA >=0s | 0.01s/cells
+#> [nested-laplace-joint] 19/19 cells (100%) | elapsed 0s | ETA done | 0.01s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/10 cells (10%) | elapsed 0s | ETA >=0s | 0.01s/cells
+#> [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.03s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/5 cells (20%) | elapsed 0s | ETA >=0s | 0.01s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.03s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/12 cells (8%) | elapsed 0s | ETA >=0s | 0.01s/cells
+#> [nested-laplace-joint] 4/4 cells (100%) | elapsed 0s | ETA done | 0.02s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA >=0s | 0.01s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.02s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/6 cells (17%) | elapsed 0s | ETA >=0s | 0.01s/cells
+#> [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.02s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.01s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.01s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/6 cells (17%) | elapsed 0s | ETA >=0s | 0.01s/cells
+#> [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.02s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.01s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.01s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA >=0s | 0.01s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.02s/cells
 #>             range sigma slope
-#> median_0.05 0.374 0.899 0.329
-#> median_1    0.436 0.970 0.330
+#> median_0.05 0.372 0.897 0.329
+#> median_1    0.435 0.968 0.330
 ```
 
 The posterior mean range moves from about 0.37 to about 0.44 across the
@@ -307,9 +401,9 @@ within-cell variance and the spread over the hyperparameters.
 fe <- field_effects(fit)
 head(fe[, c("unit", "estimate", "sd")], 3)
 #>   unit   estimate        sd
-#> 1    1 -0.7638708 0.5729390
-#> 2    2 -0.4601378 0.6555288
-#> 3    3  0.1020361 0.5942264
+#> 1    1 -0.7812010 0.5714708
+#> 2    2 -0.4760199 0.6551703
+#> 3    3  0.1141059 0.5929732
 ```
 
 [`predict()`](https://rdrr.io/r/stats/predict.html) projects the vertex
@@ -325,9 +419,9 @@ out the spread over $`(\rho, \sigma)`$.
 pg <- predict(fit, newdata = data.frame(grid, x = 0), se.fit = TRUE)
 head(pg, 3)
 #>         fit    se.fit      lower    upper
-#> 1 0.1294551 0.6164056 -1.0740810 1.327131
-#> 2 0.2013103 0.5520476 -0.8792920 1.299116
-#> 3 0.2900386 0.5408338 -0.7681292 1.355415
+#> 1 0.0407841 0.6255292 -1.2165539 1.248759
+#> 2 0.1133884 0.5616353 -0.9915985 1.199707
+#> 3 0.2032120 0.5474357 -0.8860490 1.277938
 ```
 
 The true linear predictor at $`x = 0`$ is $`0.5 + w`$. The three maps
@@ -394,7 +488,7 @@ and posterior mean:
 c(coverage = mean(eta_true >= pg$lower & eta_true <= pg$upper),
   correlation = cor(eta_true, pg$fit))
 #>    coverage correlation 
-#>   0.8950000   0.8524161
+#>   0.8993750   0.8512706
 ```
 
 The coverage is below 0.95. The interval holds $`(\rho, \sigma)`$ at
@@ -433,33 +527,115 @@ mesh_fit <- function(edge, cutoff) {
 
 res_mesh <- rbind(mesh_fit(0.05, 0.02), mesh_fit(0.15, 0.08),
                   mesh_fit(0.3, 0.15))
-#> [nested-laplace] preparing joint Hessian sparsity pattern
-#> [nested-laplace] 1/441 cells (0%) | elapsed 0s | ETA >=19s | 0.04s/cells
-#> [nested-laplace] 75/441 cells (17%) | elapsed 2s | ETA ~10s | 0.03s/cells
-#> [nested-laplace] 150/441 cells (34%) | elapsed 4s | ETA ~8s | 0.03s/cells
-#> [nested-laplace] 225/441 cells (51%) | elapsed 6s | ETA ~6s | 0.03s/cells
-#> [nested-laplace] 297/441 cells (67%) | elapsed 8s | ETA ~4s | 0.03s/cells
-#> [nested-laplace] 371/441 cells (84%) | elapsed 10s | ETA ~2s | 0.03s/cells
-#> [nested-laplace] 441/441 cells (100%) | elapsed 12s | ETA done | 0.03s/cells
-#> [nested-laplace] preparing joint Hessian sparsity pattern
-#> [nested-laplace] 1/441 cells (0%) | elapsed 0s | ETA >=5s | 0.01s/cells
-#> [nested-laplace] 441/441 cells (100%) | elapsed 1s | ETA done | 0.00s/cells
-#> [nested-laplace] preparing joint Hessian sparsity pattern
-#> [nested-laplace] 1/441 cells (0%) | elapsed 0s | ETA >=1s | 0.00s/cells
-#> [nested-laplace] 441/441 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/25 cells (4%) | elapsed 0s | ETA >=1s | 0.06s/cells
+#> [nested-laplace-joint] 5/5 cells (100%) | elapsed 0s | ETA done | 0.08s/cells
+#> [outer placement] round 1/30 | 17 evals | |step| 2.46 | logpost -525.6586 | elapsed 0s | 0s/eval
+#> [outer placement] round 2/30 | 33 evals | |step| 0.371 | logpost -519.6882 | elapsed 0s | 0s/eval
+#> [outer placement] round 3/30 | 49 evals | |step| 0.234 | logpost -519.1457 | elapsed 0s | 0s/eval
+#> [outer placement] round 4/30 | 65 evals | |step| 0.0381 | logpost -519.1235 | elapsed 1s | 0s/eval
+#> [outer placement] round 5/30 | 74 evals | Newton step 0.0123 sd | logpost -519.1235 | elapsed 1s | 0s/eval
+#> [outer placement] mode-find done | 74 evals | logpost -519.1235 | elapsed 1s | 0s/eval
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/25 cells (4%) | elapsed 0s | ETA >=1s | 0.03s/cells
+#> [nested-laplace-joint] 19/19 cells (100%) | elapsed 1s | ETA done | 0.04s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/10 cells (10%) | elapsed 0s | ETA >=0s | 0.04s/cells
+#> [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.11s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/12 cells (8%) | elapsed 0s | ETA >=0s | 0.04s/cells
+#> [nested-laplace-joint] 3/3 cells (100%) | elapsed 0s | ETA done | 0.08s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/6 cells (17%) | elapsed 0s | ETA >=0s | 0.04s/cells
+#> [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.06s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/6 cells (17%) | elapsed 0s | ETA >=0s | 0.03s/cells
+#> [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.07s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA >=0s | 0.05s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.07s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/25 cells (4%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 5/5 cells (100%) | elapsed 0s | ETA done | 0.01s/cells
+#> [outer placement] round 1/30 | 17 evals | |step| 2.21 | logpost -530.3984 | elapsed 0s | 0s/eval
+#> [outer placement] round 2/30 | 33 evals | |step| 0.373 | logpost -525.7649 | elapsed 0s | 0s/eval
+#> [outer placement] round 3/30 | 49 evals | |step| 0.147 | logpost -525.6402 | elapsed 0s | 0s/eval
+#> [outer placement] round 4/30 | 65 evals | |step| 0.0109 | logpost -525.6375 | elapsed 0s | 0s/eval
+#> [outer placement] round 5/30 | 74 evals | Newton step 0.0015 sd | logpost -525.6375 | elapsed 0s | 0s/eval
+#> [outer placement] mode-find done | 74 evals | logpost -525.6375 | elapsed 0s | 0s/eval
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/25 cells (4%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 20/20 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/10 cells (10%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 4/4 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/5 cells (20%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.01s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/12 cells (8%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 3/3 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/7 cells (14%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/7 cells (14%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/25 cells (4%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [outer placement] round 1/30 | 17 evals | |step| 2.15 | logpost -532.4257 | elapsed 0s | 0s/eval
+#> [outer placement] round 2/30 | 33 evals | |step| 0.5 | logpost -524.7287 | elapsed 0s | 0s/eval
+#> [outer placement] round 3/30 | 49 evals | |step| 0.0815 | logpost -524.579 | elapsed 0s | 0s/eval
+#> [outer placement] round 4/30 | 65 evals | |step| 0.0292 | logpost -524.5752 | elapsed 0s | 0s/eval
+#> [outer placement] round 5/30 | 74 evals | Newton step 0.00304 sd | logpost -524.5752 | elapsed 0s | 0s/eval
+#> [outer placement] mode-find done | 74 evals | logpost -524.5752 | elapsed 0s | 0s/eval
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/25 cells (4%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 21/21 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/10 cells (10%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 3/3 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/10 cells (10%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 10/10 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/16 cells (6%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 8/8 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/9 cells (11%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/9 cells (11%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 3/3 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/9 cells (11%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
 round(res_mesh, 3)
 #>      max_edge vertices seconds range sigma slope  rmse
-#> [1,]     0.05     1269   36.46 0.383 0.927 0.330 0.435
-#> [2,]     0.15      159    2.93 0.394 0.973 0.359 0.441
-#> [3,]     0.30       70    1.47 0.373 1.171 0.353 0.450
+#> [1,]     0.05     1269    8.15 0.381 0.925 0.330 0.438
+#> [2,]     0.15      159    0.81 0.393 0.971 0.359 0.444
+#> [3,]     0.30       70    0.58 0.372 1.163 0.353 0.454
 ```
 
 Times are elapsed seconds on the machine that built this page, 300
 observations, two threads. All three meshes report a range between 0.37
-and 0.40, inside the range’s 95% interval of 0.21 to 0.71; the coarsest
-mesh, with edges as long as the range, reports a larger SD, 1.17 against
-0.93 and 0.97 on the two finer meshes. The finest takes about twelve
-times as long as the middle one for a grid error 0.006 lower.
+and 0.40, inside the range’s 95% interval of 0.22 to 0.72; the coarsest
+mesh, with edges as long as the range, reports a larger SD, 1.16 against
+0.93 and 0.97 on the two finer meshes. The finest takes about ten times
+as long as the middle one for a grid error 0.006 lower.
 
 ## Comparing with other spatial fits
 
@@ -483,29 +659,110 @@ time["nonspatial"] <- system.time(fits$nonspatial <- tulpa(
 time["nngp"] <- system.time(fits$nngp <- tulpa(
   y ~ x, data = obs, family = "poisson",
   spatial = spatial_gp(~ lon + lat), control = ctl))[["elapsed"]]
-#> [nested-laplace] preparing joint Hessian sparsity pattern
-#> [nested-laplace] 1/25 cells (4%) | elapsed 0s | ETA >=1s | 0.04s/cells
-#> [nested-laplace] 6/6 cells (100%) | elapsed 0s | ETA done | 0.08s/cells
-#> [nested-laplace] preparing joint Hessian sparsity pattern
-#> [nested-laplace] 1/25 cells (4%) | elapsed 0s | ETA >=1s | 0.04s/cells
-#> [nested-laplace] 18/18 cells (100%) | elapsed 1s | ETA done | 0.04s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/25 cells (4%) | elapsed 0s | ETA >=1s | 0.03s/cells
+#> [nested-laplace-joint] 6/6 cells (100%) | elapsed 0s | ETA done | 0.05s/cells
+#> [outer placement] round 1/30 | 17 evals | |step| 0.0876 | logpost -522.0934 | elapsed 0s | 0s/eval
+#> [outer placement] round 2/30 | 26 evals | Newton step 0.00531 sd | logpost -522.0934 | elapsed 0s | 0s/eval
+#> [outer placement] mode-find done | 26 evals | logpost -522.0934 | elapsed 0s | 0s/eval
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/25 cells (4%) | elapsed 0s | ETA >=1s | 0.03s/cells
+#> [nested-laplace-joint] 18/18 cells (100%) | elapsed 0s | ETA done | 0.03s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/10 cells (10%) | elapsed 0s | ETA >=0s | 0.02s/cells
+#> [nested-laplace-joint] 3/3 cells (100%) | elapsed 0s | ETA done | 0.05s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/5 cells (20%) | elapsed 0s | ETA >=0s | 0.02s/cells
+#> [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.04s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/12 cells (8%) | elapsed 0s | ETA >=0s | 0.03s/cells
+#> [nested-laplace-joint] 4/4 cells (100%) | elapsed 0s | ETA done | 0.04s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA >=0s | 0.02s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.04s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/7 cells (14%) | elapsed 0s | ETA >=0s | 0.02s/cells
+#> [nested-laplace-joint] 3/3 cells (100%) | elapsed 0s | ETA done | 0.04s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/7 cells (14%) | elapsed 0s | ETA >=0s | 0.02s/cells
+#> [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.05s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA >=0s | 0.02s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.04s/cells
 time["hsgp"] <- system.time(fits$hsgp <- tulpa(
   y ~ x, data = obs, family = "poisson",
   spatial = spatial_gp(~ lon + lat, approx = "hsgp", m = 12),
   control = ctl))[["elapsed"]]
-#> [nested-laplace] preparing joint Hessian sparsity pattern
-#> [nested-laplace] 1/25 cells (4%) | elapsed 0s | ETA >=9s | 0.39s/cells
-#> [nested-laplace] 6/6 cells (100%) | elapsed 1s | ETA done | 0.11s/cells
-#> [nested-laplace] preparing joint Hessian sparsity pattern
-#> [nested-laplace] 1/25 cells (4%) | elapsed 0s | ETA >=0s | 0.01s/cells
-#> [nested-laplace] 21/21 cells (100%) | elapsed 0s | ETA done | 0.02s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/25 cells (4%) | elapsed 0s | ETA >=1s | 0.03s/cells
+#> [nested-laplace-joint] 6/6 cells (100%) | elapsed 0s | ETA done | 0.05s/cells
+#> [outer placement] round 1/30 | 17 evals | |step| 0.173 | logpost -524.3542 | elapsed 0s | 0s/eval
+#> [outer placement] round 2/30 | 33 evals | |step| 0.0158 | logpost -524.3501 | elapsed 0s | 0s/eval
+#> [outer placement] round 3/30 | 42 evals | Newton step 0.00129 sd | logpost -524.3501 | elapsed 0s | 0s/eval
+#> [outer placement] mode-find done | 42 evals | logpost -524.3501 | elapsed 0s | 0s/eval
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/25 cells (4%) | elapsed 0s | ETA >=1s | 0.03s/cells
+#> [nested-laplace-joint] 21/21 cells (100%) | elapsed 1s | ETA done | 0.02s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/10 cells (10%) | elapsed 0s | ETA >=0s | 0.02s/cells
+#> [nested-laplace-joint] 3/3 cells (100%) | elapsed 0s | ETA done | 0.06s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/5 cells (20%) | elapsed 0s | ETA >=0s | 0.02s/cells
+#> [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.04s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/12 cells (8%) | elapsed 0s | ETA >=0s | 0.02s/cells
+#> [nested-laplace-joint] 5/5 cells (100%) | elapsed 0s | ETA done | 0.04s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA >=0s | 0.02s/cells
+#> [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.02s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/14 cells (7%) | elapsed 0s | ETA >=0s | 0.02s/cells
+#> [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.07s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA >=0s | 0.02s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.03s/cells
 time["spde"] <- system.time(tulpa(
   y ~ x, data = obs, family = "poisson", spatial = fine,
   control = ctl))[["elapsed"]]
-#> [nested-laplace] preparing joint Hessian sparsity pattern
-#> [nested-laplace] 1/441 cells (0%) | elapsed 0s | ETA >=6s | 0.01s/cells
-#> [nested-laplace] 264/441 cells (60%) | elapsed 2s | ETA ~1s | 0.01s/cells
-#> [nested-laplace] 441/441 cells (100%) | elapsed 3s | ETA done | 0.01s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/25 cells (4%) | elapsed 0s | ETA >=0s | 0.01s/cells
+#> [nested-laplace-joint] 5/5 cells (100%) | elapsed 0s | ETA done | 0.02s/cells
+#> [outer placement] round 1/30 | 17 evals | |step| 2.43 | logpost -526.1653 | elapsed 0s | 0s/eval
+#> [outer placement] round 2/30 | 33 evals | |step| 0.373 | logpost -520.2813 | elapsed 0s | 0s/eval
+#> [outer placement] round 3/30 | 49 evals | |step| 0.238 | logpost -519.7694 | elapsed 0s | 0s/eval
+#> [outer placement] round 4/30 | 65 evals | |step| 0.0332 | logpost -519.7487 | elapsed 0s | 0s/eval
+#> [outer placement] round 5/30 | 74 evals | Newton step 0.0116 sd | logpost -519.7487 | elapsed 0s | 0s/eval
+#> [outer placement] mode-find done | 74 evals | logpost -519.7487 | elapsed 0s | 0s/eval
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/25 cells (4%) | elapsed 0s | ETA >=0s | 0.01s/cells
+#> [nested-laplace-joint] 19/19 cells (100%) | elapsed 0s | ETA done | 0.01s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/10 cells (10%) | elapsed 0s | ETA >=0s | 0.01s/cells
+#> [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.02s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/5 cells (20%) | elapsed 0s | ETA >=0s | 0.01s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.02s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/12 cells (8%) | elapsed 0s | ETA >=0s | 0.01s/cells
+#> [nested-laplace-joint] 3/3 cells (100%) | elapsed 0s | ETA done | 0.02s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA >=0s | 0.01s/cells
+#> [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.01s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/6 cells (17%) | elapsed 0s | ETA >=0s | 0.01s/cells
+#> [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.02s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.01s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.01s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/6 cells (17%) | elapsed 0s | ETA >=0s | 0.01s/cells
+#> [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.01s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.01s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.01s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA >=0s | 0.01s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.01s/cells
 ```
 
 ``` r
@@ -522,14 +779,14 @@ tab <- cbind(tab, seconds = time[rownames(tab)],
              grid_rmse = c(sapply(fits[-2], field_rmse), nonspatial = NA)[rownames(tab)])
 round(tab, 3)
 #>            estimate std.error seconds grid_rmse
-#> spde          0.329     0.049   10.01     0.433
+#> spde          0.329     0.049    2.80     0.413
 #> nonspatial    0.402     0.042    0.01        NA
-#> nngp          0.334     0.051    4.54     0.431
-#> hsgp          0.339     0.045    3.02     0.443
+#> nngp          0.342     0.051   14.64     0.432
+#> hsgp          0.341     0.045    5.58     0.449
 ```
 
-The three fields reach grid errors within about 0.01 of each other, the
-NNGP field the lowest, and agree on the slope to within 0.015. On this
+The three fields reach grid errors within about 0.04 of each other, the
+SPDE field the lowest, and agree on the slope to within 0.015. On this
 dataset the non-spatial slope, 0.402, is closer to the simulated 0.4,
 and its standard error is smaller than those of the spatial fits; every
 slope interval contains 0.4. The non-spatial fit has no field to
@@ -543,23 +800,23 @@ pointwise log-likelihood with its field included.
 
 compare_models(nonspatial = fits$nonspatial, spde = fits$spde,
                nngp = fits$nngp, hsgp = fits$hsgp, criterion = "waic")
-#>        model      elpd  se_elpd    p_eff        ic        delta   se_diff
-#> 3       nngp -494.9421 14.46039 71.91668  989.8843    0.0000000        NA
-#> 2       spde -495.8170 15.60920 61.98838  991.6340   -0.8748791  1.996046
-#> 4       hsgp -500.2318 17.27644 49.13809 1000.4637   -5.2897024  4.437305
-#> 1 nonspatial -664.1170 49.82610  7.82318 1328.2340 -169.1748583 44.758013
+#>        model      elpd  se_elpd    p_eff        ic       delta   se_diff
+#> 3       nngp -489.8678 15.68897 69.80821  979.7356    0.000000        NA
+#> 2       spde -493.2640 16.71105 61.35122  986.5279   -3.396145  2.028141
+#> 4       hsgp -498.4810 17.93973 48.06313  996.9621   -8.613219  4.275477
+#> 1 nonspatial -664.1170 49.82610  7.82318 1328.2340 -174.249186 44.610282
 #>         weight
-#> 3 7.032568e-01
-#> 2 2.931965e-01
-#> 4 3.546707e-03
-#> 1 2.373594e-74
+#> 3 9.674138e-01
+#> 2 3.241048e-02
+#> 4 1.757677e-04
+#> 1 2.042454e-76
 ```
 
-All three spatial fits sit about 164 to 169 units of expected log
+All three spatial fits sit about 166 to 174 units of expected log
 predictive density above the non-spatial one. Among them the NNGP field
-ranks first, the SPDE field 0.9 below it with a standard error of 2.0 on
-the difference, and the HSGP field 5.3 below with a standard error of
-4.4.
+ranks first, the SPDE field 3.2 below it with a standard error of 1.9 on
+the difference, and the HSGP field 8.6 below with a standard error of
+4.3.
 
 ## Fractional smoothness
 
@@ -604,14 +861,49 @@ sp_custom <- spatial_spde_custom(fem$C, fem$G, fem$A,
                                  prior_sigma = fine$prior_sigma)
 f_custom <- fit_spde(obs$y, X, sp_custom, family = "poisson",
                      control = list(n_threads = 2))
-#> [nested-laplace] preparing joint Hessian sparsity pattern
-#> [nested-laplace] 1/441 cells (0%) | elapsed 0s | ETA >=6s | 0.01s/cells
-#> [nested-laplace] 280/441 cells (63%) | elapsed 2s | ETA ~1s | 0.01s/cells
-#> [nested-laplace] 441/441 cells (100%) | elapsed 3s | ETA done | 0.01s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/25 cells (4%) | elapsed 0s | ETA >=0s | 0.01s/cells
+#> [nested-laplace-joint] 5/5 cells (100%) | elapsed 0s | ETA done | 0.02s/cells
+#> [outer placement] round 1/30 | 17 evals | |step| 2.43 | logpost -526.1653 | elapsed 0s | 0s/eval
+#> [outer placement] round 2/30 | 33 evals | |step| 0.373 | logpost -520.2813 | elapsed 0s | 0s/eval
+#> [outer placement] round 3/30 | 49 evals | |step| 0.238 | logpost -519.7694 | elapsed 0s | 0s/eval
+#> [outer placement] round 4/30 | 65 evals | |step| 0.0332 | logpost -519.7487 | elapsed 0s | 0s/eval
+#> [outer placement] round 5/30 | 74 evals | Newton step 0.0116 sd | logpost -519.7487 | elapsed 0s | 0s/eval
+#> [outer placement] mode-find done | 74 evals | logpost -519.7487 | elapsed 0s | 0s/eval
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/25 cells (4%) | elapsed 0s | ETA >=0s | 0.01s/cells
+#> [nested-laplace-joint] 19/19 cells (100%) | elapsed 0s | ETA done | 0.01s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/10 cells (10%) | elapsed 0s | ETA >=0s | 0.01s/cells
+#> [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.02s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/5 cells (20%) | elapsed 0s | ETA >=0s | 0.01s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.02s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/12 cells (8%) | elapsed 0s | ETA >=0s | 0.01s/cells
+#> [nested-laplace-joint] 3/3 cells (100%) | elapsed 0s | ETA done | 0.03s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA >=0s | 0.01s/cells
+#> [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.01s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/6 cells (17%) | elapsed 0s | ETA >=0s | 0.01s/cells
+#> [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.02s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.01s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.01s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/6 cells (17%) | elapsed 0s | ETA >=0s | 0.01s/cells
+#> [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.02s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.01s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.01s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA >=0s | 0.01s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.02s/cells
 rbind(spatial_spde = coef(fit), spatial_spde_custom = coef(f_custom))
 #>                     (Intercept)         x
-#> spatial_spde          0.4355807 0.3292975
-#> spatial_spde_custom   0.4355807 0.3292975
+#> spatial_spde           0.435719 0.3292914
+#> spatial_spde_custom    0.435719 0.3292914
 ```
 
 ## Practical guidance
@@ -620,12 +912,12 @@ rbind(spatial_spde = coef(fit), spatial_spde_custom = coef(f_custom))
   and a half of the range (0.05 and 0.15 against 0.3) gave ranges of
   0.38 and 0.39, both inside the 95% interval, and grid errors 0.006
   apart, while edges as long as the range raised the SD estimate from
-  0.93 to 1.17. Start with an inner `max_edge` at most half the range
+  0.93 to 1.16. Start with an inner `max_edge` at most half the range
   you expect, and refit at half that edge: if the range and the slope do
   not move, the coarser mesh is enough.
 - **Cost grows with the vertices.** The fine mesh of the comparison
   above had about eight times the vertices of the middle one and took
-  about twelve times as long. `cutoff` is the lever for clustered data,
+  about ten times as long. `cutoff` is the lever for clustered data,
   since every point closer than `cutoff` to another shares its vertex.
 - **Priors.** With 300 observations, prior medians for the range twenty
   times apart moved the posterior mean range by about a sixth and the

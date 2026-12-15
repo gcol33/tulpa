@@ -124,20 +124,14 @@ ds <- diagnostic_summary(fit)
 #> Status: WARN
 #> 
 #> Divergent transitions: 0
-#> E-BFMI: 0.957 (OK)
-#> 
-#> Parameters with Rhat > 1.01:
-#>    parameter  rhat
-#>  (Intercept) 1.020
-#>            x 1.014
+#> E-BFMI: 0.889 (OK)
 #> 
 #> Parameters with ESS < 400:
 #>    parameter ess_bulk ess_tail
-#>            x      122      194
-#>  (Intercept)      154      140
+#>            x      265      286
+#>  (Intercept)      337      267
 #> 
 #> Recommendations:
-#>   - Rhat > 1.01: Run more iterations or chains 
 #>   - ESS < 400: Run more iterations or use thinning 
 print(ds)
 #> 
@@ -147,20 +141,14 @@ print(ds)
 #> Status: WARN
 #> 
 #> Divergent transitions: 0
-#> E-BFMI: 0.957 (OK)
-#> 
-#> Parameters with Rhat > 1.01:
-#>    parameter  rhat
-#>  (Intercept) 1.020
-#>            x 1.014
+#> E-BFMI: 0.889 (OK)
 #> 
 #> Parameters with ESS < 400:
 #>    parameter ess_bulk ess_tail
-#>            x      122      194
-#>  (Intercept)      154      140
+#>            x      265      286
+#>  (Intercept)      337      267
 #> 
 #> Recommendations:
-#>   - Rhat > 1.01: Run more iterations or chains 
 #>   - ESS < 400: Run more iterations or use thinning 
 # }
 ```

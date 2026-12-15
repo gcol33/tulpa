@@ -78,7 +78,7 @@ temporal_ar1("year")
 #> Type: AR1 (First-order Autoregressive) 
 #> Time variable: year 
 #> Shared: Yes (enters both processes) 
-temporal_ar1("year", group = "site")
+temporal_ar1("year", group_var = "site")
 #> tulpa temporal specification
 #> ============================
 #> 
@@ -104,8 +104,6 @@ fit <- tulpa(
   temporal = temporal_ar1("year"),
   mode = "auto"
 )
-#> [nested-laplace] 1/25 cells (4%) | elapsed 0s | ETA >=0s | 0.00s/cells
-#> [nested-laplace] 20/20 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
 summary(fit)
 #> tulpa fit  (nested_laplace, tier 2) 
 #> Call: tulpa(formula = count ~ x, data = df, family = "poisson", mode = "auto", temporal = temporal_ar1("year"))
@@ -115,21 +113,21 @@ summary(fit)
 #>   n_obs: 60 
 #> 
 #> Fixed effects:
-#>             estimate std.error   2.5 % 97.5 %
-#> (Intercept)   1.0725   0.48365 0.06563 1.9615
-#> x             0.3304   0.07604 0.18352 0.4816
+#>             estimate std.error  2.5 % 97.5 %
+#> (Intercept)   1.0429   0.46126 0.1382 1.9463
+#> x             0.3321   0.07603 0.1834 0.4814
 #>   interval read: skew_map_cell 
 #>   interval declined: skew_correct: gamma_3 is retained at the MAP cell only, so the mixture components carry no per-cell skew to compose; the coefficients it declines keep the read they would have had 
 #> 
 #> Hyperparameters:
-#>  parameter   mean    sd median  ci_lo   ci_hi
-#>        tau    Inf   Inf  7.049 2.3351 27.5726
-#>        rho 0.6599 0.231  0.725 0.1158  0.9771
+#>  parameter   mean     sd median  ci_lo   ci_hi
+#>     b1.tau    Inf    Inf 6.9878 2.3284 26.9830
+#>     b1.rho 0.6488 0.2292 0.7009 0.1057  0.9737
 #> 
 #> Fixed-effect prior: normal(0, 2.5)
 #> 
 #> Reliability (iid draws):
-#>   grid ESS 14.66 of 105 cells; inner skew 0.006803 (good)
-#>   verdict: outer integration not assessed; inner Laplace good
+#>   outer pareto_k -0.5645 (good); grid ESS 14.02 of 115 cells; inner skew 0.006803 (good)
+#>   verdict: reliable (both layers good)
 # }
 ```

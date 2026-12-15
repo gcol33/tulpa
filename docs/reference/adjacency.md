@@ -165,7 +165,8 @@ A `tulpa_adjacency` object: a list with
 
 - `ids`:
 
-  the cell identifier for each node, in node order (length `n`).
+  the cell identifier for each node, in node order (length `n`). Raster
+  identifiers are cell numbers in the unmasked raster.
 
 - `n`:
 
@@ -173,8 +174,8 @@ A `tulpa_adjacency` object: a list with
 
 - `cellsize`:
 
-  the inferred cell size `c(x, y)` for grid / raster layouts, or `NA`
-  for polygons.
+  the cell spacing `c(x, y)` for grid / raster layouts, or `NA` for
+  polygons.
 
 - `type`:
 

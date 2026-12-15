@@ -59,7 +59,8 @@ tulpa_laplace(
 
   List of RE specifications. Each element is a list with:
 
-  - `idx`: integer vector of group indices (1-based)
+  - `idx`: integer vector of group indices (1-based, with 0 for no
+    group)
 
   - `n_groups`: number of groups
 
@@ -114,7 +115,8 @@ tulpa_laplace(
 
 - spatial:
 
-  Optional spatial specification (tulpa_spatial object)
+  Optional spatial specification (tulpa_spatial object). Spatial solvers
+  accept at most one random-intercept term alongside the field.
 
 - weights:
 
@@ -250,7 +252,8 @@ A list with:
 
 - `log_det_Q`: log-determinant of the Hessian
 
-- `H_beta`: fixed-effect block of the Hessian (if return_hessian = TRUE)
+- `H_beta`: marginal fixed-effect precision, the Schur complement of the
+  joint Hessian on the fixed effects (if return_hessian = TRUE)
 
 - `H_joint`, `H_latent`: the joint latent precision, at the kernel's and
   at the observed curvature (if return_joint_hessian = TRUE)

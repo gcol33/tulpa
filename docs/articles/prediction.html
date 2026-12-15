@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="../apple-touch-icon.png">
 <link rel="icon" sizes="any" href="../favicon.ico">
 <link rel="manifest" href="../site.webmanifest">
-<script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+<script src="../lightswitch.js"></script><script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
 <link href="../deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet">
 <script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
@@ -20,6 +20,14 @@
 <meta name="description" content="Predict for fitted and new groups, forecast by masking the response, predict at new locations and map the result, each checked against held-out simulated values.">
 <meta property="og:description" content="Predict for fitted and new groups, forecast by masking the response, predict at new locations and map the result, each checked against held-out simulated values.">
 <meta property="og:image" content="https://gillescolling.com/tulpa/logo.svg">
+<style>
+p:has(> math[display="block"]) {
+  overflow-x: auto;
+}
+math[display="block"] {
+  min-width: max-content;
+}
+</style>
 <script>
 (function () {
   var D = String.fromCharCode(36);
@@ -39,7 +47,7 @@
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
-    <nav class="navbar navbar-expand-lg fixed-top bg-light" data-bs-theme="light" aria-label="Site navigation"><div class="container">
+    <nav class="navbar navbar-expand-lg fixed-top " aria-label="Site navigation"><div class="container">
 
     <a class="navbar-brand me-2" href="../index.html">tulpa</a>
 
@@ -54,7 +62,7 @@
       <ul class="navbar-nav me-auto">
 <li class="nav-item"><a class="nav-link" href="../articles/tulpa.html">Get started</a></li>
 <li class="nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
-<li class="active nav-item dropdown">
+<li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
 <li><hr class="dropdown-divider"></li>
@@ -105,6 +113,14 @@
  <input class="form-control" type="search" name="search-input" id="search-input" autocomplete="off" aria-label="Search site" placeholder="Search for" data-search-index="../search.json">
 </form></li>
 <li class="nav-item"><a class="external-link nav-link" href="https://github.com/gcol33/tulpa/" aria-label="GitHub"><span class="fa fab fa-github fa-lg"></span></a></li>
+<li class="nav-item dropdown">
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-lightswitch" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true" aria-label="Light switch"><span class="fa fa-sun"></span></button>
+  <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="dropdown-lightswitch">
+<li><button class="dropdown-item" data-bs-theme-value="light"><span class="fa fa-sun"></span> Light</button></li>
+    <li><button class="dropdown-item" data-bs-theme-value="dark"><span class="fa fa-moon"></span> Dark</button></li>
+    <li><button class="dropdown-item" data-bs-theme-value="auto"><span class="fa fa-adjust"></span> Auto</button></li>
+  </ul>
+</li>
       </ul>
 </div>
 
@@ -284,10 +300,10 @@ autocorrelation and precision.</p>
 <span>                mode <span class="op">=</span> <span class="st">"auto"</span>, control <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>progress <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">fit_ts</span><span class="op">)</span><span class="op">$</span><span class="va">hyperparameters</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"parameter"</span>, <span class="st">"median"</span>, <span class="st">"ci_lo"</span>, <span class="st">"ci_hi"</span><span class="op">)</span><span class="op">]</span></span>
 <span><span class="co">#&gt;   parameter    median     ci_lo      ci_hi</span></span>
-<span><span class="co">#&gt; 1       tau 8.7624673 4.1072177 23.5457521</span></span>
-<span><span class="co">#&gt; 2       rho 0.7270145 0.4602468  0.9007093</span></span></code></pre></div>
+<span><span class="co">#&gt; 1    b1.tau 8.9140594 4.0432920 24.2817282</span></span>
+<span><span class="co">#&gt; 2    b1.rho 0.7315818 0.4536399  0.9028076</span></span></code></pre></div>
 <p>The autocorrelation <code>rho</code> has median 0.73, with an
-interval from 0.46 to 0.90 around the simulated 0.8.
+interval from 0.45 to 0.90 around the simulated 0.8.
 <code>posterior_linpred(summary = TRUE)</code> returns the posterior of
 the log mean for every row, the masked ones included, and
 <code><a href="../reference/posterior_predict.html">posterior_predict()</a></code> draws counts for every row.</p>
@@ -298,9 +314,9 @@ the log mean for every row, the masked ones included, and
 <span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>log_mean_95 <span class="op">=</span> <span class="fu">covers</span><span class="op">(</span><span class="va">lp_held</span>, <span class="va">d2</span><span class="op">$</span><span class="va">eta</span><span class="op">[</span><span class="va">held</span><span class="op">]</span><span class="op">)</span>,</span>
 <span>        counts_90   <span class="op">=</span> <span class="fu">covers</span><span class="op">(</span><span class="fu">pi90</span><span class="op">(</span><span class="va">yrep_ts</span><span class="op">[</span>, <span class="va">held</span><span class="op">]</span><span class="op">)</span>, <span class="va">d2</span><span class="op">$</span><span class="va">y</span><span class="op">[</span><span class="va">held</span><span class="op">]</span><span class="op">)</span><span class="op">)</span>, <span class="fl">2</span><span class="op">)</span></span>
 <span><span class="co">#&gt; log_mean_95   counts_90 </span></span>
-<span><span class="co">#&gt;           1           1</span></span></code></pre></div>
+<span><span class="co">#&gt;        1.00        0.98</span></span></code></pre></div>
 <p>The 95% intervals of the log mean contain 42 of the 42 true values,
-and the 90% predictive intervals 42 of the held-out counts. The figure
+and the 90% predictive intervals 41 of the held-out counts. The figure
 shows two sites: the observed counts, the posterior mean count, and the
 90% predictive interval at each held-out year.</p>
 <div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
@@ -368,8 +384,8 @@ explains the mesh arguments).</p>
 <span>                control <span class="op">=</span> <span class="va">ctl</span><span class="op">)</span></span>
 <span><span class="fu"><a href="../reference/spatial_range.html">spatial_range</a></span><span class="op">(</span><span class="va">fit_sp</span><span class="op">)</span></span>
 <span><span class="co">#&gt;            mean        sd      q2.5     q97.5</span></span>
-<span><span class="co">#&gt; range 0.2828414       Inf 0.1397424 0.5611945</span></span>
-<span><span class="co">#&gt; sigma 0.6189089 0.1184173 0.4352965 0.8876350</span></span></code></pre></div>
+<span><span class="co">#&gt; range 0.2819113       Inf 0.1417765 0.5523521</span></span>
+<span><span class="co">#&gt; sigma 0.6180728 0.1164289 0.4352303 0.8915698</span></span></code></pre></div>
 <p><code>out</code> carries the coordinate columns the mesh was built
 from and <code>elev</code>. <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code> projects the field to
 those coordinates and adds the fixed effects; with
@@ -383,10 +399,10 @@ those coordinates and adds the fixed effects; with
 <span>                       <span class="fu"><a href="https://rdrr.io/r/base/MathFun.html" class="external-link">sqrt</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean</a></span><span class="op">(</span><span class="op">(</span><span class="va">p_fix</span><span class="op">$</span><span class="va">fit</span> <span class="op">-</span> <span class="va">out</span><span class="op">$</span><span class="va">eta</span><span class="op">)</span><span class="op">^</span><span class="fl">2</span><span class="op">)</span><span class="op">)</span><span class="op">)</span>, <span class="fl">2</span><span class="op">)</span>,</span>
 <span>  coverage   <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fu">covers</span><span class="op">(</span><span class="va">p_sp</span>, <span class="va">out</span><span class="op">$</span><span class="va">eta</span><span class="op">)</span>, <span class="fu">covers</span><span class="op">(</span><span class="va">p_fix</span>, <span class="va">out</span><span class="op">$</span><span class="va">eta</span><span class="op">)</span><span class="op">)</span>, <span class="fl">2</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="co">#&gt;           prediction rmse coverage</span></span>
-<span><span class="co">#&gt; 1         with field 0.39     0.92</span></span>
+<span><span class="co">#&gt; 1         with field 0.39     0.90</span></span>
 <span><span class="co">#&gt; 2 fixed effects only 0.61     0.47</span></span></code></pre></div>
 <p>Adding the field lowers the error of the predicted log mean at the
-held-out points from 0.61 to 0.39. Its 95% intervals contain 55 of the
+held-out points from 0.61 to 0.39. Its 95% intervals contain 54 of the
 60 true values. The interval is read from the fit’s posterior of the
 coefficients and the field, a mixture over the cells of the
 hyperparameter grid (<code><a href="../reference/predict.tulpa_fit.html">?predict.tulpa_fit</a></code>). Without the field
@@ -411,11 +427,11 @@ score all three.</p>
 <span>  width <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean</a></span><span class="op">(</span><span class="va">p</span><span class="op">$</span><span class="va">upper</span> <span class="op">-</span> <span class="va">p</span><span class="op">$</span><span class="va">lower</span><span class="op">)</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">tab_gp</span>, <span class="fl">2</span><span class="op">)</span></span>
 <span><span class="co">#&gt;      rmse coverage width</span></span>
-<span><span class="co">#&gt; spde 0.39     0.92  1.37</span></span>
-<span><span class="co">#&gt; nngp 0.40     0.95  1.73</span></span>
-<span><span class="co">#&gt; hsgp 0.40     0.95  1.57</span></span></code></pre></div>
+<span><span class="co">#&gt; spde 0.39     0.90  1.37</span></span>
+<span><span class="co">#&gt; nngp 0.40     0.97  1.73</span></span>
+<span><span class="co">#&gt; hsgp 0.40     0.95  1.58</span></span></code></pre></div>
 <p>The three point predictions have errors between 0.39 and 0.4. The
-SPDE, NNGP and HSGP intervals contain 55, 57, 57 of the 60 held-out
+SPDE, NNGP and HSGP intervals contain 54, 58, 57 of the 60 held-out
 values.</p>
 </div>
 <div class="section level3">

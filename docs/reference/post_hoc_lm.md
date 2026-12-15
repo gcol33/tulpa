@@ -39,7 +39,8 @@ print(x, ...)
 
 - probs:
 
-  Quantile probabilities for bootstrap CI (default 0.025, 0.975).
+  The lower and upper quantile probabilities of the bootstrap interval
+  (default 0.025, 0.975).
 
 - x:
 

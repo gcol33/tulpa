@@ -132,7 +132,9 @@ tulpa_re_aghq(
   into R, and neither `make_site` nor `make_group` is needed;
   `re_terms`, `theta0` and `Sigma0` must still describe the same layout
   the oracle exposes. The integration core is identical to the R-closure
-  path.
+  path. The oracle carries the tulpa ABI version its package was
+  compiled against, and one built against another version is refused
+  with an error naming both versions.
 
 - n_obs:
 

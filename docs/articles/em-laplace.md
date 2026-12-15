@@ -5,10 +5,9 @@ fit into ordinary weighted GLMs: occupancy (was the site occupied?),
 N-mixture (what was the true count?), zero inflation (is this zero
 structural?).
 [`tulpa_em_laplace()`](https://gillescolling.com/tulpa/reference/tulpa_em_laplace.md)
-runs the expectation-maximisation (EM) loop for that pattern. The model
-enters only through two callbacks, which supply the latent-variable
-posterior and the GLM blocks it implies, and the driver fits each block
-with
+runs the expectation-maximisation (EM) loop for that pattern. Two
+required callbacks supply the latent-variable posterior and the GLM
+blocks it implies, and the driver fits each block with
 [`tulpa_laplace()`](https://gillescolling.com/tulpa/reference/tulpa_laplace.md)
 and iterates to convergence. This article writes both callbacks for a
 zero-inflated Poisson model with a known truth, runs the driver, pools
@@ -16,7 +15,11 @@ multiple imputations, and samples the joint posterior with
 Metropolis-Hastings (MH) within Gibbs. The EM and imputation intervals
 are also compared with maximum likelihood over 100 simulated datasets.
 Model packages such as tulpaObs build their occupancy and N-mixture
-fitters on this driver; the callbacks below are the whole contract.
+fitters on this driver. The required callbacks are `e_step` and
+`m_step_encode`. The optional `m_step_extra` hook updates additional
+parameters. Imputation and Gibbs correction can use `draw_z` to sample
+latent states. Gibbs correction accepts a complete log density through
+`log_complete` and requires all parameters to have stochastic updates.
 
 1.  **Simulate** counts with known abundance and zero-inflation
     coefficients.
@@ -433,17 +436,15 @@ tenth. A block can also carry its own `beta_prior` field in
 
 ## A Monte Carlo E-step
 
-When $`\omega_i`$ has no closed form but $`z`$ can be sampled,
+When latent labels can be sampled,
 [`tulpa_em_mc()`](https://gillescolling.com/tulpa/reference/tulpa_em_mc.md)
-takes an `e_step_sample(fits, n_mc, ...)` callback that returns `n_mc`
-label draws, fits each through the same `m_step_encode`, and pools them
-by Rubin’s rules at every iteration. Its `fits` argument has the shape
-the `e_step` of
-[`tulpa_em_laplace()`](https://gillescolling.com/tulpa/reference/tulpa_em_laplace.md)
-receives: per submodel, `mode` (the mean of the per-draw modes of the
-previous iteration) beside the pooled `beta` and `se`. The sampler can
-therefore reuse the closed-form `e_step` and draw labels from its
-weights, which is enough to show the contract:
+uses `e_step_sample(fits, n_mc, ...)` and `m_step_encode`. Each
+iteration maximizes the average complete-data log likelihood plus one
+log prior. The driver stacks the encoded rows, dividing each likelihood
+weight by `n_mc`. The next E-step receives the resulting mode and
+fixed-effect standard errors. An optional `m_step_extra` receives all
+draws at once. A likelihood that stores its own observations needs
+`m_step_stack` to construct its averaged block.
 
 ``` r
 
@@ -457,28 +458,18 @@ mc_tab <- with(fit_mc$pooled, rbind(est = c(occ$mean, abund$mean),
                                     se = c(occ$se, abund$se)))
 colnames(mc_tab) <- coef_names
 round(mc_tab, 3)
-#>     gamma0 gamma1 beta0 beta1
-#> est  0.619 -0.692 1.021 0.453
-#> se   0.145  0.162 0.049 0.043
 c(converged = fit_mc$converged, n_iter = fit_mc$n_iter,
   n_mc_final = fit_mc$n_mc_final)
-#>  converged     n_iter n_mc_final 
-#>          1         13         35
 tail(fit_mc$history, 4)
-#>    iter n_mc      delta       mcse swamped
-#> 10   10   19 0.16292824 0.10640977   FALSE
-#> 11   11   19 0.09726740 0.10807802    TRUE
-#> 12   12   26 0.09524245 0.08018204    TRUE
-#> 13   13   35 0.04062732 0.08487217    TRUE
 ```
 
 `history$delta` measures the step between iterations in units of each
-coefficient’s pooled standard error. Convergence requires the step to
-remain below `tol` for `n_consecutive` iterations. A step inside its
+coefficient’s conditional standard error. Convergence requires the step
+to remain below `tol` for `n_consecutive` iterations. A step inside its
 Monte Carlo error is marked `swamped` and increases the next iteration’s
 draw count. `n_mc_max` caps that growth; a run that reaches the cap with
-the step still at the noise level warns. The Rubin estimator remains
-Tier 2 as `n_mc` grows. `tulpa_em_mc(..., correction = "gibbs")` uses
+the step still at the noise level warns. The conditional curvature gives
+a Tier 2 approximation. `tulpa_em_mc(..., correction = "gibbs")` uses
 the same true-density posterior composition as
 [`tulpa_em_laplace()`](https://gillescolling.com/tulpa/reference/tulpa_em_laplace.md).
 The E-step then receives the current sampled coefficients and is called

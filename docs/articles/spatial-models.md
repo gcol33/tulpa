@@ -240,8 +240,10 @@ with a message rather than guessing.
 fit <- tulpa(y ~ x + spatial(region), data = ds, family = "binomial",
              spatial = list(type = "icar", adjacency = W),
              mode = "nested_laplace")
-#> [nested-laplace] 1/9 cells (11%) | elapsed 0s | ETA >=0s | 0.00s/cells
-#> [nested-laplace] 6/6 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/9 cells (11%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 6/6 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/3 cells (33%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 3/3 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
 summary(fit)$inference$backend
 #> [1] "nested_laplace"
 ```
@@ -274,7 +276,7 @@ The fixed effects come back from
 
 coef(fit)
 #> (Intercept)           x 
-#>  -0.3180747   0.8172562
+#>  -0.3250880   0.8342466
 ```
 
 The slope lands near the simulated $`0.8`$. With the regional wave
@@ -307,14 +309,14 @@ summary(fit)
 #> 
 #> Fixed effects:
 #>             estimate std.error   2.5 %  97.5 %
-#> (Intercept)  -0.3181   0.08385 -0.4872 -0.1586
-#> x             0.8173   0.09479  0.6519  1.0235
+#> (Intercept)  -0.3251   0.08387 -0.4897 -0.1609
+#> x             0.8342   0.09499  0.6512  1.0235
 #>   interval read: skew_map_cell 
 #>   interval declined: skew_correct: gamma_3 is retained at the MAP cell only, so the mixture components carry no per-cell skew to compose; the coefficients it declines keep the read they would have had 
 #> 
 #> Hyperparameters:
 #>  parameter mean  sd median ci_lo ci_hi
-#>        tau  Inf Inf  4.356 1.667 10.76
+#>     b1.tau  Inf Inf  4.356 1.667 10.76
 #> 
 #> Fixed-effect prior: normal(0, 2.5)
 #> 
@@ -407,7 +409,7 @@ mean.
 
 summary(fit)$hyperparameters[, c("parameter", "median", "ci_lo", "ci_hi")]
 #>   parameter median    ci_lo    ci_hi
-#> 1       tau 4.3559 1.667424 10.75661
+#> 1    b1.tau 4.3559 1.667424 10.75661
 ```
 
 A larger $`\tau`$ would mean a stiffer penalty on neighbour differences
@@ -437,8 +439,8 @@ the fixed-effect covariance.
 
 confint(fit)
 #>                  2.5 %     97.5 %
-#> (Intercept) -0.4872383 -0.1585693
-#> x            0.6519301  1.0235047
+#> (Intercept) -0.4896803 -0.1609314
+#> x            0.6511766  1.0235156
 #> attr(,"skew_applied")
 #> (Intercept)           x 
 #>        TRUE        TRUE 
@@ -465,7 +467,7 @@ contrasts would give.
 ``` r
 
 coef(summary(fit))["(Intercept)", "std.error"]
-#> [1] 0.0838457
+#> [1] 0.08386605
 ```
 
 What the intercept means follows from the constraint: it is the level at
@@ -491,9 +493,9 @@ pr <- predict(fit, newdata = nd, type = "link", se.fit = TRUE,
               include_field = FALSE)
 head(pr, 3)
 #>         fit    se.fit     lower     upper
-#> 1 -2.361215 0.2587212 -2.868299 -1.854131
-#> 2 -2.277822 0.2495854 -2.767000 -1.788643
-#> 3 -2.194428 0.2404916 -2.665783 -1.723073
+#> 1 -2.410704 0.2592965 -2.918916 -1.902493
+#> 2 -2.325577 0.2501396 -2.815842 -1.835313
+#> 3 -2.240450 0.2410246 -2.712850 -1.768051
 ```
 
 Plot the trend on the link scale with its credible band.

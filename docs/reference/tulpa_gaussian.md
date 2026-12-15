@@ -5,7 +5,7 @@ Gaussian likelihood is supplied as a `LikelihoodSpec` and fitted by the
 production NUTS sampler every other ModelData backend runs
 (dual-averaged step size, adapted diagonal mass matrix, reverse-mode AD
 gradient checked against finite differences before sampling). Fits
-`y ~ Normal(X * beta, sigma)`.
+`y ~ Normal(X * beta + offset, sigma)`. Formula offsets default to zero.
 
 ## Usage
 
@@ -49,7 +49,8 @@ A `tulpa_fit` list with `draws` (post-warmup draws of `beta[j]` and
 `log_sigma`), `accept_rate` (the mean NUTS acceptance statistic over the
 post-warmup iterations), the per-iteration `accept_prob`, `divergent`,
 `treedepth` and `log_prob`, the adapted step size `epsilon`, and
-`formula`, `N`, `p`.
+`formula`, `N`, `p`. Prediction and scoring use the residual variance
+stored for each draw in `phi_draws`.
 
 ## Examples
 
@@ -62,8 +63,8 @@ fit <- tulpa_gaussian(y ~ x, d, control = list(iter = 1000, warmup = 500,
                                               seed = 1))
 fit$means
 #>    beta[1]    beta[2]  log_sigma 
-#>  1.0577724  2.1486534 -0.5806247 
+#>  1.0606684  2.1394600 -0.5959511 
 fit$accept_rate
-#> [1] 0.9347191
+#> [1] 0.9040607
 # }
 ```

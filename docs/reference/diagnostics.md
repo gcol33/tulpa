@@ -509,8 +509,8 @@ hmc <- tulpa(y ~ x, data = df, family = "poisson", mode = "hmc",
 diagnostics(hmc)
 #> Device: inference=cpu, likelihood=cpu
 #>     parameter     rhat ess_bulk ess_tail
-#> 1 (Intercept) 1.021024 122.4128 159.6886
-#> 2           x 1.013575 227.3432 180.9505
+#> 1 (Intercept) 1.002738 314.7001 259.9014
+#> 2           x 1.001507 368.8324 331.9768
 
 # deterministic fit -> PSIS approximation reliability
 smc <- tulpa(y ~ x, data = df, family = "poisson", mode = "smc")

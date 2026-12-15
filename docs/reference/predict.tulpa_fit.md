@@ -72,6 +72,11 @@ and
 [`posterior_predict()`](https://gillescolling.com/tulpa/reference/posterior_predict.md)
 return at the same `newdata`.
 
+For a `factors =` fit, predictions at the training rows average the
+linear predictor over paired draws of coefficients, loadings and scores.
+At `newdata` or with `include_field = FALSE`, predictions use the fixed
+effects for each response level.
+
 A spatially or temporally varying coefficient
 ([`spatial_svc()`](https://gillescolling.com/tulpa/reference/spatial_svc.md),
 [`temporal_tvc()`](https://gillescolling.com/tulpa/reference/temporal_tvc.md))
@@ -93,28 +98,33 @@ quantiles.
 A
 [`tulpa_nested_laplace_joint()`](https://gillescolling.com/tulpa/reference/tulpa_nested_laplace_joint.md)
 fit (no model formula) is predicted for one response `arm` at `newdata`,
-a list: `X` is the arm's design at the new rows, with the columns of the
-arm's fitted `X` in their order, and each latent term reaching the arm
-is placed by the entry it needs – `index`, each row's unit (areal unit,
-time, group, location) per block, a list of integer vectors by block
-position, by `b<k>` or by the block's `name`; `coords`, the rows'
-coordinates, for an `hsgp` block given by its coordinates (a basis
-builder: `coords`, `m`, `c`), whose basis is rebuilt there on the fitted
-domain; `basis` for an `hsgp` block given by its basis; `weight` for a
-block's per-row design weight (`svc_weight`, or one per field for
-`field_weight`); `projector` for a projected block; `re_idx`, each row's
-group for the arm's random intercepts (`NA` for a group the fit did not
-see, whose effect is drawn from its `sigma_re`); and `offset`. Each
-block enters at its amplitude on the arm – a copy arm's `alpha` times
-the field SD, a `field_coef`, an `iid` block's SD – as the fit's own
-linear predictor takes it. Within each outer-grid cell the linear
-predictor is Gaussian, with the cell's mode and covariance (read off the
-cell's precision, which the fit keeps by default when it carries a
-latent term, `control$store_Q`); the prediction is the weighted mixture
-of those Gaussians over the cells, so `lower` / `upper` are the
-mixture's quantiles. A fit with `store_Q = FALSE` reports the
+a list: `X` is the arm's design at the new rows. Fully named designs
+align by column name. Otherwise supply columns in fitted order. Each
+latent term reaching the arm is placed by the entry it needs – `index`,
+each row's unit (areal unit, time, group, location) per block, a list of
+integer vectors by block position, by `b<k>` or by the block's `name`;
+`coords`, the rows' coordinates, for an `hsgp` block given by its
+coordinates (a basis builder: `coords`, `m`, `c`), whose basis is
+rebuilt there on the fitted domain; `basis` for an `hsgp` block given by
+its basis; `weight` for a block's per-row design weight (`svc_weight`,
+or one per field for `field_weight`); `projector` for a projected block;
+`re_idx`, each row's group for the arm's random intercepts (`NA` for a
+group the fit did not see, whose effect is drawn from its `sigma_re`);
+and `offset`. Each block enters at its amplitude on the arm – a copy
+arm's `alpha` times the field SD, a `field_coef`, an `iid` block's SD –
+as the fit's own linear predictor takes it. Within each outer-grid cell
+the linear predictor is Gaussian, with the cell's mode and covariance
+(read off the cell's precision, which the fit keeps by default when it
+carries a latent term, `control$store_Q`); the prediction is the
+weighted mixture of those Gaussians over the cells, so `lower` / `upper`
+are the mixture's quantiles. A fit with `store_Q = FALSE` reports the
 uncertainty only for rows that load on the fixed effects and
-basis-builder blocks alone.
+basis-builder blocks alone. On the count arm of a zero-inflated joint
+fit (`cell_coupling = "zero_inflated"`, the zero arm second) the
+`"response"` scale is the mixture mean `(1 - pi) E[y | eta]`, with
+`newdata$X_zi` the zero arm's design at the same rows; its bounds are
+quantiles over pinned joint draws of the two predictors within each
+cell.
 
 ## Usage
 
@@ -148,12 +158,18 @@ predict(
 
 - type:
 
-  `"link"` (linear predictor) or `"response"` (mean scale, `E[y]`). For
-  a binomial fit the `"response"` scale here is the per-trial success
-  probability `g^{-1}(eta)` (there is no `n_trials` at `newdata`); this
-  differs from [`fitted()`](https://rdrr.io/r/stats/fitted.values.html),
-  which returns the trial-scaled expected count at the training design.
-  On a zero-inflated fit (`ziformula`) the `"link"` scale is the count
+  `"link"` (linear predictor) or `"response"` (mean scale: the family
+  mean `E[y | eta]` at the point linear predictor `fit` reports, so a
+  new group's row reads it at the group's prior mean of zero rather than
+  averaging the mean over the group's spread, as lme4 does; the
+  replicates of
+  [`posterior_predict()`](https://gillescolling.com/tulpa/reference/posterior_predict.md)
+  carry that spread). For a binomial fit the `"response"` scale here is
+  the per-trial success probability `g^{-1}(eta)` (there is no
+  `n_trials` at `newdata`); this differs from
+  [`fitted()`](https://rdrr.io/r/stats/fitted.values.html), which
+  returns the trial-scaled expected count at the training design. On a
+  zero-inflated fit (`ziformula`) the `"link"` scale is the count
   predictor and the `"response"` scale is the mixture mean
   `(1 - pi) E[y | eta]`, `pi = plogis(X_zi beta_zi)`, with the
   zero-inflation design rebuilt from the fit's `ziformula` at `newdata`.

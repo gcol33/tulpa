@@ -150,15 +150,15 @@ round(rbind(unrestricted = slope_row(fit_u),
             restricted   = slope_row(fit_r),
             nonspatial   = slope_row(fit_0)), 3)
 #>              estimate std.error 2.5 % 97.5 %
-#> unrestricted    1.508     0.084 1.364  1.694
-#> restricted      1.667     0.055 1.585  1.799
+#> unrestricted    1.528     0.085 1.363  1.694
+#> restricted      1.690     0.055 1.583  1.800
 #> nonspatial      1.541     0.040 1.462  1.619
 ```
 
 None of the three intervals contains the conditional slope of 1. The
-restricted estimate, 1.667, lands on the marginal slope of 1.672. The
+restricted estimate, 1.690, lands near the marginal slope of 1.672. The
 non-spatial estimate, 1.541, is lower, and its interval stops short of
-the marginal slope on this seed. The unrestricted estimate, 1.508, lies
+the marginal slope on this seed. The unrestricted estimate, 1.528, lies
 between the two truths: the field took part of the shared variation and
 the slope took the rest.
 
@@ -245,8 +245,8 @@ err <- function(res) {
 }
 round(err(areal), 3)
 #>                nonspatial restricted unrestricted
-#> to_conditional      0.602      0.652        0.520
-#> to_marginal         0.076      0.030        0.127
+#> to_conditional      0.602      0.672        0.539
+#> to_marginal         0.076      0.039        0.108
 ```
 
 The coverage of each truth by each fit’s interval, as the share of the
@@ -266,10 +266,10 @@ covers(areal)
 #> marginal           0.5          1         0.75
 ```
 
-The restricted estimates are closest to the marginal slope, 0.030 on
+The restricted estimates are closest to the marginal slope, 0.039 on
 average, and their intervals contain it on all four seeds. The
 non-spatial estimates are 0.076 from it and cover it on two seeds, the
-unrestricted ones 0.127 and three seeds. No interval contains the
+unrestricted ones 0.108 and three seeds. No interval contains the
 conditional slope. Four seeds give coverage in steps of 0.25, enough to
 show which truth each interval sits around and too few to measure a
 coverage rate.
@@ -339,8 +339,8 @@ as a tick](spatial-confounding_files/figure-html/plot-points-1.png)
 
 round(err(points), 3)
 #>                nonspatial restricted unrestricted
-#> to_conditional      0.732      0.745        0.651
-#> to_marginal         0.048      0.056        0.067
+#> to_conditional      0.732      0.771        0.676
+#> to_marginal         0.048      0.072        0.041
 covers(points)
 #>             nonspatial restricted unrestricted
 #> conditional          0          0            0
@@ -348,10 +348,11 @@ covers(points)
 ```
 
 On the continuous field the restricted and non-spatial estimates are
-0.056 and 0.048 from the marginal slope on average, the unrestricted
-ones 0.067. Every interval contains the marginal slope and none the
+0.072 and 0.048 from the marginal slope on average, the unrestricted
+ones 0.041. Every interval contains the marginal slope and none the
 conditional one, so here the unrestricted fit is pulled toward the
-marginal slope as well, only less far.
+marginal slope as well, and over these four seeds its estimates sit
+closest to it.
 
 ## Reading an RSR interval
 
@@ -378,12 +379,12 @@ round(rbind(
   points = width_of(points, "restricted") / width_of(points, "nonspatial")),
   2)
 #>        [,1] [,2] [,3] [,4]
-#> areal  1.36 1.22 1.17 1.08
-#> points 1.10 1.04 1.04 1.05
+#> areal  1.38 1.23 1.18 1.08
+#> points 1.13 1.05 1.07 1.06
 ```
 
-The restricted interval is wider on every seed, by 8 to 36% on the
-lattice and by 4 to 10% on the NNGP field.
+The restricted interval is wider on every seed, by 8 to 38% on the
+lattice and by 5 to 13% on the NNGP field.
 
 ## When not to use RSR
 

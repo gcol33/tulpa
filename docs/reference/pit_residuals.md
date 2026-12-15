@@ -1,8 +1,8 @@
 # PIT (probability integral transform) residuals
 
 For each observation, computes the quantile of the observed value within
-the posterior predictive distribution. If the model is correct, PIT
-residuals follow Uniform(0, 1).
+the posterior predictive distribution. When the observation and its
+simulated replicates are exchangeable, the randomized rank is uniform.
 
 ## Usage
 
@@ -43,9 +43,8 @@ Numeric vector of length n_obs with values in `[0, 1]`
 
 ## Details
 
-For integer-valued responses, a randomisation step avoids discrete
-artefacts: the residual is drawn uniformly between P(sim \< obs) and
-P(sim \<= obs).
+With S replicates, L below the observation and E tied with it, the
+residual is drawn uniformly between L/(S+1) and (L+E+1)/(S+1).
 
 On a tulpa fit the replicates are the posterior predictive ones of
 [`simulate.tulpa_fit()`](https://gillescolling.com/tulpa/reference/simulate.tulpa_fit.md),
@@ -66,7 +65,7 @@ sims <- matrix(rpois(30 * 100, 3), nrow = 30)
 r <- pit_residuals(sims, observed = y)
 summary(r)
 #>    Min. 1st Qu.  Median    Mean 3rd Qu.    Max. 
-#> 0.04201 0.28068 0.45159 0.50626 0.71116 0.99745 
+#> 0.04991 0.28046 0.45160 0.50611 0.70964 0.99495 
 # \donttest{
 # From a fitted model with a simulate() method:
 set.seed(1)
@@ -74,6 +73,6 @@ d <- data.frame(x = rnorm(80))
 d$y <- rpois(80, exp(0.3 + 0.5 * d$x))
 fit <- tulpa(y ~ x, data = d, family = "poisson", mode = "laplace")
 head(pit_residuals(fit, nsim = 50))
-#> [1] 0.02656494 0.92452768 0.56489120 0.72762588 0.81118118 0.52185790
+#> [1] 0.02767181 0.91441527 0.56391853 0.72114071 0.79964278 0.51735774
 # }
 ```

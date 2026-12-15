@@ -2,6 +2,1221 @@
 
 ## tulpa 0.8.0
 
+- Inline fields use the specified offsets, weights and priors. Spatial
+  and temporal terms can share a fit. Grouped temporal priors retain
+  each series.
+
+- Joint models apply field coefficients to coupled covariance blocks.
+  Integration weights include the widths of unequal dispersion cells.
+
+- Diagnostics preserve grid placement and the fraction of samples used
+  for automatic tail fits across precision rounds.
+
+- Narrow Gaussian intervals, extreme link derivatives and count
+  probability limits use numerically stable expressions.
+
+- Grid predictions share one latent draw across rows and response arms.
+  The `marginal_only` attribute identifies quantities with only row
+  marginals.
+
+- The joint integrator sizes covariance grids before expanding them.
+  Large designs use fractional factorial points and axial sections.
+
+- [`tulpa_em_mc()`](https://gillescolling.com/tulpa/reference/tulpa_em_mc.md)
+  maximizes the average complete-data log likelihood with one copy of
+  the prior. Individual fits describe Monte Carlo variation.
+
+- Posterior calibration checks signed row indices in the declared
+  response field. Equal response values retain separate identities.
+
+- Tweedie densities use centered Poisson-gamma terms for large event
+  counts and follow both tails to the log-weight cutoff.
+
+- Latent-factor predictions at the training rows use paired coefficient,
+  loading and score draws. Each draw has nonnegative diagonal loadings.
+  Models without an intercept retain estimable constant columns.
+
+- HSGP fields honour Matern smoothness when the covariance family is
+  omitted. Coordinate formulas require column names. SPDE specifications
+  validate their projection matrices and mesh arguments.
+
+- Nearest-neighbour Gaussian processes use the distance relative to the
+  range even at small coordinate scales. The centered variance gradient
+  includes the effect of the diagonal nugget on the conditional mean.
+
+- Predictions that omit random effects accept data without the omitted
+  grouping columns.
+  [`glance()`](https://generics.r-lib.org/reference/glance.html) reports
+  one row across chains.
+
+- Tweedie densities support event counts above the signed integer limit.
+
+- EM fits align named design columns across iterations and imputations.
+  Nested EM blocks use their own fixed-effect priors and observation
+  offsets.
+
+- Joint models validate axis offsets and multivariate field weights
+  before fitting. Covariance grids check the matrix row limit before
+  allocation.
+
+- Random-effect quadrature supports models with no fixed coefficients.
+  Simulation checks that named posterior draws are paired across
+  processes.
+
+- Simulation-based calibration checks every pooled replicate, rejects
+  duplicate labels and computes bands for small samples. The deviation
+  plot shows both sides of each empirical distribution jump.
+
+- A copy spec’s `alpha_n` also sets the resolution of a copy axis that
+  the placement pass moves. The moved axis had taken the default node
+  count.
+
+- Crossed and nested groups are labelled `a:b` (they were `a.b`), so
+  groups whose levels contain a period stay distinct. Formulas evaluate
+  the response once and honour an explicit intercept after `0` in a
+  random slope. A zero-inflation predictor with a logical column can
+  predict a single row.
+
+- Joint fits retain one random effect per grid cell even for a single
+  group. Automatic residual variance grids exclude zero-weight
+  observations and start at unit variance with fewer than two usable
+  observations. Areal standard deviation grids require positive finite
+  numbers.
+
+- Predictions from beta and SPDE NUTS fits read dispersion from the
+  corresponding posterior draw, including fits saved without
+  `phi_draws`.
+  [`VarCorr()`](https://gillescolling.com/tulpa/reference/VarCorr.md)
+  reports the posterior mean residual standard deviation for these
+  Gaussian fits.
+
+- [`moran_i()`](https://gillescolling.com/tulpa/reference/moran_i.md)
+  computes the randomisation variance with centred weights. This
+  preserves small variances when distances are nearly equal.
+
+- `TULPA_ABI_VERSION` is 66: `ModelData` carries `id_domain`, so a cache
+  keyed on a model’s id cannot read another DLL’s model. Consumer
+  packages need a reinstall. A model-supplied likelihood on a
+  nested-Laplace arm is checked: a missing callback (which crashed R),
+  more than one linear predictor or an ABI mismatch is a named error.
+  Every Cholesky factor a device backend returns is verified as
+  `L L' = A` before use, and a failed batch leaves its input unchanged.
+  C-callable result structs start with null buffers, the cell-coupling
+  registrar and `omp_max_threads` getters check the ABI, and the C-ABI
+  shims raise their R error after the C++ exception is released.
+
+- [`tulpa_re_aghq()`](https://gillescolling.com/tulpa/reference/tulpa_re_aghq.md)
+  no longer crashes R when `theta0` does not fit a native oracle’s
+  layout; `theta0` and `Sigma0` are checked against `re_terms` there and
+  in
+  [`tulpa_re_em()`](https://gillescolling.com/tulpa/reference/tulpa_re_em.md).
+  [`tulpa_re_cov_gibbs()`](https://gillescolling.com/tulpa/reference/tulpa_re_cov_gibbs.md)
+  with a flat fixed-effect prior (`sd = Inf`) samples beta, which had
+  stayed at its pilot value with `log_prob = -Inf`; `prior_df` and
+  `prior_scale` are checked first.
+  [`imh_laplace()`](https://gillescolling.com/tulpa/reference/imh_laplace.md)
+  refuses an `init` whose length is not `length(mode)`.
+  [`tulpa_em_laplace()`](https://gillescolling.com/tulpa/reference/tulpa_em_laplace.md)
+  checks `max_iter`, `tol`, `n_imputations` and `n_louis`, refusing
+  fractional counts, and reports multiple-imputation progress through
+  [`message()`](https://rdrr.io/r/base/message.html).
+  [`rubins_pool()`](https://gillescolling.com/tulpa/reference/rubins_pool.md)
+  returns Rubin’s degrees of freedom `df`.
+  [`agq_fit()`](https://gillescolling.com/tulpa/reference/agq_fit.md)
+  takes a factor `group` with the default `n_groups`.
+
+- [`tulpa_gibbs()`](https://gillescolling.com/tulpa/reference/tulpa_gibbs.md)
+  scales a bare `bym2` spec as
+  [`tulpa()`](https://gillescolling.com/tulpa/reference/tulpa.md) does
+  (the kernel had received `scale_factor = 1`), and the NNGP and
+  restricted-NNGP Gibbs routes use the `sigma2_prior_U` /
+  `sigma2_prior_alpha` set in
+  [`spatial_gp()`](https://gillescolling.com/tulpa/reference/spatial_gp.md).
+  The negative-binomial Gibbs kernels check the dispersion prior and
+  `r_init`; the binomial kernels refuse a success count outside `[0, n]`
+  and a non-positive BYM2 `scale_factor`; the temporal kernel refuses a
+  seasonal period of 1 and an RW1 trend over fewer than two time points.
+
+- A latent-factor fit reaches the score-marginal mode when the data
+  barely inform a factor, where the search could run off to loadings of
+  10 to 35 with `converged = FALSE` or fail to factor a cell.
+  Sigma-scale factor scores on the sampler path carry a proper prior on
+  their level; the posterior was improper along it. `tulpa(factors =)`
+  warns when a dispersion family’s `phi` is held at 1.
+
+- SBC draws one randomizing uniform per scored entry of a seed, refuses
+  a truth that is not one finite number, and the proper-prior guard
+  reuses the fit of simulation 1.
+  [`?sbc_predictive`](https://gillescolling.com/tulpa/reference/sbc_predictive.md)
+  states that chain draws are thinned before rank SBC.
+
+- Predictions at new rows from a nested-Laplace fit with random effects
+  and no field draw the fixed and group effects jointly from each cell’s
+  posterior; the group effects had been held at their point values, so
+  intervals and `se.fit` were too narrow. A new group in a fit with
+  several random-effect terms is drawn at each cell’s SDs. A dispersion
+  integrated by `phi_grid` enters
+  [`fitted()`](https://rdrr.io/r/stats/fitted.values.html),
+  [`residuals()`](https://rdrr.io/r/stats/residuals.html) and
+  `predict(type = "response")` at its posterior mean (a lognormal mean
+  had used the parse-time `phi = 1`).
+  [`posterior_predict()`](https://gillescolling.com/tulpa/reference/posterior_predict.md)
+  on a Gibbs or sampler field fit reads its sampled dispersion at the
+  same draw as the linear predictor, and
+  [`pp_check()`](https://gillescolling.com/tulpa/reference/pp_check.md)
+  works on one-arm joint fits.
+  [`?predict.tulpa_fit`](https://gillescolling.com/tulpa/reference/predict.tulpa_fit.md)
+  states that `type = "response"` is `E[y | eta]` at the point linear
+  predictor.
+
+- [`tgmrf_cpp()`](https://gillescolling.com/tulpa/reference/tgmrf_cpp.md)
+  recompiles when any header under tulpa’s `include/tulpa/` changes. The
+  compile cache was keyed on `model_data.h` and `tgmrf.h` alone, so
+  after an edit to a header they include (the AD arena, the data headers
+  behind `ModelData`) a cached DLL built against the old header was
+  loaded.
+
+- A [`tgmrf()`](https://gillescolling.com/tulpa/reference/tgmrf.md) or
+  [`tgmrf_cpp()`](https://gillescolling.com/tulpa/reference/tgmrf_cpp.md)
+  block’s mean `mu(theta)` reaches the nested-Laplace solves. The grid,
+  [`tulpa_tgmrf()`](https://gillescolling.com/tulpa/reference/tulpa_tgmrf.md)
+  in every mode and the conditional fits had read the block as
+  zero-mean, so a block with a mean returned the log marginals, the
+  `theta` posterior and the fixed effects of the model without one. The
+  latent coordinates that
+  [`latent_effects()`](https://gillescolling.com/tulpa/reference/latent_effects.md),
+  fitted values and the linear predictor report are the field with its
+  mean ([\#1305](https://github.com/gcol33/tulpa/issues/1305)).
+
+- NUTS takes a new top-level subtree with probability
+  `min(1, w_new / w_old)`, biased progressive sampling, in place of the
+  uniform rule `w_new / (w_old + w_new)` it shares with the merges
+  inside a subtree. Both leave the posterior invariant; the biased rule
+  moves the draw away from the starting point more often. On a binomial
+  regression with eight coefficients, averaged over six seeds, the mean
+  effective sample size of 2000 draws went from 1235 to 2651
+  ([\#1306](https://github.com/gcol33/tulpa/issues/1306)).
+
+- A `.` on the right-hand side of a
+  [`tulpa()`](https://gillescolling.com/tulpa/reference/tulpa.md)
+  formula expands to the data columns, as in
+  [`lm()`](https://rdrr.io/r/stats/lm.html): `y ~ .`,
+  `y ~ . - z + (1 | g)`. The response, the grouping factors of
+  random-effect terms, the columns named inside `s()`,
+  [`spatial()`](https://gillescolling.com/tulpa/reference/spatial.md),
+  [`temporal()`](https://gillescolling.com/tulpa/reference/temporal.md),
+  [`latent()`](https://gillescolling.com/tulpa/reference/latent.md) and
+  [`offset()`](https://rdrr.io/r/stats/offset.html) terms and the
+  coordinate, time and grouping columns of a `spatial =`, `temporal =`
+  or `spatiotemporal =` spec are left out. A column that another
+  fixed-effect term or a random slope names stays in: `y ~ . + I(x^2)`
+  keeps the linear `x`, and `y ~ . + (1 + x | g)` keeps the fixed effect
+  of `x`. A `.` inside a random-effect term is refused.
+
+- A nested-Laplace checkpoint is refused when the offset, the
+  fixed-effect prior, a conditioned dispersion or a conditioned
+  random-effect SD has changed since it was written. The fingerprint
+  covered the response, the design and the field, so a resume after one
+  of those changes reused the earlier cells: with an offset added to the
+  checkpoint article’s model the resumed coefficients were 0.20 away
+  from a fresh fit.
+
+- The fixed-effect precision `H_beta` of a conditional spatial-field
+  Laplace fit (SPDE, NNGP, HSGP, ICAR / CAR, proper CAR, BYM2), and so
+  [`vcov()`](https://rdrr.io/r/stats/vcov.html),
+  [`confint()`](https://rdrr.io/r/stats/confint.html) and
+  [`summary()`](https://rdrr.io/r/base/summary.html) on it, carries the
+  fixed-effect prior the mode was solved under, as the non-spatial
+  path’s does. It held the likelihood and field terms only: on a
+  gaussian SPDE fit with `beta_prior = list(sd = c(0.4, 0.05))` the
+  reported slope SD was 0.066 against the exact posterior SD 0.040.
+
+- A resumed nested-Laplace fit re-solves a cell its checkpoint holds
+  without the payload the call asks for (the per-row predictive
+  variance, the stored precision, the skew probe, the subspace debias,
+  the corrected integrated Laplace). A fit checkpointed with
+  `control$fitted_var = FALSE` and resumed with it on returned no
+  `fitted_eta_var`. The SPDE grid’s checkpoint also separates two
+  fixed-effect priors.
+
+- `mode = "gibbs"` with `family = "neg_binomial_2"` reports the size it
+  samples: `fit$phi` is its posterior mean, `fit$phi_estimated` is
+  `TRUE`, and
+  [`posterior_predict()`](https://gillescolling.com/tulpa/reference/posterior_predict.md),
+  WAIC / LOO and
+  [`tulpa_kfold()`](https://gillescolling.com/tulpa/reference/tulpa_kfold.md)
+  read it draw by draw. They had read `phi = 1` (replicate variance 7.7
+  against 4.7 in the data at a true size of 3), and the fit warned that
+  it conditioned on 1. A supplied `phi` is refused there, where it was
+  ignored.
+
+- [`tulpa()`](https://gillescolling.com/tulpa/reference/tulpa.md)
+  refuses a proper CAR field on an adjacency with an isolated unit on
+  every backend. The sampler modes already did; `mode = "laplace"`
+  returned coefficients of exactly 0 after a mode-find of 0 iterations,
+  and the nested-Laplace modes a fit whose every grid cell was
+  non-finite.
+
+- A fit that integrates its group effects out (`mode = "agq"`,
+  `control$re_cov = "aghq"`) refuses the conditional linear predictor at
+  the training rows as it does at new data.
+  [`posterior_predict()`](https://gillescolling.com/tulpa/reference/posterior_predict.md),
+  [`posterior_linpred()`](https://gillescolling.com/tulpa/reference/posterior_linpred.md)
+  and the criteria built on them
+  ([`dic()`](https://gillescolling.com/tulpa/reference/criteria_doors.md),
+  [`cpo()`](https://gillescolling.com/tulpa/reference/criteria_doors.md),
+  [`loo::waic()`](https://mc-stan.org/loo/reference/waic.html),
+  [`loo::loo()`](https://mc-stan.org/loo/reference/loo.html)) had
+  dropped the group effects with a message and scored the fixed effects
+  alone: on a Poisson random-intercept model the WAIC read 1186 where
+  the conditional fits read 843. `re_form = NA` gives the population
+  level;
+  [`compare_models()`](https://gillescolling.com/tulpa/reference/compare_models.md)
+  reports an `NA` row for such a fit.
+
+- A `-` term in a random-effect specification removes the slope:
+  `(1 + x - z | g)` is `(1 + x | g)`. It had been stored as a slope
+  named `-z`.
+
+- [`glance()`](https://generics.r-lib.org/reference/glance.html) on a
+  multi-chain sampler fit reports the draws of all chains in
+  `n_samples`.
+
+- [`tulpa_simulate()`](https://gillescolling.com/tulpa/reference/tulpa_simulate.md)
+  and
+  [`prior_predict()`](https://gillescolling.com/tulpa/reference/prior_predict.md)
+  take a `theta` list without `u` for a model with no random-effect
+  term.
+
+- [`moran_i()`](https://gillescolling.com/tulpa/reference/moran_i.md)
+  refuses fewer than four observations, where the variance of the
+  statistic is undefined and the p-value was `NaN`.
+
+- An `s()` term whose covariate has at most `k` distinct values uses
+  them as its nodes only when they are equally spaced, which the random
+  walk assumes; otherwise the covariate is binned onto `k` equally
+  spaced nodes. At new data the covariate expression is evaluated in the
+  environment of the fit’s formula.
+
+- The PIT kernels behind
+  [`tulpa_pit()`](https://gillescolling.com/tulpa/reference/tulpa_pit.md)
+  refuse predictive-CDF matrices whose dimensions differ from the draws
+  they are read by.
+
+- [`?tulpa`](https://gillescolling.com/tulpa/reference/tulpa.md) lists
+  the accepted spellings of `family` and the accepted lengths of
+  `n_trials`.
+
+- Grouping terms join their columns by label. `(1 | a/b/c)` expands to
+  `a`, `a:b` and `a:b:c`, and `(1 | a:b)` is the crossing of the two
+  columns, for numeric identifiers as for factors. A `/` or `:` over
+  anything but column names is refused, and a grouping expression has to
+  give one value per row.
+
+- `family = "tweedie"` refuses a negative response.
+
+- `smooth_effects(term =)` names the requested term when the fit has no
+  such smooth.
+
+- [`tulpa()`](https://gillescolling.com/tulpa/reference/tulpa.md) fits
+  with a temporal or smooth field print no grid progress unless
+  `control$progress` asks for it, as the other nested routes do. A
+  progress option set for the calling scope reaches every nested route.
+
+- [`select_main_params()`](https://gillescolling.com/tulpa/reference/select_main_params.md)
+  drops the per-group random-effect draws of a sampler fit (`re[t1.g3]`,
+  `re[t1.g3.c2]`).
+
+- [`post_hoc_lm()`](https://gillescolling.com/tulpa/reference/post_hoc_lm.md)
+  places each bootstrap refit’s coefficients by name, so a resample that
+  loses a factor level or a model with an aliased coefficient keeps its
+  intervals on the right terms. `probs` has to be two increasing
+  probabilities.
+
+- [`glance()`](https://generics.r-lib.org/reference/glance.html) reports
+  `converged` over the grid cells that carry posterior weight.
+
+- [`vcov()`](https://rdrr.io/r/stats/vcov.html) on a fit whose fixed
+  effects are a mixture over grid cells has the variances
+  [`summary()`](https://rdrr.io/r/base/summary.html) reports on its
+  diagonal.
+
+- A stated outer-axis edge that coincides with the bound of the axis’s
+  domain is kept at the bound in the quadrature measure.
+
+- Gibbs, elliptical slice and stochastic-gradient samplers retain the
+  first post-warmup draw even when the thinning interval approaches R’s
+  integer limit.
+
+- Fixed-effect standard errors for nearest-neighbour Gaussian process
+  fits use the same field precision as the fitted model. The default
+  covariance for a manually specified nested NNGP block and for
+  [`fit_st_nested()`](https://gillescolling.com/tulpa/reference/fit_st_nested.md)
+  with an NNGP field is the documented Matern 5/2.
+
+- Temporal field predictions draw a joint path across requested times.
+  Repeated times in one group share a field value. Continuous-time
+  Gaussian process forecasts accept new dates and timestamps in the
+  fitted units.
+
+- Nearest-neighbour spatial predictions share a field draw across rows
+  at the same new site. Spatially varying coefficients use the available
+  neighbours at small site counts and report the fitted covariance
+  kernel.
+
+- Spatial specifications check neighbour counts, multiscale range bounds
+  and varying-coefficient column indices before constructing the field.
+
+- Outer grids preserve custom parameter and response names that coincide
+  with arguments of
+  [`expand.grid()`](https://rdrr.io/r/base/expand.grid.html). Joint fits
+  and kernel requests share the same Cartesian grid for models with zero
+  or more latent blocks. Joint fits apply `max_grid_cells` before
+  allocating the crossed block indices.
+
+- Masked raster adjacency preserves the original cell numbers and
+  spacing, including when only one cell remains. Lattice construction
+  matches numeric coordinate pairs and collects edges once per stencil
+  offset.
+
+- Custom Gaussian Markov random fields check the precision entries and
+  mean for finite values at registration in both R and C++ models. Graph
+  coverage checks use sparse storage and require a known nonzero edge
+  for each stored precision entry.
+
+- Joint outer grids refine each axis on its declared domain.
+  [`tgmrf()`](https://gillescolling.com/tulpa/reference/tgmrf.md) and
+  [`tgmrf_cpp()`](https://gillescolling.com/tulpa/reference/tgmrf_cpp.md)
+  accept a named `theta_domain` vector for custom parameters.
+
+- Two-scale nearest-neighbour Gaussian process fits integrate the two
+  field variances and correlation lengths with adaptive sparse
+  quadrature when all four axes are free. Placement reuses its pilot
+  grid, and field predictions start each sampled cell at its fitted
+  latent mode.
+
+- Threaded joint Laplace fits reuse worker-local buffers for latent mean
+  shifts and factor tilts, keeping R allocation on the calling thread.
+
+- Multi-scale spatial fits extract per-location variances in batches and
+  reuse the nearest-neighbour Hessian layout across Newton iterations.
+
+- [`spatial_bym2()`](https://gillescolling.com/tulpa/reference/spatial_bym2.md)
+  computes exact component scales from sparse Cholesky factors,
+  including on weighted graphs and graphs with islands.
+
+- [`adjacency()`](https://gillescolling.com/tulpa/reference/adjacency.md)
+  preserves fractional cell identifiers as matrix labels, returns a
+  numeric sparse matrix for edgeless graphs, and rejects fractional
+  neighbourhood orders and offsets.
+
+- [`tulpa_bar_field_replicate()`](https://gillescolling.com/tulpa/reference/tulpa_bar_field_replicate.md)
+  rejects fractional node indices before assigning observations to graph
+  replicas.
+
+- Spatial graph validation and intrinsic fields share a sparse
+  connected-component traversal, including for disconnected graphs and
+  isolated nodes.
+
+- Areal field setup keeps replicated graphs sparse. Gibbs neighbour
+  lists and Laplace row indices omit self-loops and stored zeros
+  consistently.
+
+- Multinomial Laplace covariance and evidence use the returned
+  coefficients. Multinomial pointwise log scores remain finite for
+  classes whose probabilities underflow.
+
+- Refit cross-validation supports ordinal and multinomial regressions
+  and applies the fitted likelihood’s missing-response mask to held-out
+  rows. Refits preserve the fitted formulas and family and check that
+  subsetting the training data preserves the response values, trial
+  counts and bounds.
+
+- Callback hyperparameter grids preserve declared atoms and slab
+  measures on CCD requests. Repeated levels count once, and the CCD path
+  avoids allocating the Cartesian grid. Named coefficients and
+  covariance axes align across cells. Signed grids keep their cell
+  widths when an axis label suggests a log transform.
+
+- Grid-mixture draws carry their independent-draw provenance. CCD fits
+  retain per-cell and per-draw log priors, and grid summaries preserve
+  small spreads around large hyperparameter values.
+
+- Importance quadrature handles a single node per scramble and a
+  placement grid concentrated at one node. Importance corrections
+  normalize particle weights before computing effective sample size and
+  retain zero-weight proposals in the relative effective sample size
+  denominator. Randomized quasi-Monte Carlo corrections use the
+  requested particle count even when the count does not divide evenly
+  across shifts.
+
+- MALA uses the requested step size throughout a run with zero warmup
+  and uses the final adapted step for every retained transition after
+  warmup.
+
+- Direct Laplace fits honor one-dimensional random-effect covariances.
+  Spatial Laplace reports unsupported slopes or extra terms. Joint and
+  space-time fitters check group, cell and field indices before
+  conversion.
+
+- Missing responses masked by a nested fit contribute zero to its
+  pointwise log likelihood. The beta precision search evaluates its
+  stated initial value.
+
+- The double and autodiff spatially varying coefficient likelihoods
+  share the same nearest-neighbor conditional density implementation.
+
+- Direct joint fits score observation weights and grouped beta responses
+  in pointwise log likelihoods. Model comparison checks the observations
+  on each arm, including censoring bounds. Joint binomial arms validate
+  trial counts before integer conversion.
+
+- Pointwise scores with integrated dispersion are reproducible. DIC uses
+  the mean dispersion of the same draws as its mean linear predictor.
+
+- Simulated PIT residuals randomize over the finite-sample rank,
+  including the observation itself. Empirical and discrete CRPS use the
+  same CDF integral, preserving the score when observations and draws
+  shift together.
+
+- Predictive counts from zero-truncated families retain the upper tail
+  when positive counts are rare. Poisson response means and lognormal
+  response variances retain small positive values.
+
+- Posterior grid and Gaussian-mixture summaries retain small standard
+  deviations around large coefficient values. Temporal grid summaries
+  also handle a single supported node.
+
+- GP and spatially varying coefficient fields distinguish locations at
+  full coordinate precision. Multiscale GP spacing uses coordinate
+  differences.
+
+- Skew-normal CDFs and quantiles retain accuracy in the short tail and
+  near the limiting shape. Bridge sampling uses the shared log-sum
+  calculation.
+
+- Temporal AR and custom GMRF blocks reject fractional indices. Compiled
+  GMRF means must be registered in C++, and process-specific space-time
+  interactions are rejected at construction. The CAR precision
+  constructor validates its adjacency and keeps sparse inputs sparse.
+
+- The binomial Polya-Gamma samplers share one update of the chain state.
+
+- [`tulpa_gaussian()`](https://gillescolling.com/tulpa/reference/tulpa_gaussian.md)
+  fits formula offsets and retains the design and sampled residual
+  variances for prediction, scoring, and
+  [`VarCorr()`](https://gillescolling.com/tulpa/reference/VarCorr.md).
+
+- EP accounts for zero-design rows in the marginal likelihood and checks
+  both Gaussian site parameters for convergence.
+
+- Stored pointwise log likelihoods respect `ndraws`. PSIS-LOO relative
+  efficiencies remain computable at extreme log densities, and
+  power-scaling uses the selected posterior rows for the hyperparameter
+  prior.
+
+- Formula simulations include offsets. Simulations from a formula fit
+  reuse its training design for transformed predictors and random
+  slopes. [`simulate()`](https://rdrr.io/r/stats/simulate.html) returns
+  the requested number of replicates even when it exceeds the number of
+  stored posterior draws.
+
+- Nested posterior draws sample grid cells independently for each row.
+  Named joint prediction designs match fitted columns by name, and
+  variograms include pairs exactly at the requested maximum distance.
+
+- No-intercept random slopes for factors include the reference level.
+  Offsets inside random-effect terms and zero-inflation formulas raise
+  an error.
+
+- Refit cross-validation checks the supplied data against the fitted
+  rows. Model comparison and averaging reject ambiguous model names.
+
+- Truncated Gaussian predictions retain variation in extreme tails.
+
+- Gibbs uses exact integer Polya-Gamma draws at every trial count. The
+  NB2 updates integrate a beta-prime auxiliary variable for fractional
+  dispersion.
+  [`tulpa_rpg()`](https://gillescolling.com/tulpa/reference/tulpa_rpg.md)
+  validates shapes before coercion.
+
+- Inverse-Gaussian posterior prediction preserves positive support at
+  large means.
+
+- Binomial and Poisson scoring retains rare-event log probabilities,
+  binomial denominators are checked before coercion, and model averaging
+  aligns class probabilities by response label.
+
+- Formula predictions reuse the fitted transformations, factor levels
+  and contrasts. Categorical fits report unsupported model arguments.
+
+- Corrected ordinal and bridge log evidence, bounded-target Pathfinder
+  ELBOs, and pointwise scores for weighted fits and sampled dispersion.
+  SPDE NUTS predictions project each draw’s mesh field together with its
+  coefficients.
+
+- Model comparison checks observation alignment. Refit cross-validation
+  accepts two-column binomial responses and refits infinite Pareto-k
+  cases.
+
+- The second placement attempt on a copy block’s field SD engages the
+  engine’s PC prior on that block alone. It used to replace the
+  door-level `prior_sigma` on every block, so a `prior_sigma` stated on
+  any other block called it off for the copy block too. Now the
+  escalation writes a per-block door spec: the copy block takes the
+  engine prior unless its own prior is stated, and every other block
+  keeps the density it had, its own anchor or a wrapper’s declared
+  default.
+
+- [`tulpa_re_cov_nested()`](https://gillescolling.com/tulpa/reference/tulpa_re_cov_nested.md)
+  no longer warns when its empirical-Bayes point `theta_hat` sits on the
+  boundary of the covariance. The posterior summaries integrate over the
+  covariance and do not rest on that point. The hit is recorded in the
+  new `theta_hat_boundary` field;
+  [`tulpa_eb()`](https://gillescolling.com/tulpa/reference/tulpa_eb.md)
+  still warns.
+
+- Documentation: `control$auto_recenter = FALSE` turns off placement
+  only, and refinement can still add levels, also beyond the declared
+  span; `axis_refine = "none"` together with it holds the grid exactly
+  as given.
+  [`tulpa_eb()`](https://gillescolling.com/tulpa/reference/tulpa_eb.md)
+  and
+  [`tulpa_re_cov_nested()`](https://gillescolling.com/tulpa/reference/tulpa_re_cov_nested.md)
+  state that `theta_hat` is the mode in log-Cholesky coordinates and
+  `map` the covariance read off there, not a mode in `(sigma, rho)`. A
+  nested-Laplace EM block’s `mode` is the weighted mean of its per-cell
+  modes, and a block fit without per-cell modes now errors instead of
+  returning a zero vector.
+
+- A nested-Laplace fit resumed from its checkpoint lays the grid the
+  uninterrupted fit lays with the default cheap-pass screen on. A cell
+  read from the file stood in for its screen as well as its full solve:
+  it entered the screen at its full log-marginal, was never dropped, and
+  warmed the screening chain with its converged mode. A cell an earlier
+  refinement round had dropped, and a later round solved at the same
+  coordinate, was then kept in the earlier round on resume, and every
+  later round laid different levels. A stored cell is now screened like
+  any other and dropped where the screen drops it, and replaces only the
+  full solve. On the RE-covariance checkpoint fixture the resumed grid
+  went from 606 cells against the plain fit’s 612 to 612, with weights
+  and posterior means equal to the plain fit’s
+  ([\#1299](https://github.com/gcol33/tulpa/issues/1299)).
+
+- The inner-layer reads at “the modal cell” of a joint nested-Laplace
+  grid – the inner skew probe and the subspace-debias bands it feeds,
+  and the diagnostic warm starts – take the cell of highest posterior
+  density, the cell the coupling closure’s precision already came from.
+  They took the cell of largest weight, which on an uneven grid is the
+  widest cell: on a 14-group binomial random-intercept fit the outermost
+  node (log SD 0.92), which owns the tail past it, carried weight 0.30
+  against 0.23 at the density mode (log SD 0.41; outer mode 0.64), and
+  the probe read every group there, with max \|gamma3\| 0.485 against
+  0.222 at the mode
+  ([\#1300](https://github.com/gcol33/tulpa/issues/1300)).
+
+- A free-covariance block without a hyperprior density
+  (`hyperprior = "flat"` on a random-slope fit) integrates each of its
+  log-Cholesky coordinates flat over the span its placed nodes tile, the
+  support rule every other flat axis takes, and refinement resolves that
+  span without leaving it. On a binomial `(1 + x | g)` fit with 16
+  groups the intercept SD’s marginal likelihood stays level as the SD
+  goes to zero, so the edge-closing steps, each up to twice the last,
+  ran its log SD to -419, where the cell measure read a zero level on a
+  log axis and the fit stopped with an error. It now completes on 79
+  cells, declines the evidence as `"improper_hyperprior"`, and
+  [`tulpa_re_cov_nested()`](https://gillescolling.com/tulpa/reference/tulpa_re_cov_nested.md)
+  carries the joint fit’s `log_evidence_declined_axes` and
+  `axis_support`
+  ([\#1298](https://github.com/gcol33/tulpa/issues/1298)).
+
+- The remaining posterior summaries of a nested grid fit read each cell
+  at its mode plus its leading-order mean shift, where the latent draws
+  are centred:
+  [`temporal()`](https://gillescolling.com/tulpa/reference/temporal.md),
+  [`field_effects()`](https://gillescolling.com/tulpa/reference/field_effects.md)
+  on an areal field read off the latent block and on an SPDE field,
+  [`smooth_effects()`](https://gillescolling.com/tulpa/reference/smooth_effects.md),
+  the field means of
+  [`fit_st_nested()`](https://gillescolling.com/tulpa/reference/fit_st_nested.md)
+  and of an inline
+  [`spatial()`](https://gillescolling.com/tulpa/reference/spatial.md) /
+  [`temporal()`](https://gillescolling.com/tulpa/reference/temporal.md)
+  field,
+  [`spatiotemporal_effects()`](https://gillescolling.com/tulpa/reference/spatiotemporal_effects.md)
+  draws, the per-cell predictor of a
+  [`latent_factor()`](https://gillescolling.com/tulpa/reference/latent_factor.md)
+  fit, and the mode-average fallbacks of
+  [`coef()`](https://rdrr.io/r/stats/coef.html) and
+  [`ranef()`](https://gillescolling.com/tulpa/reference/ranef.md).
+  [`tulpa_outer_grid()`](https://gillescolling.com/tulpa/reference/tulpa_outer_grid.md)
+  returns the cell centres as `means` beside the `modes`. On a Poisson
+  RW1 fixture (30 times, 3 counts each, mean about 0.3) the
+  [`temporal()`](https://gillescolling.com/tulpa/reference/temporal.md)
+  mean sat up to 4.9 Monte Carlo SEs from the mean of 20000 latent draws
+  and now sits within 1.8; on a Poisson ICAR + RW1
+  [`fit_st_nested()`](https://gillescolling.com/tulpa/reference/fit_st_nested.md)
+  fixture `temporal_effects` moved from 8.8 to 1.8 and `spatial_effects`
+  from 5.8 to 1.9
+  ([\#1297](https://github.com/gcol33/tulpa/issues/1297)).
+
+- A `prior_sigma` stated on a block (the field’s own PC anchor) pins the
+  joint door’s second placement attempt the way a door-level
+  `prior_sigma` does: the escalated door prior would have replaced that
+  block’s density on its field-scale axis. The fit then carries
+  `outer_grid_prior_declined = "prior_pinned"`
+  ([\#1295](https://github.com/gcol33/tulpa/issues/1295)).
+
+- A door-level `prior_sigma` on a field precision `b<k>.tau` carries the
+  precision’s tau^(-3/2) tail record, as the default PC prior does, so
+  the precision’s posterior mean and SD read as nonexistent (`Inf`)
+  under either. On a 30-region binomial ICAR,
+  `prior_sigma = list("pc.prec", c(3, 0.01))` (the default density) read
+  a mean of 6.5e5 and an SD of 2.9e7, values set by where the grid
+  stops, beside the default fit’s `Inf` and an identical interval
+  ([\#1294](https://github.com/gcol33/tulpa/issues/1294)).
+
+- [`tulpa_eb()`](https://gillescolling.com/tulpa/reference/tulpa_eb.md)
+  reports a singular random-effect covariance as a boundary fit, as
+  [`lme4::isSingular()`](https://rdrr.io/pkg/lme4/man/isSingular.html)
+  does: `fit$singular` is `TRUE`, `fit$boundary` names the block,
+  coefficient and bracket end, and one warning says the covariance is
+  singular, with the coefficient’s SD and its multiple correlation with
+  the coefficients before it. On a binomial `(1 + x | g) + (1 | h)`
+  fixture whose outer objective, profiled in the slope’s log-Cholesky
+  diagonal, rises monotonically toward a slope SD of 0 (-307.6499 at L22
+  = -2, -307.5064 at -8, -307.5059 at -15), the search stopped at its
+  500-round cap at L22 = -6.72 and warned non-convergence; it now
+  reaches the bracket (slope SD 1e-4) in 22 rounds at -307.5060. The
+  shared outer mode-find no longer eigen-clips a curvature that is
+  negative definite in its own diagonal scaling: the clip floored the
+  funnel’s weak direction at a millionth of its stiffest one, which had
+  cut the step along L22 to 0.03 by round 15, where the profile’s Newton
+  step is about 1
+  ([\#1296](https://github.com/gcol33/tulpa/issues/1296)).
+
+- [`tulpa_re_cov_nested()`](https://gillescolling.com/tulpa/reference/tulpa_re_cov_nested.md)
+  is a one-arm fit on the joint nested-Laplace door: a correlated term
+  is one `miid` block on its log-Cholesky axes, every other coefficient
+  a one-field `miid` block on its log SD, each carrying the PC + LKJ
+  prior as its `logchol_prior`. Its own node design, CCD, tensor growth,
+  screen and placement are gone, and with them `control$n_per_axis` /
+  `control$span`; `control$integration` and the screening knobs now
+  reach the joint door. On the correlated fixtures of the recovery tests
+  (seeds 101-105) every median moved by at most 0.036 posterior SDs. On
+  the diagonal fixture (seed 7) the intercept SD’s median moved from
+  0.647 to 0.635, which a dense 81 x 81 grid reads as 0.635. On the
+  two-term `(1 + x | g) + (1 | h)` fixture (seed 21) the slope SD reads
+  0.189 \[0.0094, 0.619\] and the evidence -308.98, where it read 0.237
+  \[0.080, 0.703\] and -309.32; a dense 4-axis reference reads 0.192
+  \[0.0089, 0.596\] and -308.94. `theta_hat` is the
+  [`tulpa_eb()`](https://gillescolling.com/tulpa/reference/tulpa_eb.md)
+  estimate, found by the objective builder
+  [`tulpa_eb()`](https://gillescolling.com/tulpa/reference/tulpa_eb.md)
+  owns. A stacked `log_prior_theta` is accepted for a model with one
+  outer block and refused over several
+  ([\#1269](https://github.com/gcol33/tulpa/issues/1269)).
+
+- WAIC, LOO, DIC and
+  [`posterior_predict()`](https://gillescolling.com/tulpa/reference/posterior_predict.md)
+  on a zero-inflated fit through the joint nested-Laplace door draw the
+  linear predictor from the grid’s latent mixture: the count
+  coefficients, the structural-zero coefficients and the random effects
+  of each draw come from one cell’s Gaussian. Before, the fixed effects
+  came from a Gaussian at [`coef()`](https://rdrr.io/r/stats/coef.html)
+  / [`vcov()`](https://rdrr.io/r/stats/vcov.html) and every random
+  effect was held at its point value on every draw, which on a
+  zero-inflated Poisson `(1 | g)` fixture (40 groups x 25 rows) read
+  elpd_waic -1327.9 with p_waic 8.5. It now reads -1353.5 (p_waic 31.8),
+  against -1353.8 (31.9) on `re_cov_nested` and -1353.5 to -1353.7 (32.3
+  to 32.6) from NUTS on the same model
+  ([\#1290](https://github.com/gcol33/tulpa/issues/1290)).
+
+- [`tulpa_nested_laplace_joint()`](https://gillescolling.com/tulpa/reference/tulpa_nested_laplace_joint.md)
+  takes `control$n_quad`: above 1, for a single arm whose latent blocks
+  are random effects over one grouping factor, each cell’s inner
+  marginal integrates every group’s random effects by adaptive
+  Gauss-Hermite quadrature and the fixed effects by a Laplace step, the
+  inner marginal of `tulpa_re_cov_nested(n_quad = )`, through the same
+  compiled GLMM oracle. At a fixed covariance the two doors’ log
+  marginals are identical for a scalar, a diagonal and a correlated
+  block. Such a fit keeps no latent precision, runs no screen or skew
+  correction, and reports why
+  [`ranef()`](https://gillescolling.com/tulpa/reference/ranef.md) has no
+  per-group effects. A free-covariance (`mcar` / `miid`) block also
+  takes `logchol_prior`, a joint density over its log-Cholesky
+  coordinates that replaces the PC + LKJ default and is kept under
+  `hyperprior = "flat"`
+  ([\#1288](https://github.com/gcol33/tulpa/issues/1288)).
+
+- The one-arm joint nested-Laplace door carries a zero-inflation
+  formula. The structural-zero logit is a second arm on the `ziformula`
+  design, coupled row by row to the response’s arm through a built-in
+  `"zero_inflated"` cell coupling that evaluates the same mixture
+  density and 2 x 2 curvature as the conditional Laplace backend’s
+  two-process spec, and the formula’s random effects and fields enter
+  the count predictor only. At one fixed random-intercept scale the
+  joint door and
+  [`tulpa_laplace()`](https://gillescolling.com/tulpa/reference/tulpa_laplace.md)
+  agree on the log marginal to 6e-13 relative and on the mode to 2e-16
+  for zero-inflated Poisson and binomial fixtures on the dense inner
+  Newton, and within 1e-6 on the sparse one.
+  `mode = "nested_laplace_joint"` now fits a `ziformula` call;
+  observation weights with a zero-inflation formula are refused there.
+  The default mode keeps its backend
+  ([\#1287](https://github.com/gcol33/tulpa/issues/1287)).
+
+- The nested-Laplace doors report each fixed effect at its posterior
+  mean: the mixture over outer cells of each cell’s leading-order mean,
+  mode + (1/2) Sigma A’ (l’’’ \* s), the shift
+  [`tulpa_re_cov_nested()`](https://gillescolling.com/tulpa/reference/tulpa_re_cov_nested.md)
+  centres its nodes with. [`coef()`](https://rdrr.io/r/stats/coef.html)
+  read the mixture of the cells’ modes while
+  [`confint()`](https://rdrr.io/r/stats/confint.html) was centred on the
+  skew-corrected value, so on a binary `(1 + x | g)` fit the reported
+  slope was 0.518 inside an interval of 0.32-0.85. Against an exact
+  Gibbs sampler on three seeds the slope now reads 0.582 / 0.916 / 0.629
+  against 0.579 / 0.917 / 0.628 (it read 0.518 / 0.806 / 0.582). Each
+  cell forms its shift (`$grid_mean_shift`) in its own solve, as one
+  more solve against the factor its per-row predictor variances are read
+  off ([\#1291](https://github.com/gcol33/tulpa/issues/1291)): on the
+  two-block `(1 + x | g) + (1 | h)` fixture 35.1 s with a separate
+  re-solve pass, 12.7 s now, with the same shift to 6e-13 relative. A
+  Gaussian response has no shift and is unchanged;
+  `control$skew_correct = FALSE` reports the mode mixture as before
+  ([\#1286](https://github.com/gcol33/tulpa/issues/1286)).
+
+- The latent consumers of a joint nested-Laplace fit centre each cell
+  where the fixed effects do, at its mode plus its leading-order mean
+  shift:
+  [`tulpa_posterior_draws()`](https://gillescolling.com/tulpa/reference/tulpa_posterior_draws.md)
+  and its moments,
+  [`ranef()`](https://gillescolling.com/tulpa/reference/ranef.md) and
+  the predictions read off the cells. On a binary `(1 | g)` fit with six
+  rows per group the group effects move toward an exact Gibbs sampler’s,
+  mean absolute difference 0.087 -\> 0.040 posterior SDs (largest 0.199
+  -\> 0.097), and the latent draws’ fixed-effect means now agree with
+  [`coef()`](https://rdrr.io/r/stats/coef.html)
+  ([\#1292](https://github.com/gcol33/tulpa/issues/1292)).
+
+- The one-arm joint nested-Laplace door carries observation `weights`
+  and a second dispersion `phi2` (the Student-t degrees of freedom, the
+  Tweedie power), read by the arm’s built-in family response, so a
+  weighted call or one with `phi2` no longer leaves that door. At one
+  fixed random-intercept scale the joint arm and
+  [`tulpa_laplace()`](https://gillescolling.com/tulpa/reference/tulpa_laplace.md)
+  give the same log marginal and the same mode to twelve digits on
+  weighted Poisson and Student-t fixtures. A weighted Gaussian response
+  fitted with `phi` left out under `auto` / `structured` now has its
+  residual variance integrated on that door rather than conditioned at 1
+  ([\#1269](https://github.com/gcol33/tulpa/issues/1269)).
+
+- The cheap-pass screen’s dropped-mass bound is one quantity on every
+  door: the lifted mass of the dropped cells as a share of the whole
+  grid’s, `D / (K + D)`, which is the total-variation distance between
+  the grid’s posterior and its restriction to the kept cells. The joint
+  and registry doors read it as a ratio to the kept cells, `D / K`, and
+  [`tulpa_re_cov_nested()`](https://gillescolling.com/tulpa/reference/tulpa_re_cov_nested.md)
+  ran its own screen loop with a per-round error; both now read
+  `.nl_prune_lifted()`, and the random-effect covariance door repairs
+  through the same rule as the refinement rounds. On eight baseline fits
+  Sigma summaries moved by at most 0.004 of their posterior SD, fixed
+  effects by at most 5e-5 of their standard error, and log evidence by
+  at most 4e-4 nats; the re_cov door solves 1-4% fewer cells
+  ([\#1269](https://github.com/gcol33/tulpa/issues/1269)).
+
+- [`tulpa_nested_laplace_joint()`](https://gillescolling.com/tulpa/reference/tulpa_nested_laplace_joint.md)
+  given one unwrapped areal block (`icar`, `bym2`, `car_proper`) fits it
+  as the one-block list it spells, on the same driver as every other
+  joint fit, and names its axes the same way: `b1.tau` for a non-copy
+  icar or proper-CAR field (`b1.tau`, `b1.rho`), `b1.sigma` / `b1.rho`
+  for a BYM2 field, `b1.sigma` / `b1.alpha` for a field copied by an
+  arm’s `field_coef`, where the fit read `sigma`, `rho`, `rho_car` and
+  `alpha`. A stated `sigma_grid` on a non-copy icar or proper-CAR block
+  is integrated as `tau = 1 / sigma^2` at the same nodes: on identical
+  stated grids the log evidence, the coefficients and the intervals
+  (through `sigma = tau^(-1/2)`) match the previous fits to the printed
+  digits. With default grids the placement differs; on a binomial icar
+  fixture the log evidence reads -386.416 where it read -386.368,
+  against -386.417 on a 60-node stated grid. A door-level `prior_sigma`
+  now reaches a field’s precision axis by the change of variables, on
+  every block of a list as on an unwrapped one; on a list it previously
+  skipped a `tau` axis. A stated `prior_alpha` on a list of blocks
+  replaces the copy scale’s default exponential slab, as it did on the
+  unwrapped path; it was applied on top of the slab, a second prior on
+  the same axis (on the small-`n_pos` BYM2 fixture the copy-scale
+  geometric bias read -0.028 under `pc.prec(U = 4)` against -0.013 with
+  no prior, where the PC rate below the slab’s should shrink less). A
+  copy fit reports `copy_atom$posterior_mass` per copy axis on every
+  prior shape ([\#1195](https://github.com/gcol33/tulpa/issues/1195)).
+
+- A single-block
+  [`tulpa_nested_laplace_joint()`](https://gillescolling.com/tulpa/reference/tulpa_nested_laplace_joint.md)
+  fit with a proper-CAR prior and no copy integrates the model it
+  reports. Its outer grid is laid on the field SD, and the SD was handed
+  to the kernel as the precision, so the fit integrated the likelihood
+  at tau = sigma under the prior for sigma. On a binomial fixture the SD
+  read 0.608 / 1.354 / 2.965 at its 2.5 / 50 / 97.5% points where the
+  same model on the block-list door reads 0.416 / 0.709 / 1.145; it now
+  reads 0.415 / 0.709 / 1.149 (log evidence -492.374 -\> -492.223
+  against -492.220). A single-block BYM2 mixing weight’s interval stays
+  inside (0, 1): the moments were read under a type name no registry
+  entry knew, and the 97.5% point read 1.057; it now reads 0.985
+  ([\#1195](https://github.com/gcol33/tulpa/issues/1195)).
+
+- Once every axis is refined, the consistency pass lays each axis’s new
+  levels again in the rows of the grid as it then stands. An axis is
+  refined in turn, so its levels never reached the rows a later axis’s
+  levels opened; on the 12-observation
+  [`fit_st_nested()`](https://gillescolling.com/tulpa/reference/fit_st_nested.md)
+  HSGP x AR(1) fit the full-tensor cells this left out carried 1.48% of
+  the posterior and now carry 0.37% (6351 -\> 8734 cells). The temporal
+  precision’s 97.5% point reads 3799 (before 3131; the full tensor of
+  the same levels 4677, a dense grid 4618). On BYM2 x AR(1) and
+  car_proper x AR(1) fits the cells grow 24% and the interval ends move
+  by at most 0.04
+  ([\#1276](https://github.com/gcol33/tulpa/issues/1276)).
+
+- A precision the placement pass lays is followed out past its top node
+  when the posterior runs on: its nodes are marked engine-placed
+  ([\#1283](https://github.com/gcol33/tulpa/issues/1283)), where they
+  had read as the caller’s pin and were only densified. On a binomial
+  ICAR the data barely identify, the precision’s 97.5% point read 3.6e4
+  against a dense 1.13e5 and now reads 1.33e5, and the slope’s posterior
+  sd moved from 2.2% to 0.3% off the reference
+  ([\#1273](https://github.com/gcol33/tulpa/issues/1273)).
+
+- A proper-CAR correlation on the single-block joint backends and on a
+  copied block (`rho_car`) takes the logit of the (0, 1) support its
+  block declares, as the registry path’s `rho` does, so the joint door
+  places, refines and scores it, and a CCD or outer k-hat is no longer
+  declined on it. An axis the placement pass lays on a copied field’s
+  SD, a BYM2 mixing weight or a proper-CAR correlation is marked
+  engine-placed, so refinement follows it past its placed ends, as it
+  follows every other placed axis. On a single-block car_proper fit the
+  field SD read 0.895 / 2.05 / 4.46 at its 2.5 / 50 / 97.5% points
+  against a dense 1.07 / 1.93 / 3.25 and now reads 1.09 / 1.96 / 3.25,
+  and `rho_car` 0.691 / 0.939 / 0.994 against 0.739 / 0.928 / 0.992, now
+  0.745 / 0.927 / 0.992. On a copied car_proper block every end reads
+  within 0.13 posterior SDs of its dense reference except the copy
+  scale’s 97.5% point, 0.19 short (0.12 before)
+  ([\#1282](https://github.com/gcol33/tulpa/issues/1282)).
+
+- The joint placement pass writes a non-copy block’s axes as the tensor
+  of their levels. A block’s (scale, correlation) grid is paired cells,
+  and the pass wrote a placed scale or BYM2 mixing weight alone beside
+  the other axis: at a different length the fit stopped with a
+  paired-cells error (a proper-CAR fit with four stated `rho` nodes), at
+  the same length the two were read as paired cells, a five-cell
+  diagonal for a 5 x 5 tensor. On the stated five-node proper-CAR fit
+  the precision read 4.10 / 8.72 / 11.12 at its 2.5 / 50 / 97.5% points
+  against a dense 2.18 / 4.06 / 7.09, and now reads 2.19 / 4.06 / 7.06.
+  On a [`tulpa()`](https://gillescolling.com/tulpa/reference/tulpa.md) /
+  [`fit_st_nested()`](https://gillescolling.com/tulpa/reference/fit_st_nested.md)
+  BYM2 x AR(1) fit, where placement moves the field SD and the mixing
+  weight together, the SD read 0.325 / 0.413 / 0.538 against a dense
+  0.298 / 0.406 / 0.578 and now reads 0.299 / 0.405 / 0.568, and the
+  mixing weight 0.628 / 0.879 / 0.978 against 0.604 / 0.912 / 0.996, now
+  0.623 / 0.923 / 0.997
+  ([\#1283](https://github.com/gcol33/tulpa/issues/1283)).
+
+- A proper-CAR block’s correlation `rho` takes a proposal coordinate,
+  the logit of the (0, 1) support its block declares, so the joint door
+  places, refines and scores it like a BYM2 mixing weight, and the fit’s
+  outer Pareto-k is no longer declined on it. On a
+  [`fit_st_nested()`](https://gillescolling.com/tulpa/reference/fit_st_nested.md)
+  car_proper x AR(1) fit 92.8% of its posterior sat on the top declared
+  node 0.95; it now spreads over the placed nodes with none on the top
+  one. On a single-block car_proper fit against a dense 70 x 90 tensor,
+  `rho` reads 0.724 / 0.963 / 0.998 at its 2.5 / 50 / 97.5% points
+  (dense 0.693 / 0.957 / 0.998, before 0.688 / 0.946 / 0.980) with sd
+  0.076 (dense 0.085), and the precision 0.786 / 2.39 / 7.55 (dense
+  0.751 / 2.30 / 7.36, before 0.769 / 2.22 / 5.58)
+  ([\#1275](https://github.com/gcol33/tulpa/issues/1275),
+  [\#1281](https://github.com/gcol33/tulpa/issues/1281)).
+
+- The placement mode-find searches each axis’s posterior per unit of the
+  coordinate the axis is laid in: a correlation or mixing weight
+  integrated on its natural scale and laid on its logit or atanh now
+  carries that map’s log-Jacobian. Without it the curvature was that of
+  the density per unit correlation, which flattens where the posterior
+  presses against an end of the interval: on a proper-CAR fit with rho
+  against 1 the mode-find put the mode at rho = 0.994 with an SD of 2.41
+  on the logit, where the posterior on the logit has its mode at 2.95
+  and an SD of 1.31, and the axis laid from it held its weight on two
+  nodes. Positive scales, laid in the log they are measured in, are
+  unchanged. On a 100-region BYM2 fit whose mixing weight presses
+  towards 1, the default fit’s `rho` reads 0.570 / 0.845 / 0.997 (dense
+  0.574 / 0.850 / 0.991, before 0.677 / 0.908 / 0.993) and its field SD
+  0.410 / 0.480 / 0.567 (dense 0.396 / 0.476 / 0.576, before 0.439 /
+  0.480 / 0.555)
+  ([\#1281](https://github.com/gcol33/tulpa/issues/1281)).
+
+- A [`latent()`](https://gillescolling.com/tulpa/reference/latent.md)
+  block’s axes are refined on the joint door as well as placed:
+  refinement admits every axis the transform registry gives a
+  coordinate, which for a tgmrf block’s theta is the identity whatever
+  the block calls it, and a stated `grid_span` keeps them inside it,
+  read through the provenance the placement pass reads. On a latent
+  AR(1) fixture the upper end of atanh(psi) read 0.52 posterior SDs
+  short of a dense 33 x 49 tensor on the placed span alone (89 cells
+  now, 25 before) and now reads 0.02 short; an iid block’s start box
+  grows from 5 to 8 nodes, its read unchanged at 0.01 SDs from its dense
+  reference ([\#1280](https://github.com/gcol33/tulpa/issues/1280)).
+
+- The log-quadratic within-cell read interpolates each axis’s node
+  density per unit of the coordinate it reads the axis on, and its table
+  keeps its spacing over the nodes whatever extent a row’s tails reach.
+  A correlation or mixing weight is integrated on its natural scale and
+  read on atanh or the logit, so the read interpolated a density per
+  unit of the correlation and left the change of coordinate in a
+  staircase of slabs; where the likelihood barely moves the rows’ read
+  sds ran to 141667 on atanh (true 0.70 to 0.76), their tails to
+  -424924, and the table spaced its points 7 apart. On a dense
+  [`fit_st_nested()`](https://gillescolling.com/tulpa/reference/fit_st_nested.md)
+  HSGP x AR(1) grid the AR(1) correlation’s median read -0.918 where the
+  cell weights give 0.110; it now reads 0.113 (interval -0.907 to 0.950
+  against the cells’ -0.906 to 0.949). On ordinary AR(1) and BYM2 fits
+  the correlation and mixing-weight reads move by up to 0.021, in 8 of
+  the 9 ends checked toward a reference dense on that axis; axes
+  integrated on the coordinate they are read on (variances, precisions,
+  lengthscales) keep their intervals
+  ([\#1274](https://github.com/gcol33/tulpa/issues/1274)).
+
+- The cells the cheap-pass screen drops across a refinement’s rounds are
+  held to the screen’s gate as a whole: each round bounded only its own,
+  and past the gate the dropped cells carrying the bound are now solved
+  in full. On a
+  [`fit_st_nested()`](https://gillescolling.com/tulpa/reference/fit_st_nested.md)
+  HSGP x AR(1) fit of 12 observations the dropped cells had carried 5.1%
+  of the posterior, and the temporal precision’s 97.5% end read 2001
+  where the same levels solved in full read 4677; it now reads 3131. A
+  BYM2 x AR(1) fit’s ends each move about half way to that full-grid
+  read; fits whose rounds stayed under the gate are unchanged
+  ([\#1271](https://github.com/gcol33/tulpa/issues/1271)).
+
+- A proper-CAR correlation’s reported interval stays inside (0, 1): its
+  cells are partitioned on the support its block declares, where the
+  outer edge was mirrored on the natural scale. On a
+  [`fit_st_nested()`](https://gillescolling.com/tulpa/reference/fit_st_nested.md)
+  car_proper x AR(1) fit whose mass sits on the top node 0.95, the 95%
+  interval read 0.668 to 1.081 and now reads 0.693 to 0.978. The joint
+  door’s placement trigger reads an AR(1) autocorrelation on its own
+  atanh rather than on a mixing weight’s logit, so a node below zero no
+  longer gives a NaN
+  ([\#1272](https://github.com/gcol33/tulpa/issues/1272)).
+
+- [`fit_st_nested()`](https://gillescolling.com/tulpa/reference/fit_st_nested.md)
+  fits its spatial and temporal fields as the two blocks of one
+  multi-block
+  [`tulpa_nested_laplace()`](https://gillescolling.com/tulpa/reference/tulpa_nested_laplace.md)
+  fit, so the joint door places, refines and scores its outer grid; the
+  fitter’s own tensor grid and its one-attempt recentre are gone. The
+  fit is the multi-block one: its axes are `b1.<axis>` (spatial) and
+  `b2.<axis>` (temporal), the generic accessors read it through the
+  block roles, and `control` is
+  [`tulpa_nested_laplace()`](https://gillescolling.com/tulpa/reference/tulpa_nested_laplace.md)’s
+  (the grid knobs `n_grid_spatial`, `n_grid_temporal`, `n_grid_rho`,
+  `tau_lower` / `tau_upper`, `sigma_lower` / `sigma_upper`, `rho_lower`
+  / `rho_upper` and `rho_spatial` are refused). A proper-CAR field’s
+  correlation is integrated, as on every other door, where the fitter
+  held it at 0.9. At a common grid the two paths give bit-identical cell
+  log marginals (ICAR x RW1, ICAR x AR1, BYM2 x AR1). Against dense
+  fixed-grid references the placed fits read the hyperparameter
+  intervals the fixed grid missed: an ICAR precision of 1.10 to 9.42
+  (dense) was 0.88 to 7.93 and is now 1.11 to 9.31
+  ([\#1197](https://github.com/gcol33/tulpa/issues/1197)).
+
+- A multi-block
+  [`tulpa_nested_laplace()`](https://gillescolling.com/tulpa/reference/tulpa_nested_laplace.md)
+  fit is fitted by
+  [`tulpa_nested_laplace_joint()`](https://gillescolling.com/tulpa/reference/tulpa_nested_laplace_joint.md)
+  on one arm, so its axes are laid by the joint door’s one placement
+  pass (an axis is placed when it rails or its grid does not resolve its
+  posterior) and refined and screened there; the registry’s multi-block
+  placement is gone. On a multi-block `prior`,
+  `control$auto_recenter = "rail"` or `"always"` is refused. A fit whose
+  placement fired lays different nodes than before: over the registry
+  test files the hyperparameter medians moved by at most 0.13 of their
+  value (an AR(1) correlation whose 95% interval is -0.25 to 0.996) and
+  every coefficient by at most 0.07 posterior SDs. The joint door now
+  places a tgmrf block’s axes and evaluates its precision from its
+  closures at the cells of every solve
+  ([\#1195](https://github.com/gcol33/tulpa/issues/1195)).
+
+- A single-block
+  [`tulpa_nested_laplace()`](https://gillescolling.com/tulpa/reference/tulpa_nested_laplace.md)
+  fit is the one-block list it is: every fit is fitted by
+  [`tulpa_nested_laplace_joint()`](https://gillescolling.com/tulpa/reference/tulpa_nested_laplace_joint.md)
+  on one arm, and every outer axis is labelled by its block,
+  `b<k>.<hyperparameter>` (`b1.tau`, `b1.rho`), a single block included.
+  `theta_grid`, `theta_mean` and every per-axis field carry those names,
+  and `prior` is the block list. `control$auto_recenter` is `TRUE` or
+  `FALSE`; `"rail"`, `"resolve"` and `"always"` are refused.
+  `screen_iters` and `fitted_var` reach every fit. Over 136 single-block
+  fits the registry test files make, 112 lay the same grid and agree to
+  1e-12; the 24 the placement pass or refinement lays differently move a
+  hyperparameter mean by at most 7% of its value and a coefficient by at
+  most 0.4% ([\#1195](https://github.com/gcol33/tulpa/issues/1195)).
+
+- The single-block and spatio-temporal `cpp_nested_laplace_*` grid
+  entries (`icar`, `bym2`, `car_proper`, `temporal`, `nngp`, `hsgp`,
+  `st_icar`, `st_car_proper`, `st_bym2`, `st_hsgp`, `st_nngp`) and their
+  registered C callables `tulpa_nested_laplace_*` are removed; every
+  nested-Laplace grid fit runs on the joint driver. `TULPA_ABI_VERSION`
+  is 65. A temporal block carries panel data (`n_groups` walks sharing
+  its hyperparameters) on the joint driver, so a grouped temporal field
+  fits again. The registry door checks a BYM2 mixing weight in \[0, 1\],
+  every scale and precision grid as positive and `sigma_re` as positive
+  before any solve
+  ([\#1202](https://github.com/gcol33/tulpa/issues/1202),
+  [\#1254](https://github.com/gcol33/tulpa/issues/1254),
+  [\#1255](https://github.com/gcol33/tulpa/issues/1255),
+  [\#1201](https://github.com/gcol33/tulpa/issues/1201)).
+
+- The copy scale is identified by its role, not its name: a
+  [`tgmrf()`](https://gillescolling.com/tulpa/reference/tgmrf.md) block
+  whose hyperparameter is called `alpha` keeps it on its own coordinate
+  ([\#1262](https://github.com/gcol33/tulpa/issues/1262)).
+
+- [`tulpa_nested_laplace_joint()`](https://gillescolling.com/tulpa/reference/tulpa_nested_laplace_joint.md)
+  scores the outer Pareto-k-hat once on a placed fit: the fit the
+  placement is read off leaves it to the refit it is replaced by. A
+  placed Poisson SPDE fit (n = 250) went from about 4.3 s to 2.0 s with
+  the same grid and k-hat
+  ([\#1264](https://github.com/gcol33/tulpa/issues/1264)).
+
+- An HSGP fit whose basis is left to the data scores the outer
+  Pareto-k-hat once, on the fit the basis procedure returns. The
+  procedure refits on a new basis and reads each fit’s lengthscale
+  posterior and linear predictor, never its k-hat, so the fits it
+  replaces were scored for nothing. On a Poisson
+  `fit_st_nested(spatial_type = "hsgp")` fit (160 observations, two
+  basis fits) the time went from 145 s to 102 s with the same grid,
+  weights and k-hat fields
+  ([\#1277](https://github.com/gcol33/tulpa/issues/1277)).
+
+- The package compiles Eigen with its own OpenMP parallelism off
+  (`EIGEN_DONT_PARALLELIZE`). In a serial fit Eigen had spread every
+  dense product over all cores: the 160 x 160 weighted Gram an HSGP
+  block forms at each Newton step took 4-5 ms on 32 threads against 0.35
+  ms on one, and a 166-latent HSGP joint solve spent about 10 ms per
+  Newton iteration, 2.6 ms now. A Poisson
+  `fit_st_nested(spatial_type = "hsgp")` fit went from 95 s to 29 s, one
+  at a fixed basis (m = 10) from 20 s to 9 s; an ICAR fit, with no dense
+  product, is unchanged. The engine’s parallelism over outer cells,
+  importance draws and chains is unchanged. Grids, log marginals, modes
+  and k-hats are bit-identical; a post-fit HSGP field mean moves at
+  rounding level (at most 7e-16), because a threaded Eigen product
+  blocks its inner sums differently
+  ([\#1284](https://github.com/gcol33/tulpa/issues/1284)).
+
+- The log-quadratic hyperparameter read continues a row’s tail past its
+  outer node only where the row’s nodes saw its density fall: its top
+  node at least `qnorm(3/4)^2 / 2` (0.227) nats above that end node, the
+  fall at which the extrapolated tail of a Gaussian carries as much mass
+  as the stretch from the mode to the node. A row whose density fell
+  2e-8 nats across its nodes had tails reaching +/- 1.9e5, 40000 times
+  its span; it now ends at its outer box edge, and a mixture of it with
+  a resolved row reads its 97.5% point at 1.014 where it read 1.025
+  ([\#1278](https://github.com/gcol33/tulpa/issues/1278)).
+
+- A correlation or mixing-weight axis lays its cells on the coordinate
+  its within-cell read partitions it on (atanh or the logit): one rule
+  (`.hyper_axis_cell_edges()`) places the edges the measure weighs a
+  cell over, the box the read spreads it on, and the reported support.
+  The measure had put the edges at natural-scale midpoints, so a cell’s
+  mass was measured over one box and read over another. On a
+  flat-likelihood rho axis (true 95% ends +/- 0.95) the read at 22
+  levels went from +/- 0.9554 to +/- 0.9514 and at 43 from 0.9515 to
+  0.9504; on three AR(1) and BYM2 correlation axes the summed \|error\|
+  of the 2.5% / 50% / 97.5% reads against dense references went from
+  0.083 to 0.037. Integration weights change on every such axis;
+  log-scale and unbounded axes are bit-identical
+  ([\#1279](https://github.com/gcol33/tulpa/issues/1279)).
+
+- An axis whose posterior density peaks on its outermost level is
+  followed past it by the consistency pass even when its marginal is
+  collapsed (ESS under 3) and no placement mode is known. Bisection
+  declines such an axis, and the edge-closing rounds had waited for an
+  ESS that cannot come, so an axis whose inner marginal was too flat to
+  rail stayed on its declared span. On a binomial ICAR + AR(1)
+  [`fit_st_nested()`](https://gillescolling.com/tulpa/reference/fit_st_nested.md)
+  fit the AR(1) rho held 0.45 of its posterior on the lowest default
+  level, 0; its 95% interval and median went from (-0.186, 0.268, 0.903)
+  to (-0.654, 0.153, 0.875) against a dense reference’s (-0.664, 0.153,
+  0.876), at 1717 cells against 771
+  ([\#1285](https://github.com/gcol33/tulpa/issues/1285)).
+
+- [`tgmrf()`](https://gillescolling.com/tulpa/reference/tgmrf.md) and
+  [`tgmrf_cpp()`](https://gillescolling.com/tulpa/reference/tgmrf_cpp.md)
+  take `grid_span` where they took `bounds`: the box the outer theta
+  grid and the samplers’ pilot are laid over. The support of `theta` is
+  that of `prior(theta)` alone, as the samplers already read it. The
+  nested-Laplace door read the box as the block’s support instead, so a
+  tgmrf axis with a declared box was “unguessable”, and one such axis
+  stopped the placement of every other axis in the fit. A stated span is
+  now held as declared (`axis_pinned`) like any stated grid, and the
+  fit’s other axes are placed
+  ([\#1263](https://github.com/gcol33/tulpa/issues/1263)).
+
+- [`fit_spde()`](https://gillescolling.com/tulpa/reference/fit_spde.md)
+  integrates `(range, sigma)` of an integer-nu field as an `spde` block
+  of
+  [`tulpa_nested_laplace_joint()`](https://gillescolling.com/tulpa/reference/tulpa_nested_laplace_joint.md):
+  the outer grid is placed at the outer mode, refined, screened and
+  scored by the joint door’s outer Pareto-k-hat, and `control` is that
+  door’s control (`method`, `n_grid` and `mode_find` are gone).
+  `$nested` holds the joint fit, its axes named `b1.range` / `b1.sigma`,
+  and `mode` is the inner mode of the cell of highest posterior density.
+  A fractional-nu field integrates through
+  [`tulpa_hyper_grid()`](https://gillescolling.com/tulpa/reference/tulpa_hyper_grid.md)
+  on a mode-centred CCD
+  ([\#1198](https://github.com/gcol33/tulpa/issues/1198)).
+
+- A multi-block
+  [`tulpa_nested_laplace()`](https://gillescolling.com/tulpa/reference/tulpa_nested_laplace.md)
+  fit is a one-arm fit on the joint driver’s block parser: the
+  registry’s own parser and its entry `cpp_nested_laplace_multi` are
+  gone. Every multi-block fit in the registry test files reproduces its
+  earlier theta grid, log marginals, modes, weights, coefficient and
+  hyperparameter summaries exactly
+  ([\#1195](https://github.com/gcol33/tulpa/issues/1195)).
+
+- [`tulpa_nested_laplace_joint()`](https://gillescolling.com/tulpa/reference/tulpa_nested_laplace_joint.md)
+  takes an `st_interaction` block, honours a block’s `svc_weight` on
+  every block type (an SPDE, HSGP or tgmrf field as well as the areal,
+  temporal, iid and NNGP ones), reads an arm’s
+  `beta_prior = list(mean =, sd =)` with `sd = Inf` leaving a
+  coefficient unpenalized, and reports where each block’s coefficients
+  start in `modes` (`block_latent_offsets`)
+  ([\#1195](https://github.com/gcol33/tulpa/issues/1195)).
+
+- [`tulpa_nested_laplace_joint()`](https://gillescolling.com/tulpa/reference/tulpa_nested_laplace_joint.md)
+  integrates a multi-block prior on an outer design,
+  `control$integration = "qmc"`, `"user"` or `"aghq"` with the `qmc_*`,
+  `outer_design` and `quad_*` keys of
+  [`tulpa_nested_laplace()`](https://gillescolling.com/tulpa/reference/tulpa_nested_laplace.md).
+  The grid is placed as a tensor first and the design laid over the
+  placed grid, and both doors run one implementation of it: a supplied
+  design gives the same log marginals, weights, evidence, hyperparameter
+  summaries and fixed-effect mixture through either door (to 1e-8 on a
+  two-block binomial fit), and the Gaussian fixture’s evidence matches
+  its closed form to 1e-7. A prior with `copy` or a `phi_grid` axis, and
+  `k_quality = "ok"` or `"good"`, are refused with a design
+  ([\#1195](https://github.com/gcol33/tulpa/issues/1195)).
+
+- An unweighted ICAR block over a disconnected graph folds its global
+  level into the intercept on the joint door, as it does on a connected
+  graph and on every registry path; the component contrasts stay with
+  the precision augmentation. The level was left to the augmentation
+  alone, which put a proper prior on a direction the intercept aliases
+  and inflated the intercept’s posterior variance: on the
+  replicated-field fit of `test-spatial-field-by.R` the modal cell’s
+  intercept variance goes from 0.0226 to 0.000189, the field precision’s
+  posterior median from 1.5480 to 1.5477, the log marginals by up to
+  1e-5 relative ([\#1195](https://github.com/gcol33/tulpa/issues/1195)).
+
 - Sparse GPU fit equivalence covers SPDE, ICAR, proper CAR, AR1 and
   joint CAR/AR1 grids at 2,000 and 15,000 latent nodes. CPU, automatic
   and forced CUDA execution agree on log marginals, modes and latent
@@ -16,6 +1231,14 @@
   coverage and device gates to one summary. Fit benchmarks record
   factorization, solves and selected inversion separately in the shared
   calibration table.
+
+- [`tulpa_re_cov_nested()`](https://gillescolling.com/tulpa/reference/tulpa_re_cov_nested.md)
+  finds the mode it lays a correlated block’s nodes at, in the
+  marginal-SD / partial-correlation coordinates, with the damped Newton
+  mode-find the outer-grid placement uses
+  ([\#1199](https://github.com/gcol33/tulpa/issues/1199)). On nine
+  fixtures the centre moved by at most 0.026 posterior SD and the
+  per-axis SDs by at most 2.4%.
 
 - An outer axis is closed inside the interval its block defines it on: a
   BYM2 mixing weight `rho` on (0, 1), a proper-CAR `rho` on its
@@ -43,6 +1266,50 @@
   applies the same rule to a precision a sampler draws under that prior
   (`precision`, `tau_tvc`)
   ([\#1189](https://github.com/gcol33/tulpa/issues/1189)).
+
+- The elliptical-slice sampler’s exact draw of the level an intercept
+  shares with a `(1 | g)` term also runs when the term enters several
+  linear predictors of a model package’s likelihood, moving the
+  repeating fixed effect of each predictor together. It ran for one
+  predictor only, so on tulpaRatio’s numerator/denominator model the
+  intercept was left to the ellipse and read a bulk ESS of 3 to 10 in
+  2,000 draws; it now reads 1,921 to 2,049, with every mean within 0.11
+  posterior SD of NUTS over four seeds (gcol33/tulpaRatio#235). The
+  slice move that shifts a fixed effect against the between-group part
+  the group effects carry runs there too, moving the matching column of
+  every predictor together: over 12 seeds at 2,000 draws the slope’s
+  median bulk ESS goes from 64 to 227, and from 279-423 to 714-956 at
+  8,000 draws on three of them
+  ([\#1190](https://github.com/gcol33/tulpa/issues/1190)).
+
+- [`tulpa_re_cov_nested()`](https://gillescolling.com/tulpa/reference/tulpa_re_cov_nested.md)
+  maps all placement points to log-Cholesky coordinates in one
+  vectorised pass, where it mapped them one row at a time, and the
+  within-cell axis read builds each row’s CDF once for all 32 quadrature
+  uniforms, where it rebuilt it per uniform. Every field of the fit is
+  bit-identical; a correlated `(1 + x | g)` binomial fit over 1318 outer
+  cells takes 7.5 s against 18.6 s
+  ([\#1192](https://github.com/gcol33/tulpa/issues/1192)).
+
+- [`tulpa_re_cov_nested()`](https://gillescolling.com/tulpa/reference/tulpa_re_cov_nested.md)
+  screens its tensor grid, as the joint and registry doors do: each cell
+  is scored by a two-step inner Newton from the centre cell’s mode in
+  one compiled batch, and a cell below `prune_tol` (1e-4) of the grid’s
+  mass is left out without its full solve. The mass the left-out cells
+  may carry is bounded by the worst screening error measured on a solved
+  cell, and above 1e-4 of the grid (`.NL_SCREEN$re_cov_gate_mass`) the
+  cells carrying it are solved; each round of the tensor’s growth is
+  screened against the grid it joins, with screened cells read at their
+  bound by the growth rule. On a correlated `(1 + x | g)` binary fit
+  with 25 groups of 3 (seeds 201-208) every reported mean, SD and median
+  of the covariance stays within 0.065 of its posterior SD of the
+  unscreened fit, at 1.2-1.7x the speed; on a 30 x 25 gaussian fit
+  within 0.003, at 2.2-2.4x. The gate is tighter than the joint door’s
+  1% because a variance component’s far tail holds its largest SDs: at
+  1% the reported SD of a scale moved by up to 1.3 posterior SDs.
+  `control$prune = FALSE` solves every cell, bit-identical to before;
+  `screen` reports what was left out
+  ([\#1192](https://github.com/gcol33/tulpa/issues/1192)).
 
 - The grid-resolution note of
   [`diagnostics()`](https://gillescolling.com/tulpa/reference/diagnostics.md)
@@ -108,11 +1375,14 @@
   bases across evaluations. Cholesky pullbacks use measured CPU or CUDA
   matrix operations.
 
-- `control$device` selects `auto`, `cpu`, or `cuda` through one
-  runtime-loaded CUDA layer.
-  [`gpu_info()`](https://gillescolling.com/tulpa/reference/gpu_info.md)
-  reports the device and library availability. Fits record device use
-  per stage for [`print()`](https://rdrr.io/r/base/print.html) and
+- `control$device` selects `auto`, `cpu`, or `cuda`. The CUDA routes
+  ship in the separate tulpaGPU package (r-universe), which registers
+  its backend with the engine through
+  `inst/include/tulpa/device_backend.h` and is loaded when a fit asks
+  for `auto` or `cuda`; without it every operation runs on the CPU.
+  `tulpaGPU::gpu_info()` reports the device and library availability.
+  Fits record device use per stage for
+  [`print()`](https://rdrr.io/r/base/print.html) and
   [`diagnostics()`](https://gillescolling.com/tulpa/reference/diagnostics.md);
   the convergence check after a chain fit and the diagnostic plots read
   the table without printing that record. Automatic NNGP batch dispatch

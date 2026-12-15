@@ -8,8 +8,8 @@ hyperparameter posterior for
 [`sbc_discrete()`](https://gillescolling.com/tulpa/reference/sbc_predictive.md),
 a grid-marginalized latent field).
 
-The per-cell latent modes average to the grid-marginalized posterior
-mean of any latent coordinate: `colSums(g$weights * g$modes)`. Columns
+The per-cell latent centres average to the grid-marginalized posterior
+mean of any latent coordinate: `colSums(g$weights * g$means)`. Columns
 `seq_len(g$n_fixed)` are the fixed effects and the rest the latent field
 and random effects, in the order the fit's latent vector stores them.
 
@@ -64,6 +64,14 @@ A list:
   numeric matrix `[n_cells x n_latent]`, each cell's inner Laplace mode,
   or `NULL` when the fit keeps none.
 
+- `means`:
+
+  numeric matrix `[n_cells x n_latent]`, each cell's centre: its mode
+  plus the leading-order shift of its posterior mean from the mode under
+  `control$skew_correct`, the mode where the fit carries no shift. The
+  draws and every posterior summary are centred here. `NULL` when the
+  fit keeps no modes.
+
 - `n_fixed`:
 
   how many leading columns of `modes` are fixed effects.
@@ -95,12 +103,12 @@ fit <- tulpa_nested_laplace(y, rep(1L, n), cbind(1, x), prior = prior,
                             control = list(progress = FALSE))
 g <- tulpa_outer_grid(fit)
 cbind(g$nodes, weight = g$weights)
-#>      tau      weight
-#> [1,] 0.5 0.001141215
-#> [2,] 1.0 0.021064567
-#> [3,] 2.0 0.132506016
-#> [4,] 4.0 0.361327924
-#> [5,] 8.0 0.483960279
-field_hat <- colSums(g$weights * g$modes)[-seq_len(g$n_fixed)]
+#>      b1.tau      weight
+#> [1,]    0.5 0.001141215
+#> [2,]    1.0 0.021064567
+#> [3,]    2.0 0.132506016
+#> [4,]    4.0 0.361327924
+#> [5,]    8.0 0.483960279
+field_hat <- colSums(g$weights * g$means)[-seq_len(g$n_fixed)]
 # }
 ```

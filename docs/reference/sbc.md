@@ -238,16 +238,20 @@ the PIT uniform by a structural argument is admitted through
 
 The posterior experiment rests on two premises, each of which silently
 invalidates the result when broken. The augmented posterior must
-condition on BOTH data sets, so a `pool()` returning no more than the
-replicate (or no more than the observed data) is refused. And the
-replicate must be conditionally independent of the observed data given
-theta, which for a hierarchical model whose group effects are integrated
-out means FRESH groups. Supply `group_ids` and the observable half of
-that is verified – the group LABELS are disjoint – and omit it and the
-result records the premise as unverified rather than assumed. The other
-half, that the simulator drew those groups' effects from the prior
-rather than conditionally on the observed data, is not visible from
-outside the callback and is not claimed.
+condition on both data sets. Declare the response field in
+`model$row_field` (default `"y"`). For a vector data set the vector
+itself defines the rows. Each replicate calls `pool()` on the data and
+on signed row indices in this field. The operation must be deterministic
+and independent of response values. Each observed and replicated index
+must appear exactly once. The replicate must also be conditionally
+independent of the observed data given theta, which for a hierarchical
+model whose group effects are integrated out means FRESH groups. Supply
+`group_ids` and the observable half of that is verified – the group
+LABELS are disjoint – and omit it and the result records the premise as
+unverified rather than assumed. The other half, that the simulator drew
+those groups' effects from the prior rather than conditionally on the
+observed data, is not visible from outside the callback and is not
+claimed.
 
 ## References
 

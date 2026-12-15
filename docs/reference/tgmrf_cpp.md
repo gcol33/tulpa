@@ -27,12 +27,13 @@ tgmrf_cpp(
   init,
   mu = NULL,
   graph = NULL,
-  bounds = NULL,
+  grid_span = NULL,
   obs_idx = NULL,
   name = NULL,
   n_grid = NULL,
   cache_dir = tulpa_cache_dir(),
-  rebuild = FALSE
+  rebuild = FALSE,
+  theta_domain = NULL
 )
 ```
 
@@ -41,25 +42,21 @@ tgmrf_cpp(
 - cpp_file:
 
   Absolute path to the user's `.cpp` file. The file is compiled via
-  [`Rcpp::sourceCpp()`](https://rdrr.io/pkg/Rcpp/man/sourceCpp.html)
-  with caching keyed on
-  `digest::sha256(file_contents) + TULPA_ABI_VERSION` so repeated calls
-  with an unchanged source skip the rebuild.
+  [`Rcpp::sourceCpp()`](https://rdrr.io/pkg/Rcpp/man/sourceCpp.html).
+  The cache key includes the source contents and every header tulpa
+  exports under `include/tulpa/`.
 
 - id:
 
   Character: the stable id used as the registry key. Must match the
   first argument of `TULPA_REGISTER_TGMRF` in the user's `.cpp`.
 
-- init, mu, graph, bounds, obs_idx, name, n_grid:
+- init, mu, graph, grid_span, obs_idx, name, n_grid:
 
   Same arguments as
   [`tgmrf()`](https://gillescolling.com/tulpa/reference/tgmrf.md).
-  `init` is required and supplies the canonical theta names. `mu` is
-  currently ignored on the C++ path – the mu kernel registered by
-  `TULPA_REGISTER_TGMRF` is the source of truth; pass the argument here
-  only to keep call sites symmetric with
-  [`tgmrf()`](https://gillescolling.com/tulpa/reference/tgmrf.md).
+  `init` is required and supplies the canonical theta names. Leave `mu`
+  at `NULL` and register the mean kernel with `TULPA_REGISTER_TGMRF`.
 
 - cache_dir:
 
@@ -70,6 +67,16 @@ tgmrf_cpp(
 
   Force a recompile even if the cached DLL is up to date. Default
   `FALSE`.
+
+- theta_domain:
+
+  Optional named character vector giving the support of selected
+  parameters in the coordinates received by `Q` and `prior`. Use
+  `"positive"` for (0, Inf), `"correlation"` for (-1, 1), `"unit"` for
+  (0, 1), or `"unbounded"` for the real line. The outer grid places
+  levels on log, atanh, logit, or identity coordinates, respectively.
+  Undeclared parameters keep their natural coordinate and receive no
+  refinement levels. The prior remains a density on the supplied theta.
 
 ## Value
 

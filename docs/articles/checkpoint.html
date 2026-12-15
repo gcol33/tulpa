@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="../apple-touch-icon.png">
 <link rel="icon" sizes="any" href="../favicon.ico">
 <link rel="manifest" href="../site.webmanifest">
-<script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+<script src="../lightswitch.js"></script><script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
 <link href="../deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet">
 <script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
@@ -20,6 +20,14 @@
 <meta name="description" content="Save the progress of a long fit to disk, resume it after an interruption, and see the fingerprint refuse a file written for other inputs.">
 <meta property="og:description" content="Save the progress of a long fit to disk, resume it after an interruption, and see the fingerprint refuse a file written for other inputs.">
 <meta property="og:image" content="https://gillescolling.com/tulpa/logo.svg">
+<style>
+p:has(> math[display="block"]) {
+  overflow-x: auto;
+}
+math[display="block"] {
+  min-width: max-content;
+}
+</style>
 <script>
 (function () {
   var D = String.fromCharCode(36);
@@ -39,7 +47,7 @@
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
-    <nav class="navbar navbar-expand-lg fixed-top bg-light" data-bs-theme="light" aria-label="Site navigation"><div class="container">
+    <nav class="navbar navbar-expand-lg fixed-top " aria-label="Site navigation"><div class="container">
 
     <a class="navbar-brand me-2" href="../index.html">tulpa</a>
 
@@ -54,7 +62,7 @@
       <ul class="navbar-nav me-auto">
 <li class="nav-item"><a class="nav-link" href="../articles/tulpa.html">Get started</a></li>
 <li class="nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
-<li class="active nav-item dropdown">
+<li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
 <li><hr class="dropdown-divider"></li>
@@ -105,6 +113,14 @@
  <input class="form-control" type="search" name="search-input" id="search-input" autocomplete="off" aria-label="Search site" placeholder="Search for" data-search-index="../search.json">
 </form></li>
 <li class="nav-item"><a class="external-link nav-link" href="https://github.com/gcol33/tulpa/" aria-label="GitHub"><span class="fa fab fa-github fa-lg"></span></a></li>
+<li class="nav-item dropdown">
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-lightswitch" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true" aria-label="Light switch"><span class="fa fa-sun"></span></button>
+  <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="dropdown-lightswitch">
+<li><button class="dropdown-item" data-bs-theme-value="light"><span class="fa fa-sun"></span> Light</button></li>
+    <li><button class="dropdown-item" data-bs-theme-value="dark"><span class="fa fa-moon"></span> Dark</button></li>
+    <li><button class="dropdown-item" data-bs-theme-value="auto"><span class="fa fa-adjust"></span> Auto</button></li>
+  </ul>
+</li>
       </ul>
 </div>
 
@@ -168,16 +184,32 @@ so the later sections can repeat it with other data or another
 <span>                       checkpoint <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>path <span class="op">=</span> <span class="va">ckpt</span>, resume <span class="op">=</span> <span class="va">resume</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="op">}</span></span>
 <span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu">fit_ckpt</span><span class="op">(</span><span class="va">df</span>, resume <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
-<span><span class="co">#&gt; [nested-laplace] 1/9 cells (11%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] 6/6 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] 1/5 cells (20%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/9 cells (11%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 6/6 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [outer placement] round 1/30 | 11 evals | |step| 1.14 | logpost -72.50364 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] round 2/30 | 21 evals | |step| 0.373 | logpost -72.47303 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] round 3/30 | 24 evals | Newton step 0.0206 sd | logpost -72.47303 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] mode-find done | 24 evals | logpost -72.47303 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/5 cells (20%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span>
 <span><span class="co">#&gt; (Intercept)           x </span></span>
-<span><span class="co">#&gt;  -0.2760639   0.4225753</span></span>
+<span><span class="co">#&gt;  -0.2790704   0.4261044</span></span>
 <span><span class="va">full_size</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/file.info.html" class="external-link">file.size</a></span><span class="op">(</span><span class="va">ckpt</span><span class="op">)</span></span>
 <span><span class="va">full_size</span></span>
-<span><span class="co">#&gt; [1] 80536</span></span></code></pre></div>
+<span><span class="co">#&gt; [1] 137988</span></span></code></pre></div>
 <p>The file starts with a header holding a fingerprint of the inputs:
 the response, trial counts, design matrix, offsets, the field’s
 structure and the solver settings. Each solved grid cell follows as one
@@ -195,20 +227,35 @@ are missing.</p>
 <code class="sourceCode R"><span><span class="va">bytes</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/readBin.html" class="external-link">readBin</a></span><span class="op">(</span><span class="va">ckpt</span>, <span class="st">"raw"</span>, <span class="va">full_size</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/readBin.html" class="external-link">writeBin</a></span><span class="op">(</span><span class="va">bytes</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq_len</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">floor</a></span><span class="op">(</span><span class="fl">0.45</span> <span class="op">*</span> <span class="va">full_size</span><span class="op">)</span><span class="op">)</span><span class="op">]</span>, <span class="va">ckpt</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/file.info.html" class="external-link">file.size</a></span><span class="op">(</span><span class="va">ckpt</span><span class="op">)</span></span>
-<span><span class="co">#&gt; [1] 36241</span></span></code></pre></div>
+<span><span class="co">#&gt; [1] 62094</span></span></code></pre></div>
 <p>The same call with <code>resume = TRUE</code> reads the intact
 records, detects the torn one by its short length or failed checksum,
 truncates the file to the last good record, and solves the cells that
 are not on disk, appending each as it finishes.</p>
 <div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">fit2</span> <span class="op">&lt;-</span> <span class="fu">fit_ckpt</span><span class="op">(</span><span class="va">df</span>, resume <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
-<span><span class="co">#&gt; [nested-laplace] 1/2 cells (50%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] 2/2 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] 1/5 cells (20%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 0/9 cells (0%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [outer placement] round 1/30 | 11 evals | |step| 1.14 | logpost -72.50364 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] round 2/30 | 21 evals | |step| 0.373 | logpost -72.47303 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] round 3/30 | 24 evals | Newton step 0.0206 sd | logpost -72.47303 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] mode-find done | 24 evals | logpost -72.47303 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/4 cells (25%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 4/4 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>size_after_resume <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/file.info.html" class="external-link">file.size</a></span><span class="op">(</span><span class="va">ckpt</span><span class="op">)</span>, size_uninterrupted <span class="op">=</span> <span class="va">full_size</span><span class="op">)</span></span>
 <span><span class="co">#&gt;  size_after_resume size_uninterrupted </span></span>
-<span><span class="co">#&gt;              80536              80536</span></span>
+<span><span class="co">#&gt;             137988             137988</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/all.equal.html" class="external-link">all.equal</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fit2</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="co">#&gt; [1] TRUE</span></span></code></pre></div>
 <p>The file is complete again, and the resumed fit returns the
@@ -225,18 +272,34 @@ resume stops before solving anything:</p>
 <span><span class="va">df_changed</span><span class="op">$</span><span class="va">y</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span> <span class="op">&lt;-</span> <span class="va">df_changed</span><span class="op">$</span><span class="va">y</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span> <span class="op">+</span> <span class="fl">1L</span></span>
 <span><span class="fu">fit_ckpt</span><span class="op">(</span><span class="va">df_changed</span>, resume <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
 <span><span class="co">#&gt; <span style="color: #BBBB00; font-weight: bold;">Error</span><span style="font-weight: bold;">:</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BBBB00;">!</span> checkpoint: 'C:\Users\GILLES~1\AppData\Local\Temp\RtmpcJYJRD\filec9bc2daf6789.ckpt' was written for different data or solver settings (fingerprint mismatch). Resume needs the same inputs + grid + control; use a fresh path or set checkpoint$resume = FALSE to start over.</span></span></code></pre></div>
+<span><span class="co">#&gt; <span style="color: #BBBB00;">!</span> checkpoint: 'C:\Users\GILLES~1\AppData\Local\Temp\RtmpU7DTdW\filebff43e92598d.ckpt' was written for different data or solver settings (fingerprint mismatch). Resume needs the same inputs + grid + control; use a fresh path or set checkpoint$resume = FALSE to start over.</span></span></code></pre></div>
 <p><code>resume = FALSE</code> on the same path discards the old file
 and fits the new data from the start:</p>
 <div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">fit3</span> <span class="op">&lt;-</span> <span class="fu">fit_ckpt</span><span class="op">(</span><span class="va">df_changed</span>, resume <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
-<span><span class="co">#&gt; [nested-laplace] 1/9 cells (11%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] 6/6 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] 1/5 cells (20%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/9 cells (11%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 6/6 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [outer placement] round 1/30 | 11 evals | |step| 1.1 | logpost -72.13417 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] round 2/30 | 21 evals | |step| 0.384 | logpost -72.10071 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] round 3/30 | 24 evals | Newton step 0.0236 sd | logpost -72.10071 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] mode-find done | 24 evals | logpost -72.10071 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/5 cells (20%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.01s/cells</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fit3</span><span class="op">)</span></span>
 <span><span class="co">#&gt; (Intercept)           x </span></span>
-<span><span class="co">#&gt;  -0.2341845   0.4000448</span></span></code></pre></div>
+<span><span class="co">#&gt;  -0.2368291   0.4033757</span></span></code></pre></div>
 </div>
 <div class="section level2">
 <h2 id="sampler-chains">Sampler chains<a class="anchor" aria-label="anchor" href="#sampler-chains"></a>

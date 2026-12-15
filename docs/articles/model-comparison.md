@@ -68,12 +68,10 @@ arithmetic, and you never tack on a manual complexity penalty.
 The integral resists a closed form for most models. The Laplace
 approximation tackles it through a tidy device: locate the posterior
 mode, measure the curvature (the Hessian) there, and approximate the
-integrand by a Gaussian bell centred on that peak. Under a Gaussian
-likelihood paired with a Gaussian prior the bell is exact, so what comes
-out is the genuine marginal likelihood. For heavier-tailed or skewed
-families it becomes a second-order estimate, reliable whenever the
-posterior stays roughly bell-shaped, which holds at most realistic
-sample sizes.
+integrand by a Gaussian bell centred on that peak. The approximation is
+exact for a Gaussian linear model with Gaussian priors and fixed
+variances. Skewness, heavy tails and multiple modes can affect the
+integral even when the dataset is large.
 
 The penalty in the approximation is worth seeing explicitly, because it
 is where Occam’s razor enters the arithmetic. Write the log integrand as
@@ -84,11 +82,9 @@ count. The first piece rewards a good fit at the best parameter values.
 The `log det H` piece is the cost of flexibility: a sharply peaked
 posterior, the kind a well-identified extra parameter produces, has a
 large determinant and pays for itself only if the fit it buys is large
-enough. A parameter the data barely constrain leaves the posterior
-nearly as broad as the prior, so the determinant term grows while the
-fit term barely moves, and the evidence falls. That is the same trade
-you would get from integrating the parameter out exactly, which is the
-point: the penalty is not bolted on, it is what the integral does.
+enough. If the likelihood is independent of an extra parameter and its
+conditional prior integrates to one, integrating it out leaves the
+evidence unchanged.
 
 This is why the evidence is not the maximised likelihood. The maximised
 likelihood only ever rises when you add a parameter, so ranking by it
@@ -97,9 +93,9 @@ parameter is added, and it does fall whenever the parameter earns less
 fit than it costs in posterior concentration. A criterion that can move
 in both directions is the one you want for choosing structure.
 
-When you fit with `mode = "laplace"`, tulpa computes this quantity and
-stores it on the fit. [`logLik()`](https://rdrr.io/r/stats/logLik.html)
-returns it.
+In this Gaussian example the residual variance is fixed, so
+[`logLik()`](https://rdrr.io/r/stats/logLik.html) returns the log
+evidence conditional on that variance.
 
 ``` r
 
@@ -127,15 +123,13 @@ c(df = attr(logLik(fit), "df"), nobs = attr(logLik(fit), "nobs"))
 #>    2  500
 ```
 
-A subtle point about the tiers. On the Laplace tier
-[`logLik()`](https://rdrr.io/r/stats/logLik.html) is the log *marginal*
-likelihood, the evidence with parameters integrated out. On a sampler
-tier (MALA, Gibbs, Pathfinder) the same accessor reports the mean
-log-density across the draws, which is a different object and not
-directly comparable to a marginal likelihood. For model comparison by
-evidence, fit every candidate on the Laplace tier so the numbers share a
-definition. That is also the fast path, which makes fitting a whole
-ladder cheap.
+Check `attr(logLik(fit), "quantity")` for each candidate. Laplace and
+sequential Monte Carlo fits can both report `"log_evidence"`. Estimating
+hyperparameters on the same data gives a marginal likelihood at those
+estimates, with their names in `"conditioned_on"`. A sampler that
+records the joint log posterior can report `"log_posterior_mean"`. If
+the value is missing, read `attr(logLik(fit), "declined")` for the
+reason.
 
 ## A nested model ladder
 
@@ -478,7 +472,7 @@ tier carries no draws.
 
 glance(m3)
 #>   n_fixed n_samples    logLik n_divergent mean_accept converged
-#> 1       3        NA -632.0006          NA          NA      TRUE
+#> 1       3         0 -632.0006          NA          NA      TRUE
 ```
 
 Stack the ladder into one frame by binding the per-model rows. This
@@ -494,10 +488,10 @@ do.call(rbind, Map(function(m, nm) cbind(model = nm, glance(m)),
                    list(m0, m1, m2, m3),
                    c("intercept", "slope", "slope_re", "full")))
 #>       model n_fixed n_samples     logLik n_divergent mean_accept converged
-#> 1 intercept       1        NA -1388.1834          NA          NA      TRUE
-#> 2     slope       2        NA  -933.9564          NA          NA      TRUE
-#> 3  slope_re       2        NA  -848.6149          NA          NA      TRUE
-#> 4      full       3        NA  -632.0006          NA          NA      TRUE
+#> 1 intercept       1         0 -1388.1834          NA          NA      TRUE
+#> 2     slope       2         0  -933.9564          NA          NA      TRUE
+#> 3  slope_re       2         0  -848.6149          NA          NA      TRUE
+#> 4      full       3         0  -632.0006          NA          NA      TRUE
 ```
 
 The `converged` column is the one to scan before trusting any evidence
@@ -556,9 +550,8 @@ Pareto-smoothed importance sampling on the per-observation likelihood
 ratios. Both need to see how the log-likelihood of each single
 observation varies across the posterior draws, which is information a
 collapsed summary throws away. A marginal likelihood is one scalar for
-the whole dataset; it has already integrated over the observations and
-the parameters together, so there is no per-observation, per-draw stack
-left to read.
+the whole dataset. It integrates over the parameters with the
+observations held fixed.
 
 A base [`tulpa()`](https://gillescolling.com/tulpa/reference/tulpa.md)
 fit does not store that matrix. The Laplace tier stores a mode and a
@@ -623,7 +616,7 @@ ma <- model_average(slope = m1, slope_re = m2, full = m3,
                     weights = "waic")
 ma$weights
 #>        slope     slope_re         full 
-#> 5.979363e-22 3.175864e-30 1.000000e+00
+#> 1.105406e-09 1.191233e-07 9.999999e-01
 head(round(ma$averaged, 3))
 #> [1]  0.926 -3.887  1.717  2.043  0.266 -0.540
 ```
@@ -651,12 +644,9 @@ The second is a difference in family or link. A Gaussian fit and a
 binomial fit assign probability to different sample spaces, a density in
 one case and a mass function in the other, so their log marginal
 likelihoods are not comparable even on the same `y`. The third is a
-difference in tier. A `mode = "laplace"` fit reports a marginal
-likelihood through [`logLik()`](https://rdrr.io/r/stats/logLik.html); a
-sampler fit reports a mean log-density, a different object entirely.
-Mixing the two in one
-[`compare_models()`](https://gillescolling.com/tulpa/reference/compare_models.md)
-call lines up two incompatible quantities under one column heading.
+difference in the quantity reported.
+`compare_models(criterion = "loglik")` requires matching `quantity` and
+`conditioned_on` attributes.
 
 The fourth is subtler. When the Laplace approximation is poor for one
 candidate but fine for another, the gap between them blends a real
@@ -673,12 +663,8 @@ same warning from a different angle.
 
 A short set of habits covers most comparison work:
 
-- **Fit the whole ladder on the Laplace tier.** It is deterministic and
-  fast, and it puts every candidate’s evidence on one definition. Move a
-  model to a sampler only when you have a separate reason to doubt the
-  Gaussian posterior shape, and remember that a sampler fit’s
-  [`logLik()`](https://rdrr.io/r/stats/logLik.html) is a mean
-  log-density, not a marginal likelihood.
+- For an evidence comparison, check that each candidate reports
+  `quantity = "log_evidence"` on the same observations.
 - **Nest your models.** Add one structural piece per rung and read the
   gap each piece buys. A non-nested set of models can still be ranked by
   evidence, but nested steps make the *reason* for each gain legible.

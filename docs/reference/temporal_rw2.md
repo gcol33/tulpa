@@ -92,10 +92,6 @@ fit <- tulpa(
   temporal = temporal_rw2("year"),
   mode = "auto"
 )
-#> [nested-laplace] 1/9 cells (11%) | elapsed 0s | ETA >=0s | 0.00s/cells
-#> [nested-laplace] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
-#> [nested-laplace] 1/5 cells (20%) | elapsed 0s | ETA >=0s | 0.00s/cells
-#> [nested-laplace] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
 summary(fit)
 #> tulpa fit  (nested_laplace, tier 2) 
 #> Call: tulpa(formula = count ~ x, data = df, family = "poisson", mode = "auto", temporal = temporal_rw2("year"))
@@ -106,19 +102,19 @@ summary(fit)
 #> 
 #> Fixed effects:
 #>             estimate std.error  2.5 % 97.5 %
-#> (Intercept)   1.6658   0.05081 1.5592 1.7583
-#> x             0.2924   0.05272 0.1893 0.3959
+#> (Intercept)   1.6600   0.05092 1.5588 1.7584
+#> x             0.2925   0.05274 0.1892 0.3959
 #>   interval read: skew_map_cell 
 #>   interval declined: skew_correct: gamma_3 is retained at the MAP cell only, so the mixture components carry no per-cell skew to compose; the coefficients it declines keep the read they would have had 
 #> 
 #> Hyperparameters:
 #>  parameter mean  sd median ci_lo  ci_hi
-#>        tau  Inf Inf   1010 56.61 101345
+#>     b1.tau  Inf Inf  995.1 56.49 103569
 #> 
 #> Fixed-effect prior: normal(0, 2.5)
 #> 
 #> Reliability (iid draws):
-#>   outer pareto_k -1.574 (good); grid ESS 5.821 of 13 cells; inner skew 0.05647 (good)
+#>   outer pareto_k -1.267 (good); grid ESS 3.129 of 12 cells; inner skew 0.05647 (good)
 #>   verdict: reliable (both layers good)
 # }
 ```

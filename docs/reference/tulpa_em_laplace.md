@@ -162,12 +162,12 @@ tulpa_em_laplace(
 
 - beta_prior:
 
-  Optional Gaussian prior on the fixed effects, applied to every block
-  fit via
+  Optional Gaussian prior on the fixed effects, applied to plain
   [`tulpa_laplace()`](https://gillescolling.com/tulpa/reference/tulpa_laplace.md)
-  (i.e. blocks without a `prior` field). `NULL` (default) takes the
-  engine default `N(0, 2.5^2)`. Otherwise a list with `sd` (required)
-  and optional `mean`; see
+  blocks without a `spatial` field. For a nested block, set `beta_prior`
+  alongside its latent `prior` in `m_step_encode`. `NULL` (default)
+  takes the engine default `N(0, 2.5^2)`. Otherwise a list with `sd`
+  (required) and optional `mean`; see
   [`tulpa_laplace()`](https://gillescolling.com/tulpa/reference/tulpa_laplace.md).
   The same prior flows into the MI / Gibbs correction refits, so
   penalized corrections come for free. A block may override the default
@@ -209,7 +209,10 @@ A list with:
 - `fits` – named list of
   [`tulpa_laplace()`](https://gillescolling.com/tulpa/reference/tulpa_laplace.md)
   results, one per block, each with `beta` and its complete-data `se`
-  attached.
+  attached. A block carrying a nested `prior` is a
+  [`tulpa_nested_laplace()`](https://gillescolling.com/tulpa/reference/tulpa_nested_laplace.md)
+  result, whose `mode` is the weighted mean of its per-cell modes rather
+  than the mode of one cell.
 
 - `vcov`, `se`, `louis` – for EM and MI, observed-information covariance
   and standard errors by Louis' method. For Gibbs, `vcov` is the full
@@ -275,8 +278,8 @@ A fractional `y` on a binomial block is refused, and is not the same
 objective: it asks for the exact binomial density at a non-integer
 response, whose normalizer `lchoose(n, y)` is not zero there and depends
 on `w`. On the weighted encoding the block's `log_marginal` is the
-Laplace marginal of `Q`, an EM objective that increases across
-iterations.
+Laplace marginal of `Q` at the current weights. Changing the weights
+changes the objective, so this marginal can decrease between iterations.
 
 ## Standard errors
 

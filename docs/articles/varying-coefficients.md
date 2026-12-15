@@ -49,12 +49,12 @@ function of location. The slope at location $`s`$ is $`\beta_1 + w(s)`$.
 The field $`w`$ has a Gaussian-process prior with mean zero, marginal
 variance $`\sigma^2`$ and an exponential correlation $`\exp(-d/\phi)`$
 between two locations a distance $`d`$ apart, so $`\phi`$ is the range
-over which neighbouring slopes stay alike.
+over which neighbouring slopes stay alike. By default,
 [`spatial_svc()`](https://gillescolling.com/tulpa/reference/spatial_svc.md)
-approximates the process by a nearest-neighbour Gaussian process (NNGP),
-in which each location is conditioned on its `nn` nearest previously
-ordered locations. With `terms = 1`, the default, the field multiplies
-the intercept column instead, and $`\eta_i = \beta_0 + w(s_i) +
+uses a nearest-neighbour Gaussian process (NNGP), in which each location
+is conditioned on its `nn` nearest previously ordered locations. With
+`terms = 1`, the default, the field multiplies the intercept column
+instead, and $`\eta_i = \beta_0 + w(s_i) +
 \beta_1 x_i`$.
 
 A time-varying coefficient (TVC) has the same form with time in place of
@@ -420,10 +420,11 @@ predictions are at sites the model was fitted on. With `lon` and `lat`
 in `newdata`, [`predict()`](https://rdrr.io/r/stats/predict.html) also
 reaches coordinates the model was not fitted on: each posterior draw of
 the field is carried to them by the NNGP predictive at the nearest
-fitted sites. The difference between the link-scale predictions at
-$`x = 1`$ and $`x = 0`$ is then the total slope there. The maps evaluate
-it on a 25 x 25 grid over the study area, next to the true slope
-surface, on one colour scale.
+fitted sites. Rows at the same coordinates share that draw, including
+when their covariate values differ. The difference between the
+link-scale predictions at $`x = 1`$ and $`x = 0`$ is then the total
+slope there. The maps evaluate it on a 25 x 25 grid over the study area,
+next to the true slope surface, on one colour scale.
 
 ``` r
 

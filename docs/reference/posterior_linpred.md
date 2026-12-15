@@ -6,18 +6,23 @@ random effects, spatial and temporal fields and
 [`latent()`](https://gillescolling.com/tulpa/reference/latent.md)
 blocks. It is the quantity
 [`posterior_predict()`](https://gillescolling.com/tulpa/reference/posterior_predict.md)
-pushes through the family, read here on the link scale;
+pushes through the family, read here on the link scale.
 [`fitted.tulpa_fit()`](https://gillescolling.com/tulpa/reference/fitted.tulpa_fit.md)
-is its posterior mean at the training data and
+reports the mean response at a point predictor.
 [`predict.tulpa_fit()`](https://gillescolling.com/tulpa/reference/predict.tulpa_fit.md)
-summarizes it at new data.
+summarizes predictions at new data.
 
 On a nested-Laplace fit the posterior of each `eta_i` is the grid
 mixture `sum_k w_k N(fitted_eta[k, i], fitted_eta_var[k, i])`, and
 `summary = TRUE` reports its exact mean, SD and quantiles. A fit run
 with `control$fitted_var = FALSE` carries no within-cell variance, and
 its summary reports the mixture mean alone (`source = "mode"`, `sd` and
-bounds `NA`). Every other fit summarizes its draws.
+bounds `NA`). Every other fit summarizes its draws. The `marginal_only`
+attribute on draws names quantities available only as row marginals.
+
+For a `factors =` fit, each training draw combines the coefficients,
+loadings and site scores from the same posterior draw. Predictions at
+`newdata` use the fixed effects for each response level.
 
 At `newdata`, a latent field is drawn at the new rows from its
 conditional distribution given the fitted field (within each

@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="../apple-touch-icon.png">
 <link rel="icon" sizes="any" href="../favicon.ico">
 <link rel="manifest" href="../site.webmanifest">
-<script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+<script src="../lightswitch.js"></script><script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
 <link href="../deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet">
 <script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
@@ -20,6 +20,14 @@
 <meta name="description" content="Fit a model with a discrete latent variable through EM + Laplace, pool multiple imputations, or sample its joint posterior with true-density MH-within-Gibbs.">
 <meta property="og:description" content="Fit a model with a discrete latent variable through EM + Laplace, pool multiple imputations, or sample its joint posterior with true-density MH-within-Gibbs.">
 <meta property="og:image" content="https://gillescolling.com/tulpa/logo.svg">
+<style>
+p:has(> math[display="block"]) {
+  overflow-x: auto;
+}
+math[display="block"] {
+  min-width: max-content;
+}
+</style>
 <script>
 (function () {
   var D = String.fromCharCode(36);
@@ -39,7 +47,7 @@
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
-    <nav class="navbar navbar-expand-lg fixed-top bg-light" data-bs-theme="light" aria-label="Site navigation"><div class="container">
+    <nav class="navbar navbar-expand-lg fixed-top " aria-label="Site navigation"><div class="container">
 
     <a class="navbar-brand me-2" href="../index.html">tulpa</a>
 
@@ -54,7 +62,7 @@
       <ul class="navbar-nav me-auto">
 <li class="nav-item"><a class="nav-link" href="../articles/tulpa.html">Get started</a></li>
 <li class="nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
-<li class="active nav-item dropdown">
+<li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
 <li><hr class="dropdown-divider"></li>
@@ -105,6 +113,14 @@
  <input class="form-control" type="search" name="search-input" id="search-input" autocomplete="off" aria-label="Search site" placeholder="Search for" data-search-index="../search.json">
 </form></li>
 <li class="nav-item"><a class="external-link nav-link" href="https://github.com/gcol33/tulpa/" aria-label="GitHub"><span class="fa fab fa-github fa-lg"></span></a></li>
+<li class="nav-item dropdown">
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-lightswitch" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true" aria-label="Light switch"><span class="fa fa-sun"></span></button>
+  <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="dropdown-lightswitch">
+<li><button class="dropdown-item" data-bs-theme-value="light"><span class="fa fa-sun"></span> Light</button></li>
+    <li><button class="dropdown-item" data-bs-theme-value="dark"><span class="fa fa-moon"></span> Dark</button></li>
+    <li><button class="dropdown-item" data-bs-theme-value="auto"><span class="fa fa-adjust"></span> Auto</button></li>
+  </ul>
+</li>
       </ul>
 </div>
 
@@ -130,17 +146,22 @@
 the fit into ordinary weighted GLMs: occupancy (was the site occupied?),
 N-mixture (what was the true count?), zero inflation (is this zero
 structural?). <code><a href="../reference/tulpa_em_laplace.html">tulpa_em_laplace()</a></code> runs the
-expectation-maximisation (EM) loop for that pattern. The model enters
-only through two callbacks, which supply the latent-variable posterior
-and the GLM blocks it implies, and the driver fits each block with
+expectation-maximisation (EM) loop for that pattern. Two required
+callbacks supply the latent-variable posterior and the GLM blocks it
+implies, and the driver fits each block with
 <code><a href="../reference/tulpa_laplace.html">tulpa_laplace()</a></code> and iterates to convergence. This article
 writes both callbacks for a zero-inflated Poisson model with a known
 truth, runs the driver, pools multiple imputations, and samples the
 joint posterior with Metropolis-Hastings (MH) within Gibbs. The EM and
 imputation intervals are also compared with maximum likelihood over 100
 simulated datasets. Model packages such as tulpaObs build their
-occupancy and N-mixture fitters on this driver; the callbacks below are
-the whole contract.</p>
+occupancy and N-mixture fitters on this driver. The required callbacks
+are <code>e_step</code> and <code>m_step_encode</code>. The optional
+<code>m_step_extra</code> hook updates additional parameters. Imputation
+and Gibbs correction can use <code>draw_z</code> to sample latent
+states. Gibbs correction accepts a complete log density through
+<code>log_complete</code> and requires all parameters to have stochastic
+updates.</p>
 <ol style="list-style-type: decimal">
 <li>
 <strong>Simulate</strong> counts with known abundance and
@@ -567,21 +588,15 @@ block.</p>
 <div class="section level2">
 <h2 id="a-monte-carlo-e-step">A Monte Carlo E-step<a class="anchor" aria-label="anchor" href="#a-monte-carlo-e-step"></a>
 </h2>
-<p>When
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ω</mi><mi>i</mi></msub><annotation encoding="application/x-tex">\omega_i</annotation></semantics></math>
-has no closed form but
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>z</mi><annotation encoding="application/x-tex">z</annotation></semantics></math>
-can be sampled, <code><a href="../reference/tulpa_em_mc.html">tulpa_em_mc()</a></code> takes an
-<code>e_step_sample(fits, n_mc, ...)</code> callback that returns
-<code>n_mc</code> label draws, fits each through the same
-<code>m_step_encode</code>, and pools them by Rubin’s rules at every
-iteration. Its <code>fits</code> argument has the shape the
-<code>e_step</code> of <code><a href="../reference/tulpa_em_laplace.html">tulpa_em_laplace()</a></code> receives: per
-submodel, <code>mode</code> (the mean of the per-draw modes of the
-previous iteration) beside the pooled <code>beta</code> and
-<code>se</code>. The sampler can therefore reuse the closed-form
-<code>e_step</code> and draw labels from its weights, which is enough to
-show the contract:</p>
+<p>When latent labels can be sampled, <code><a href="../reference/tulpa_em_mc.html">tulpa_em_mc()</a></code> uses
+<code>e_step_sample(fits, n_mc, ...)</code> and
+<code>m_step_encode</code>. Each iteration maximizes the average
+complete-data log likelihood plus one log prior. The driver stacks the
+encoded rows, dividing each likelihood weight by <code>n_mc</code>. The
+next E-step receives the resulting mode and fixed-effect standard
+errors. An optional <code>m_step_extra</code> receives all draws at
+once. A likelihood that stores its own observations needs
+<code>m_step_stack</code> to construct its averaged block.</p>
 <div class="sourceCode" id="cb14"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">e_step_sample</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">fits</span>, <span class="va">n_mc</span>, <span class="va">...</span><span class="op">)</span> <span class="op">{</span></span>
 <span>  <span class="va">w</span> <span class="op">&lt;-</span> <span class="va">cb</span><span class="op">$</span><span class="fu">e_step</span><span class="op">(</span><span class="va">fits</span><span class="op">)</span><span class="op">$</span><span class="va">weights</span></span>
@@ -593,27 +608,17 @@ show the contract:</p>
 <span>                                    se <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="va">occ</span><span class="op">$</span><span class="va">se</span>, <span class="va">abund</span><span class="op">$</span><span class="va">se</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">colnames</a></span><span class="op">(</span><span class="va">mc_tab</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="va">coef_names</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">mc_tab</span>, <span class="fl">3</span><span class="op">)</span></span>
-<span><span class="co">#&gt;     gamma0 gamma1 beta0 beta1</span></span>
-<span><span class="co">#&gt; est  0.619 -0.692 1.021 0.453</span></span>
-<span><span class="co">#&gt; se   0.145  0.162 0.049 0.043</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>converged <span class="op">=</span> <span class="va">fit_mc</span><span class="op">$</span><span class="va">converged</span>, n_iter <span class="op">=</span> <span class="va">fit_mc</span><span class="op">$</span><span class="va">n_iter</span>,</span>
 <span>  n_mc_final <span class="op">=</span> <span class="va">fit_mc</span><span class="op">$</span><span class="va">n_mc_final</span><span class="op">)</span></span>
-<span><span class="co">#&gt;  converged     n_iter n_mc_final </span></span>
-<span><span class="co">#&gt;          1         13         35</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">tail</a></span><span class="op">(</span><span class="va">fit_mc</span><span class="op">$</span><span class="va">history</span>, <span class="fl">4</span><span class="op">)</span></span>
-<span><span class="co">#&gt;    iter n_mc      delta       mcse swamped</span></span>
-<span><span class="co">#&gt; 10   10   19 0.16292824 0.10640977   FALSE</span></span>
-<span><span class="co">#&gt; 11   11   19 0.09726740 0.10807802    TRUE</span></span>
-<span><span class="co">#&gt; 12   12   26 0.09524245 0.08018204    TRUE</span></span>
-<span><span class="co">#&gt; 13   13   35 0.04062732 0.08487217    TRUE</span></span></code></pre></div>
+<span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">tail</a></span><span class="op">(</span><span class="va">fit_mc</span><span class="op">$</span><span class="va">history</span>, <span class="fl">4</span><span class="op">)</span></span></code></pre></div>
 <p><code>history$delta</code> measures the step between iterations in
-units of each coefficient’s pooled standard error. Convergence requires
-the step to remain below <code>tol</code> for <code>n_consecutive</code>
-iterations. A step inside its Monte Carlo error is marked
-<code>swamped</code> and increases the next iteration’s draw count.
-<code>n_mc_max</code> caps that growth; a run that reaches the cap with
-the step still at the noise level warns. The Rubin estimator remains
-Tier 2 as <code>n_mc</code> grows.
+units of each coefficient’s conditional standard error. Convergence
+requires the step to remain below <code>tol</code> for
+<code>n_consecutive</code> iterations. A step inside its Monte Carlo
+error is marked <code>swamped</code> and increases the next iteration’s
+draw count. <code>n_mc_max</code> caps that growth; a run that reaches
+the cap with the step still at the noise level warns. The conditional
+curvature gives a Tier 2 approximation.
 <code>tulpa_em_mc(..., correction = "gibbs")</code> uses the same
 true-density posterior composition as <code><a href="../reference/tulpa_em_laplace.html">tulpa_em_laplace()</a></code>.
 The E-step then receives the current sampled coefficients and is called

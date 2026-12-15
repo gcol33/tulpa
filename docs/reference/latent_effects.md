@@ -59,18 +59,18 @@ d <- data.frame(region = rep(1:K, each = 10), x = rnorm(120))
 d$y <- rpois(120, exp(0.5 + 0.4 * d$x + sin(2 * pi * d$region / K)))
 blk <- tgmrf(Q = function(theta) Matrix::Diagonal(120, exp(theta[1])),
              prior = function(theta) dnorm(theta[1], 2, 1.5, log = TRUE),
-             init = c(log_tau = 2), bounds = list(lower = -1, upper = 7),
+             init = c(log_tau = 2), grid_span = list(lower = -1, upper = 7),
              obs_idx = seq_len(120), name = "obs_iid")
 fit <- tulpa(y ~ x + spatial(region) + latent(blk), data = d,
              family = "poisson", spatial = list(type = "icar", adjacency = W),
              mode = "auto", control = list(progress = FALSE))
 head(latent_effects(fit, "obs_iid"))
 #>   index      estimate        sd   conf.low conf.high  source
-#> 1     1 -0.0406908127 0.2022865 -0.4873533 0.3498855 mixture
-#> 2     2  0.0070854950 0.1946794 -0.3920110 0.4154124 mixture
-#> 3     3  0.0834161171 0.2079128 -0.2871426 0.5647573 mixture
-#> 4     4 -0.0658436023 0.1944762 -0.5028362 0.2950211 mixture
-#> 5     5  0.0007732515 0.1939808 -0.4008558 0.4035905 mixture
-#> 6     6 -0.0350130729 0.2023950 -0.4787040 0.3599066 mixture
+#> 1     1 -0.0386483954 0.1948584 -0.4449334 0.3504736 mixture
+#> 2     2  0.0068587961 0.1907007 -0.3821883 0.3989128 mixture
+#> 3     3  0.0795998151 0.1968005 -0.2998012 0.4941890 mixture
+#> 4     4 -0.0655328447 0.1881334 -0.4605682 0.3012902 mixture
+#> 5     5  0.0007481804 0.1901667 -0.3885646 0.3903836 mixture
+#> 6     6 -0.0332293305 0.1952053 -0.4394523 0.3582108 mixture
 # }
 ```

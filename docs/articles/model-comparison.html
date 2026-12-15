@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="../apple-touch-icon.png">
 <link rel="icon" sizes="any" href="../favicon.ico">
 <link rel="manifest" href="../site.webmanifest">
-<script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+<script src="../lightswitch.js"></script><script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
 <link href="../deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet">
 <script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
@@ -20,6 +20,14 @@
 <meta name="description" content="Compare fits by marginal likelihood, Bayes factors, WAIC and LOO, and average models for prediction.">
 <meta property="og:description" content="Compare fits by marginal likelihood, Bayes factors, WAIC and LOO, and average models for prediction.">
 <meta property="og:image" content="https://gillescolling.com/tulpa/logo.svg">
+<style>
+p:has(> math[display="block"]) {
+  overflow-x: auto;
+}
+math[display="block"] {
+  min-width: max-content;
+}
+</style>
 <script>
 (function () {
   var D = String.fromCharCode(36);
@@ -39,7 +47,7 @@
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
-    <nav class="navbar navbar-expand-lg fixed-top bg-light" data-bs-theme="light" aria-label="Site navigation"><div class="container">
+    <nav class="navbar navbar-expand-lg fixed-top " aria-label="Site navigation"><div class="container">
 
     <a class="navbar-brand me-2" href="../index.html">tulpa</a>
 
@@ -54,7 +62,7 @@
       <ul class="navbar-nav me-auto">
 <li class="nav-item"><a class="nav-link" href="../articles/tulpa.html">Get started</a></li>
 <li class="nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
-<li class="active nav-item dropdown">
+<li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
 <li><hr class="dropdown-divider"></li>
@@ -105,6 +113,14 @@
  <input class="form-control" type="search" name="search-input" id="search-input" autocomplete="off" aria-label="Search site" placeholder="Search for" data-search-index="../search.json">
 </form></li>
 <li class="nav-item"><a class="external-link nav-link" href="https://github.com/gcol33/tulpa/" aria-label="GitHub"><span class="fa fab fa-github fa-lg"></span></a></li>
+<li class="nav-item dropdown">
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-lightswitch" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true" aria-label="Light switch"><span class="fa fa-sun"></span></button>
+  <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="dropdown-lightswitch">
+<li><button class="dropdown-item" data-bs-theme-value="light"><span class="fa fa-sun"></span> Light</button></li>
+    <li><button class="dropdown-item" data-bs-theme-value="dark"><span class="fa fa-moon"></span> Dark</button></li>
+    <li><button class="dropdown-item" data-bs-theme-value="auto"><span class="fa fa-adjust"></span> Auto</button></li>
+  </ul>
+</li>
       </ul>
 </div>
 
@@ -184,12 +200,10 @@ arithmetic, and you never tack on a manual complexity penalty.</p>
 <p>The integral resists a closed form for most models. The Laplace
 approximation tackles it through a tidy device: locate the posterior
 mode, measure the curvature (the Hessian) there, and approximate the
-integrand by a Gaussian bell centred on that peak. Under a Gaussian
-likelihood paired with a Gaussian prior the bell is exact, so what comes
-out is the genuine marginal likelihood. For heavier-tailed or skewed
-families it becomes a second-order estimate, reliable whenever the
-posterior stays roughly bell-shaped, which holds at most realistic
-sample sizes.</p>
+integrand by a Gaussian bell centred on that peak. The approximation is
+exact for a Gaussian linear model with Gaussian priors and fixed
+variances. Skewness, heavy tails and multiple modes can affect the
+integral even when the dataset is large.</p>
 <p>The penalty in the approximation is worth seeing explicitly, because
 it is where Occam’s razor enters the arithmetic. Write the log integrand
 as <code>g(theta) = log p(y | theta) + log p(theta)</code>. The Laplace
@@ -200,11 +214,9 @@ The first piece rewards a good fit at the best parameter values. The
 <code>log det H</code> piece is the cost of flexibility: a sharply
 peaked posterior, the kind a well-identified extra parameter produces,
 has a large determinant and pays for itself only if the fit it buys is
-large enough. A parameter the data barely constrain leaves the posterior
-nearly as broad as the prior, so the determinant term grows while the
-fit term barely moves, and the evidence falls. That is the same trade
-you would get from integrating the parameter out exactly, which is the
-point: the penalty is not bolted on, it is what the integral does.</p>
+large enough. If the likelihood is independent of an extra parameter and
+its conditional prior integrates to one, integrating it out leaves the
+evidence unchanged.</p>
 <p>This is why the evidence is not the maximised likelihood. The
 maximised likelihood only ever rises when you add a parameter, so
 ranking by it always picks the largest model. The marginal likelihood
@@ -212,8 +224,9 @@ can fall when a parameter is added, and it does fall whenever the
 parameter earns less fit than it costs in posterior concentration. A
 criterion that can move in both directions is the one you want for
 choosing structure.</p>
-<p>When you fit with <code>mode = "laplace"</code>, tulpa computes this
-quantity and stores it on the fit. <code><a href="https://rdrr.io/r/stats/logLik.html" class="external-link">logLik()</a></code> returns it.</p>
+<p>In this Gaussian example the residual variance is fixed, so
+<code><a href="https://rdrr.io/r/stats/logLik.html" class="external-link">logLik()</a></code> returns the log evidence conditional on that
+variance.</p>
 <div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">n</span>  <span class="op">&lt;-</span> <span class="fl">500</span></span>
 <span><span class="va">x</span>  <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="va">n</span><span class="op">)</span></span>
@@ -233,14 +246,14 @@ something against another fit on the same data.</p>
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>df <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/attr.html" class="external-link">attr</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/logLik.html" class="external-link">logLik</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span>, <span class="st">"df"</span><span class="op">)</span>, nobs <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/attr.html" class="external-link">attr</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/logLik.html" class="external-link">logLik</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span>, <span class="st">"nobs"</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="co">#&gt;   df nobs </span></span>
 <span><span class="co">#&gt;    2  500</span></span></code></pre></div>
-<p>A subtle point about the tiers. On the Laplace tier
-<code><a href="https://rdrr.io/r/stats/logLik.html" class="external-link">logLik()</a></code> is the log <em>marginal</em> likelihood, the
-evidence with parameters integrated out. On a sampler tier (MALA, Gibbs,
-Pathfinder) the same accessor reports the mean log-density across the
-draws, which is a different object and not directly comparable to a
-marginal likelihood. For model comparison by evidence, fit every
-candidate on the Laplace tier so the numbers share a definition. That is
-also the fast path, which makes fitting a whole ladder cheap.</p>
+<p>Check <code>attr(logLik(fit), "quantity")</code> for each candidate.
+Laplace and sequential Monte Carlo fits can both report
+<code>"log_evidence"</code>. Estimating hyperparameters on the same data
+gives a marginal likelihood at those estimates, with their names in
+<code>"conditioned_on"</code>. A sampler that records the joint log
+posterior can report <code>"log_posterior_mean"</code>. If the value is
+missing, read <code>attr(logLik(fit), "declined")</code> for the
+reason.</p>
 </div>
 <div class="section level2">
 <h2 id="a-nested-model-ladder">A nested model ladder<a class="anchor" aria-label="anchor" href="#a-nested-model-ladder"></a>
@@ -538,7 +551,7 @@ stay <code>NA</code> because the Laplace tier carries no draws.</p>
 <div class="sourceCode" id="cb14"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://generics.r-lib.org/reference/glance.html" class="external-link">glance</a></span><span class="op">(</span><span class="va">m3</span><span class="op">)</span></span>
 <span><span class="co">#&gt;   n_fixed n_samples    logLik n_divergent mean_accept converged</span></span>
-<span><span class="co">#&gt; 1       3        NA -632.0006          NA          NA      TRUE</span></span></code></pre></div>
+<span><span class="co">#&gt; 1       3         0 -632.0006          NA          NA      TRUE</span></span></code></pre></div>
 <p>Stack the ladder into one frame by binding the per-model rows. This
 pairs naturally with <code><a href="../reference/compare_models.html">compare_models()</a></code>: the comparison
 ranks, while <code><a href="https://generics.r-lib.org/reference/glance.html" class="external-link">glance()</a></code> carries the per-fit detail such as
@@ -548,10 +561,10 @@ convergence.</p>
 <span>                   <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="va">m0</span>, <span class="va">m1</span>, <span class="va">m2</span>, <span class="va">m3</span><span class="op">)</span>,</span>
 <span>                   <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"intercept"</span>, <span class="st">"slope"</span>, <span class="st">"slope_re"</span>, <span class="st">"full"</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="co">#&gt;       model n_fixed n_samples     logLik n_divergent mean_accept converged</span></span>
-<span><span class="co">#&gt; 1 intercept       1        NA -1388.1834          NA          NA      TRUE</span></span>
-<span><span class="co">#&gt; 2     slope       2        NA  -933.9564          NA          NA      TRUE</span></span>
-<span><span class="co">#&gt; 3  slope_re       2        NA  -848.6149          NA          NA      TRUE</span></span>
-<span><span class="co">#&gt; 4      full       3        NA  -632.0006          NA          NA      TRUE</span></span></code></pre></div>
+<span><span class="co">#&gt; 1 intercept       1         0 -1388.1834          NA          NA      TRUE</span></span>
+<span><span class="co">#&gt; 2     slope       2         0  -933.9564          NA          NA      TRUE</span></span>
+<span><span class="co">#&gt; 3  slope_re       2         0  -848.6149          NA          NA      TRUE</span></span>
+<span><span class="co">#&gt; 4      full       3         0  -632.0006          NA          NA      TRUE</span></span></code></pre></div>
 <p>The <code>converged</code> column is the one to scan before trusting
 any evidence number. A Laplace fit that did not converge has not found
 the mode, so its curvature, and the marginal likelihood that depends on
@@ -597,9 +610,8 @@ Pareto-smoothed importance sampling on the per-observation likelihood
 ratios. Both need to see how the log-likelihood of each single
 observation varies across the posterior draws, which is information a
 collapsed summary throws away. A marginal likelihood is one scalar for
-the whole dataset; it has already integrated over the observations and
-the parameters together, so there is no per-observation, per-draw stack
-left to read.</p>
+the whole dataset. It integrates over the parameters with the
+observations held fixed.</p>
 <p>A base <code><a href="../reference/tulpa.html">tulpa()</a></code> fit does not store that matrix. The
 Laplace tier stores a mode and a curvature, not a stack of draws, and
 even the sampler tiers store parameter draws rather than a
@@ -651,7 +663,7 @@ every candidate must carry its design matrix, which a
 <span>                    weights <span class="op">=</span> <span class="st">"waic"</span><span class="op">)</span></span>
 <span><span class="va">ma</span><span class="op">$</span><span class="va">weights</span></span>
 <span><span class="co">#&gt;        slope     slope_re         full </span></span>
-<span><span class="co">#&gt; 5.979363e-22 3.175864e-30 1.000000e+00</span></span>
+<span><span class="co">#&gt; 1.105406e-09 1.191233e-07 9.999999e-01</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">ma</span><span class="op">$</span><span class="va">averaged</span>, <span class="fl">3</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="co">#&gt; [1]  0.926 -3.887  1.717  2.043  0.266 -0.540</span></span></code></pre></div>
 <p>The weights are genuine WAIC weights: <code><a href="../reference/model_average.html">model_average()</a></code>
@@ -678,11 +690,9 @@ their evidence.</p>
 binomial fit assign probability to different sample spaces, a density in
 one case and a mass function in the other, so their log marginal
 likelihoods are not comparable even on the same <code>y</code>. The
-third is a difference in tier. A <code>mode = "laplace"</code> fit
-reports a marginal likelihood through <code><a href="https://rdrr.io/r/stats/logLik.html" class="external-link">logLik()</a></code>; a sampler
-fit reports a mean log-density, a different object entirely. Mixing the
-two in one <code><a href="../reference/compare_models.html">compare_models()</a></code> call lines up two incompatible
-quantities under one column heading.</p>
+third is a difference in the quantity reported.
+<code>compare_models(criterion = "loglik")</code> requires matching
+<code>quantity</code> and <code>conditioned_on</code> attributes.</p>
 <p>The fourth is subtler. When the Laplace approximation is poor for one
 candidate but fine for another, the gap between them blends a real
 structural difference with an approximation artefact. This bites hardest
@@ -699,13 +709,8 @@ same warning from a different angle.</p>
 </h2>
 <p>A short set of habits covers most comparison work:</p>
 <ul>
-<li>
-<strong>Fit the whole ladder on the Laplace tier.</strong> It is
-deterministic and fast, and it puts every candidate’s evidence on one
-definition. Move a model to a sampler only when you have a separate
-reason to doubt the Gaussian posterior shape, and remember that a
-sampler fit’s <code><a href="https://rdrr.io/r/stats/logLik.html" class="external-link">logLik()</a></code> is a mean log-density, not a
-marginal likelihood.</li>
+<li>For an evidence comparison, check that each candidate reports
+<code>quantity = "log_evidence"</code> on the same observations.</li>
 <li>
 <strong>Nest your models.</strong> Add one structural piece per rung
 and read the gap each piece buys. A non-nested set of models can still

@@ -38,7 +38,8 @@ print(x, ...)
 
 - max_dist:
 
-  Maximum distance (default: half the maximum pairwise distance)
+  Inclusive upper distance limit, defaulting to half the maximum
+  pairwise distance.
 
 - resid_type:
 

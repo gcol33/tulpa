@@ -36,7 +36,8 @@ pp_check(
 
 - component:
 
-  Which component: "numerator", "denominator", or "both"
+  Leave `NULL` for an engine fit, which checks its observed response.
+  Component selection requires a model-specific method.
 
 - stat:
 

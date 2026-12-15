@@ -1,8 +1,10 @@
 # Moran's I test for spatial autocorrelation in residuals
 
 Tests whether residuals exhibit spatial structure after model fitting.
-Supports inverse-distance and k-nearest-neighbour weight matrices. No
-external dependencies (uses normal approximation for inference).
+Supports inverse-distance and k-nearest-neighbour weight matrices. Uses
+a normal approximation with the randomisation variance. When all
+permutations give the same statistic, the inclusive tail probability is
+1.
 
 ## Usage
 

@@ -109,23 +109,23 @@ summary(fit_cens)
 #> 
 #> Fixed effects:
 #>             estimate std.error  2.5 % 97.5 %
-#> (Intercept)   1.0124   0.06891 0.8754 1.1468
-#> x             0.6255   0.02692 0.5733 0.6789
+#> (Intercept)   1.0124   0.06894 0.8753 1.1469
+#> x             0.6255   0.02691 0.5733 0.6789
 #>   interval read: mixture_cdf 
 #>   interval declined: NA 
 #> 
 #> Random effects:
 #>       term        coef     sd    source
-#> 1     site (Intercept) 0.3939 estimated
+#> 1     site (Intercept) 0.3938 estimated
 #> 2 Residual        <NA> 0.5004 estimated
 #> 
 #> Hyperparameters:
 #>  parameter   mean      sd median  ci_lo  ci_hi
-#>   b1.sigma 0.3981 0.05182 0.3939 0.3060 0.5168
+#>   b1.sigma 0.3983 0.05182 0.3938 0.3061 0.5171
 #>      phi_y 0.2504 0.01925 0.2494 0.2152 0.2913
 #> 
 #> Reliability (iid draws):
-#>   outer pareto_k -0.06378 (good); grid ESS 7.968 of 35 cells; inner skew not computed (no_finite_contribution)
+#>   outer pareto_k -0.0407 (good); grid ESS 7.936 of 54 cells; inner skew not computed (no_finite_contribution)
 #>   verdict: reliable (both layers good)
 ```
 

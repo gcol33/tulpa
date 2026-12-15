@@ -149,9 +149,8 @@ df$x <- trend[df$year] + rnorm(nrow(df), 0, 0.3)
 df$y <- rnorm(nrow(df), 1 + df$x + trend[df$year], 0.3)
 fit <- tulpa(y ~ x, data = df, family = "gaussian",
              temporal = temporal_rtr(temporal_ar1("year"), ~ x))
-#> Warning: NaNs produced
 coef(fit)
 #> (Intercept)           x 
-#>   0.9717938   1.7874263 
+#>   0.9717903   1.7874190 
 # }
 ```

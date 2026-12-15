@@ -6,8 +6,10 @@ method for a joint nested-Laplace fit
 ([`tulpa_nested_laplace_joint()`](https://gillescolling.com/tulpa/reference/tulpa_nested_laplace_joint.md)).
 Each draw picks an outer-grid cell `k ~ Categorical(weights)` and then
 samples the inner latent vector from the inner Gaussian `N(m_k, V_k)` at
-that cell, where `m_k` is the cell's inner mode and `V_k` the covariance
-the cell's log-marginal was read off. The draws are i.i.d. samples from
+that cell, where `m_k` is the cell's inner mode plus its leading-order
+mean shift under `control$skew_correct` (the mode itself when the fit
+carries no shift) and `V_k` the covariance the cell's log-marginal was
+read off. The draws are i.i.d. samples from
 `sum_k weights_k * N(m_k, V_k)`.
 
 ## Usage

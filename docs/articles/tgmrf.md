@@ -22,10 +22,11 @@ single R script own one latent block.
 The contract is two closures and an init vector:
 
 ``` r
+
 my_block <- tgmrf(
-  Q     = function(theta) { ... returns dgCMatrix ... },
-  prior = function(theta) { ... returns scalar log-density ... },
-  init  = c(...)
+  Q     = function(theta) precision_at(theta),  # a dgCMatrix
+  prior = function(theta) log_prior_at(theta),  # a scalar log-density
+  init  = theta_start                           # a named numeric vector
 )
 ```
 
@@ -69,11 +70,11 @@ once, not per grid point.
 The block records `theta_dim` and `theta_names` from `init` (named
 elements become the canonical hyperparameter names; unnamed ones get
 `theta_1`, `theta_2`, …), validates the optional `mu`, `graph`,
-`bounds`, and `obs_idx` arguments against the inferred shape, and stores
-the two closures by reference. Nothing is differentiated, compiled, or
-parsed. The returned object has class `c("tgmrf", "tulpa_latent_block")`
-and a `type = "tgmrf"` registry key that the nested-Laplace dispatcher
-recognises.
+`grid_span`, and `obs_idx` arguments against the inferred shape, and
+stores the two closures by reference. Nothing is differentiated,
+compiled, or parsed. The returned object has class
+`c("tgmrf", "tulpa_latent_block")` and a `type = "tgmrf"` registry key
+that the nested-Laplace dispatcher recognises.
 
 At fit time the integration follows a fixed sequence. The steps below
 describe what
@@ -81,12 +82,13 @@ describe what
 does with a `tgmrf` block; the IMH, VI, and NUTS adapters share the
 inner machinery and differ only in how they explore `theta`.
 
-1.  **Build the outer grid over `theta`.** If you supplied `bounds`, the
-    driver lays a per-axis grid between `lower` and `upper`. The default
-    resolution is 5 points per axis; the IMH, VI, and NUTS adapters
-    expose this as `pilot_axis_points`. With $`d`$ hyperparameters the
-    default grid is $`5^d`$ cells, so a two-parameter block is a 25-cell
-    grid. You can also hand the driver an explicit grid matrix.
+1.  **Build the outer grid over `theta`.** If you supplied `grid_span`,
+    the driver lays a per-axis grid between `lower` and `upper`. The
+    default resolution is 5 points per axis; the block’s `n_grid` sets
+    it, and the IMH, VI, and NUTS adapters override it with
+    `pilot_axis_points`. With $`d`$ hyperparameters the default grid is
+    $`5^d`$ cells, so a two-parameter block is a 25-cell grid. You can
+    also hand the driver an explicit grid matrix.
 2.  **For each grid point `theta_k`, run the inner Laplace solve.** The
     driver assembles the joint mode of $`(\beta, z)`$ given `theta_k` by
     Newton iteration. Each Newton step needs the score and Hessian in
@@ -105,7 +107,7 @@ inner machinery and differ only in how they explore `theta`.
     posterior moments of every hyperparameter as weighted means and SDs
     (`$theta_mean`, `$theta_sd`) plus weighted quantiles.
 5.  **Diagnose the outer approximation.** With the grid integrated, the
-    driver fits a Gaussian proposal to the hyperparameter posterior and
+    driver builds a proposal from the weighted grid cells and
     importance-samples it to compute the outer Pareto-$`\hat{k}`$
     (`$pareto_k`); see the convergence section.
 
@@ -158,18 +160,18 @@ periodic_ar1 <- function(n) {
       dnorm(theta[2], 0, 1, log = TRUE)       # weak on atanh_rho
     },
     init   = c(log_sigma = 0, atanh_rho = atanh(0.3)),
-    bounds = list(lower = c(log(0.3), atanh(0.0)),
-                  upper = c(log(3.0), atanh(0.9))),
+    grid_span = list(lower = c(log(0.3), atanh(0.0)),
+                     upper = c(log(3.0), atanh(0.9))),
     name   = "periodic_ar1"
   )
 }
 ```
 
-The optional `bounds` argument places the outer grid and sampler pilot.
-IMH and NUTS explore the support of `prior(theta)`. The `prior` closure
-is a log-density on theta; a proper prior such as the one above makes
-the scale posterior well defined even with sparse observations per
-latent node.
+The optional `grid_span` argument places the outer grid and sampler
+pilot; it does not restrict `theta`. Every fit explores the support of
+`prior(theta)`. The `prior` closure is a log-density on theta; a proper
+prior such as the one above makes the scale posterior well defined even
+with sparse observations per latent node.
 
 The closure shape is the contract. `Q` takes one numeric vector `theta`
 and returns a square symmetric sparse matrix; `prior` takes the same
@@ -178,7 +180,7 @@ closures expect. The reparameterisation to `log_sigma` and `atanh_rho`
 is deliberate: it maps the natural constraints $`\sigma > 0`$ and
 $`|\rho| < 1`$ to the whole real line, so the outer grid, the L-BFGS
 search, and the leapfrog steps all operate on unconstrained coordinates
-and never propose an invalid precision. The `bounds` you give are in
+and never propose an invalid precision. The `grid_span` you give is in
 those unconstrained units too. Use names on `init` and they propagate
 through every fit as the reported parameter names.
 
@@ -210,8 +212,12 @@ fit_lap <- tulpa_nested_laplace(
   prior  = blk,
   family = "poisson"
 )
-#> [nested-laplace] 1/25 cells (4%) | elapsed 0s | ETA >=0s | 0.00s/cells
-#> [nested-laplace] 19/19 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/25 cells (4%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 19/19 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/10 cells (10%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 10/10 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/10 cells (10%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 6/6 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
 summary(fit_lap)$hyperparameters   # posterior over the outer grid
 #>                 parameter       mean        sd     median      ci_lo     ci_hi
 #> 1 log_sigma[periodic_ar1] -0.2638947 0.2558262 -0.2557200 -0.7856376 0.2150724
@@ -497,7 +503,7 @@ and `$log_marginal`, the per-cell scores. The inner budget is
 `control$max_iter` (default `50L`) with tolerance `control$tol` (default
 `1e-6`). If a cell hits `max_iter` without converging, or if
 `log_marginal` is non-finite at any cell, the fit is unreliable at that
-$`\theta`$: tighten `bounds` so the grid stays where $`Q(\theta)`$ is
+$`\theta`$: narrow `grid_span` so the grid stays where $`Q(\theta)`$ is
 well-conditioned, or raise `max_iter`. The IMH and NUTS adapters add an
 eager check: they evaluate the inner solve at the pilot grid argmax
 before sampling and stop with a specific message if it is non-finite,
@@ -537,10 +543,9 @@ with 7 degrees of freedom and the inner Laplace precision. This pilot
 cost is paid once. The budget is then fixed for the sampler or
 correction pass.
 
-The block’s bounds place the grid and pilot. IMH and NUTS use the
-support specified by the theta prior. VI uses the bounds as an
-optimisation wall. An explicit prior support restriction belongs in
-`prior(theta)`.
+The block’s `grid_span` places the grid and pilot. Every adapter uses
+the support specified by the theta prior; a support restriction belongs
+in `prior(theta)`, which returns `-Inf` outside it.
 
 ## Which tier when
 

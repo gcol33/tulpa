@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="../apple-touch-icon.png">
 <link rel="icon" sizes="any" href="../favicon.ico">
 <link rel="manifest" href="../site.webmanifest">
-<script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+<script src="../lightswitch.js"></script><script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
 <link href="../deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet">
 <script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
@@ -20,6 +20,14 @@
 <meta name="description" content="Matern fields on a triangular mesh in depth: the SPDE model, mesh construction and resolution, PC priors, mean and SD maps on a grid, and a comparison with non-spatial, NNGP and HSGP fits.">
 <meta property="og:description" content="Matern fields on a triangular mesh in depth: the SPDE model, mesh construction and resolution, PC priors, mean and SD maps on a grid, and a comparison with non-spatial, NNGP and HSGP fits.">
 <meta property="og:image" content="https://gillescolling.com/tulpa/logo.svg">
+<style>
+p:has(> math[display="block"]) {
+  overflow-x: auto;
+}
+math[display="block"] {
+  min-width: max-content;
+}
+</style>
 <script>
 (function () {
   var D = String.fromCharCode(36);
@@ -39,7 +47,7 @@
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
-    <nav class="navbar navbar-expand-lg fixed-top bg-light" data-bs-theme="light" aria-label="Site navigation"><div class="container">
+    <nav class="navbar navbar-expand-lg fixed-top " aria-label="Site navigation"><div class="container">
 
     <a class="navbar-brand me-2" href="../index.html">tulpa</a>
 
@@ -54,7 +62,7 @@
       <ul class="navbar-nav me-auto">
 <li class="nav-item"><a class="nav-link" href="../articles/tulpa.html">Get started</a></li>
 <li class="nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
-<li class="active nav-item dropdown">
+<li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
 <li><hr class="dropdown-divider"></li>
@@ -105,6 +113,14 @@
  <input class="form-control" type="search" name="search-input" id="search-input" autocomplete="off" aria-label="Search site" placeholder="Search for" data-search-index="../search.json">
 </form></li>
 <li class="nav-item"><a class="external-link nav-link" href="https://github.com/gcol33/tulpa/" aria-label="GitHub"><span class="fa fab fa-github fa-lg"></span></a></li>
+<li class="nav-item dropdown">
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-lightswitch" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true" aria-label="Light switch"><span class="fa fa-sun"></span></button>
+  <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="dropdown-lightswitch">
+<li><button class="dropdown-item" data-bs-theme-value="light"><span class="fa fa-sun"></span> Light</button></li>
+    <li><button class="dropdown-item" data-bs-theme-value="dark"><span class="fa fa-moon"></span> Dark</button></li>
+    <li><button class="dropdown-item" data-bs-theme-value="auto"><span class="fa fa-adjust"></span> Auto</button></li>
+  </ul>
+</li>
       </ul>
 </div>
 
@@ -330,45 +346,79 @@ the SPDE backend.</p>
 <div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/tulpa.html">tulpa</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="va">x</span>, data <span class="op">=</span> <span class="va">obs</span>, family <span class="op">=</span> <span class="st">"poisson"</span>, spatial <span class="op">=</span> <span class="va">fine</span>,</span>
 <span>             control <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>n_threads <span class="op">=</span> <span class="fl">2</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="co">#&gt; [nested-laplace] preparing joint Hessian sparsity pattern</span></span>
-<span><span class="co">#&gt; [nested-laplace] 1/441 cells (0%) | elapsed 0s | ETA &gt;=6s | 0.01s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] 267/441 cells (61%) | elapsed 2s | ETA ~1s | 0.01s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] 441/441 cells (100%) | elapsed 3s | ETA done | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/25 cells (4%) | elapsed 0s | ETA &gt;=0s | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 5/5 cells (100%) | elapsed 0s | ETA done | 0.02s/cells</span></span>
+<span><span class="co">#&gt; [outer placement] round 1/30 | 17 evals | |step| 2.43 | logpost -526.1653 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] round 2/30 | 33 evals | |step| 0.373 | logpost -520.2813 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] round 3/30 | 49 evals | |step| 0.238 | logpost -519.7694 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] round 4/30 | 65 evals | |step| 0.0332 | logpost -519.7487 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] round 5/30 | 74 evals | Newton step 0.0116 sd | logpost -519.7487 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] mode-find done | 74 evals | logpost -519.7487 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/25 cells (4%) | elapsed 0s | ETA &gt;=0s | 0.02s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 19/19 cells (100%) | elapsed 0s | ETA done | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/10 cells (10%) | elapsed 0s | ETA &gt;=0s | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.02s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/5 cells (20%) | elapsed 0s | ETA &gt;=0s | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.03s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/12 cells (8%) | elapsed 0s | ETA &gt;=0s | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 3/3 cells (100%) | elapsed 0s | ETA done | 0.02s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA &gt;=0s | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/6 cells (17%) | elapsed 0s | ETA &gt;=0s | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/6 cells (17%) | elapsed 0s | ETA &gt;=0s | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA &gt;=0s | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.01s/cells</span></span>
 <span><span class="va">fit</span><span class="op">$</span><span class="va">backend</span></span>
 <span><span class="co">#&gt; [1] "spde"</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="co">#&gt;              estimate  std.error      2.5 %    97.5 %</span></span>
-<span><span class="co">#&gt; (Intercept) 0.4355807 0.29121145 -0.1351833 1.0063446</span></span>
-<span><span class="co">#&gt; x           0.3292975 0.04857726  0.2340878 0.4245072</span></span></code></pre></div>
+<span><span class="co">#&gt; (Intercept) 0.4357190 0.28912784 -0.1309612 1.0023991</span></span>
+<span><span class="co">#&gt; x           0.3292914 0.04858746  0.2340617 0.4245211</span></span></code></pre></div>
 <p>The slope interval contains the simulated 0.4. With
 <code>range</code> and <code>sigma</code> left unset, the fit integrates
 over both by nested Laplace: an inner Laplace solve of the coefficients
-and the vertex field at each design point of a central composite design
-in
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mrow><mi mathvariant="normal">log</mi><mo>⁡</mo></mrow><mi>ρ</mi><mo>,</mo><mrow><mi mathvariant="normal">log</mi><mo>⁡</mo></mrow><mi>σ</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(\log\rho, \log\sigma)</annotation></semantics></math>,
-weighted by the marginal likelihood and the priors.
-<code><a href="../reference/spatial_range.html">spatial_range()</a></code> reports the two hyperparameters with their
-posterior mean, SD and 95% bounds.</p>
+and the vertex field at each cell of a grid in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mrow><mi mathvariant="normal">log</mi><mo>⁡</mo></mrow><mi>ρ</mi><mo>,</mo><mrow><mi mathvariant="normal">log</mi><mo>⁡</mo></mrow><mi>σ</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(\log\rho, \log\sigma)</annotation></semantics></math>
+laid around the posterior mode, weighted by the marginal likelihood and
+the priors. <code><a href="../reference/spatial_range.html">spatial_range()</a></code> reports the two hyperparameters
+with their posterior mean, SD and 95% bounds.</p>
 <div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/spatial_range.html">spatial_range</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span>
-<span><span class="co">#&gt;            mean       sd      q2.5     q97.5</span></span>
-<span><span class="co">#&gt; range 0.3887560      Inf 0.2136350 0.7103332</span></span>
-<span><span class="co">#&gt; sigma 0.9154577 0.187789 0.6426455 1.5157501</span></span></code></pre></div>
+<span><span class="co">#&gt;            mean        sd      q2.5     q97.5</span></span>
+<span><span class="co">#&gt; range 0.3879930       Inf 0.2160095 0.7172641</span></span>
+<span><span class="co">#&gt; sigma 0.9139982 0.1373337 0.6573184 1.3784974</span></span></code></pre></div>
 <p>Both intervals contain the simulated values, a range of 0.3 and an SD
 of 0.8. <code><a href="../reference/diagnostics.html">diagnostics()</a></code> scores the outer integration over
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mi>ρ</mi><mo>,</mo><mi>σ</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(\rho, \sigma)</annotation></semantics></math>
 with a
 Pareto-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mover><mi>k</mi><mo accent="true">̂</mo></mover><annotation encoding="application/x-tex">\hat k</annotation></semantics></math>
-from importance sampling against the Gaussian the design was laid on;
-here it reads 0.491, marked good.</p>
+from importance sampling against a mixture over the grid cells; here it
+reads 0.135, marked good.</p>
 <div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/diagnostics.html">diagnostics</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span>
 <span><span class="co">#&gt; Device: inference=cpu, sparse_cholesky=cpu, sparse_inverse_host_factor=cpu, sparse_selected_inverse=cpu</span></span>
 <span><span class="co">#&gt; SPDE nested-Laplace OUTER-integration reliability (i.i.d. draws)</span></span>
 <span><span class="co">#&gt;   scope: the outer (range, sigma) integration; the latent-field Laplace is a</span></span>
 <span><span class="co">#&gt;     separate, unscored layer.</span></span>
-<span><span class="co">#&gt;   outer PSIS pareto_k = 0.491 (good); IS-ESS = 462.7</span></span>
-<span><span class="co">#&gt;     proposal: mode_hessian; as the backend placed it, 0.491 (good)</span></span>
+<span><span class="co">#&gt;   outer PSIS pareto_k = 0.135 (good); IS-ESS = 391.7</span></span>
+<span><span class="co">#&gt;     proposal: grid_mixture</span></span>
 <span><span class="co">#&gt;   whole-fit verdict: outer integration good; inner Laplace not assessed</span></span>
 <span><span class="co">#&gt;   per-parameter columns: none.</span></span>
 <span><span class="co">#&gt;     the fit carries no posterior draws, so the per-parameter mean / sd / per-parameter columns are empty; tulpa_posterior_draws(fit) samples the retained outer-grid mixture if a sample is wanted</span></span></code></pre></div>
@@ -408,17 +458,76 @@ response, a design matrix and the specification directly.</p>
 <span><span class="op">}</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span>median_0.05 <span class="op">=</span> <span class="fu">prior_fit</span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0.05</span>, <span class="fl">0.5</span><span class="op">)</span><span class="op">)</span>,</span>
 <span>            median_1    <span class="op">=</span> <span class="fu">prior_fit</span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">1</span>, <span class="fl">0.5</span><span class="op">)</span><span class="op">)</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span></span>
-<span><span class="co">#&gt; [nested-laplace] preparing joint Hessian sparsity pattern</span></span>
-<span><span class="co">#&gt; [nested-laplace] 1/441 cells (0%) | elapsed 0s | ETA &gt;=6s | 0.01s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] 270/441 cells (61%) | elapsed 2s | ETA ~1s | 0.01s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] 441/441 cells (100%) | elapsed 3s | ETA done | 0.01s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] preparing joint Hessian sparsity pattern</span></span>
-<span><span class="co">#&gt; [nested-laplace] 1/441 cells (0%) | elapsed 0s | ETA &gt;=6s | 0.01s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] 251/441 cells (57%) | elapsed 2s | ETA ~2s | 0.01s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] 441/441 cells (100%) | elapsed 4s | ETA done | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/25 cells (4%) | elapsed 0s | ETA &gt;=0s | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 5/5 cells (100%) | elapsed 0s | ETA done | 0.02s/cells</span></span>
+<span><span class="co">#&gt; [outer placement] round 1/30 | 17 evals | |step| 3.17 | logpost -522.6713 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] round 2/30 | 33 evals | |step| 0.371 | logpost -521.1528 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] round 3/30 | 49 evals | |step| 0.0789 | logpost -521.0089 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] round 4/30 | 65 evals | |step| 0.018 | logpost -521.0056 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] round 5/30 | 74 evals | Newton step 0.002 sd | logpost -521.0056 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] mode-find done | 74 evals | logpost -521.0056 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/25 cells (4%) | elapsed 0s | ETA &gt;=0s | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 19/19 cells (100%) | elapsed 0s | ETA done | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/10 cells (10%) | elapsed 0s | ETA &gt;=0s | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 3/3 cells (100%) | elapsed 0s | ETA done | 0.02s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/12 cells (8%) | elapsed 0s | ETA &gt;=0s | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 4/4 cells (100%) | elapsed 0s | ETA done | 0.02s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/6 cells (17%) | elapsed 0s | ETA &gt;=0s | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.02s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/6 cells (17%) | elapsed 0s | ETA &gt;=0s | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.02s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA &gt;=0s | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.02s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/25 cells (4%) | elapsed 0s | ETA &gt;=0s | 0.02s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 5/5 cells (100%) | elapsed 0s | ETA done | 0.03s/cells</span></span>
+<span><span class="co">#&gt; [outer placement] round 1/30 | 17 evals | |step| 1.15 | logpost -524.1949 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] round 2/30 | 33 evals | |step| 0.64 | logpost -520.8323 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] round 3/30 | 49 evals | |step| 0.619 | logpost -520.305 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] round 4/30 | 65 evals | |step| 0.13 | logpost -519.8536 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] round 5/30 | 81 evals | |step| 0.0486 | logpost -519.8317 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] round 6/30 | 90 evals | Newton step 0.0129 sd | logpost -519.8317 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] mode-find done | 90 evals | logpost -519.8317 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/25 cells (4%) | elapsed 0s | ETA &gt;=0s | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 19/19 cells (100%) | elapsed 0s | ETA done | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/10 cells (10%) | elapsed 0s | ETA &gt;=0s | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.03s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/5 cells (20%) | elapsed 0s | ETA &gt;=0s | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.03s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/12 cells (8%) | elapsed 0s | ETA &gt;=0s | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 4/4 cells (100%) | elapsed 0s | ETA done | 0.02s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA &gt;=0s | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.02s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/6 cells (17%) | elapsed 0s | ETA &gt;=0s | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.02s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/6 cells (17%) | elapsed 0s | ETA &gt;=0s | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.02s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA &gt;=0s | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.02s/cells</span></span>
 <span><span class="co">#&gt;             range sigma slope</span></span>
-<span><span class="co">#&gt; median_0.05 0.374 0.899 0.329</span></span>
-<span><span class="co">#&gt; median_1    0.436 0.970 0.330</span></span></code></pre></div>
+<span><span class="co">#&gt; median_0.05 0.372 0.897 0.329</span></span>
+<span><span class="co">#&gt; median_1    0.435 0.968 0.330</span></span></code></pre></div>
 <p>The posterior mean range moves from about 0.37 to about 0.44 across
 the two priors and the slope by less than 0.002, so with 300
 observations the data dominate both priors.</p>
@@ -434,9 +543,9 @@ spread over the hyperparameters.</p>
 <code class="sourceCode R"><span><span class="va">fe</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/field_effects.html">field_effects</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">fe</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"unit"</span>, <span class="st">"estimate"</span>, <span class="st">"sd"</span><span class="op">)</span><span class="op">]</span>, <span class="fl">3</span><span class="op">)</span></span>
 <span><span class="co">#&gt;   unit   estimate        sd</span></span>
-<span><span class="co">#&gt; 1    1 -0.7638708 0.5729390</span></span>
-<span><span class="co">#&gt; 2    2 -0.4601378 0.6555288</span></span>
-<span><span class="co">#&gt; 3    3  0.1020361 0.5942264</span></span></code></pre></div>
+<span><span class="co">#&gt; 1    1 -0.7812010 0.5714708</span></span>
+<span><span class="co">#&gt; 2    2 -0.4760199 0.6551703</span></span>
+<span><span class="co">#&gt; 3    3  0.1141059 0.5929732</span></span></code></pre></div>
 <p><code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code> projects the vertex field to new coordinates
 through the mesh and adds the fixed effects. At
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>x</mi><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">x = 0</annotation></semantics></math>
@@ -451,9 +560,9 @@ uncertainty and leaves out the spread over
 <code class="sourceCode R"><span><span class="va">pg</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict</a></span><span class="op">(</span><span class="va">fit</span>, newdata <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span><span class="va">grid</span>, x <span class="op">=</span> <span class="fl">0</span><span class="op">)</span>, se.fit <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">pg</span>, <span class="fl">3</span><span class="op">)</span></span>
 <span><span class="co">#&gt;         fit    se.fit      lower    upper</span></span>
-<span><span class="co">#&gt; 1 0.1294551 0.6164056 -1.0740810 1.327131</span></span>
-<span><span class="co">#&gt; 2 0.2013103 0.5520476 -0.8792920 1.299116</span></span>
-<span><span class="co">#&gt; 3 0.2900386 0.5408338 -0.7681292 1.355415</span></span></code></pre></div>
+<span><span class="co">#&gt; 1 0.0407841 0.6255292 -1.2165539 1.248759</span></span>
+<span><span class="co">#&gt; 2 0.1133884 0.5616353 -0.9915985 1.199707</span></span>
+<span><span class="co">#&gt; 3 0.2032120 0.5474357 -0.8860490 1.277938</span></span></code></pre></div>
 <p>The true linear predictor at
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>x</mi><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">x = 0</annotation></semantics></math>
 is
@@ -500,7 +609,7 @@ truth and posterior mean:</p>
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>coverage <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean</a></span><span class="op">(</span><span class="va">eta_true</span> <span class="op">&gt;=</span> <span class="va">pg</span><span class="op">$</span><span class="va">lower</span> <span class="op">&amp;</span> <span class="va">eta_true</span> <span class="op">&lt;=</span> <span class="va">pg</span><span class="op">$</span><span class="va">upper</span><span class="op">)</span>,</span>
 <span>  correlation <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/cor.html" class="external-link">cor</a></span><span class="op">(</span><span class="va">eta_true</span>, <span class="va">pg</span><span class="op">$</span><span class="va">fit</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="co">#&gt;    coverage correlation </span></span>
-<span><span class="co">#&gt;   0.8950000   0.8524161</span></span></code></pre></div>
+<span><span class="co">#&gt;   0.8993750   0.8512706</span></span></code></pre></div>
 <p>The coverage is below 0.95. The interval holds
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mi>ρ</mi><mo>,</mo><mi>σ</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(\rho, \sigma)</annotation></semantics></math>
 at their fitted values and leaves out their spread, which
@@ -533,31 +642,113 @@ the grid.</p>
 <div class="sourceCode" id="cb20"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">res_mesh</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span><span class="fu">mesh_fit</span><span class="op">(</span><span class="fl">0.05</span>, <span class="fl">0.02</span><span class="op">)</span>, <span class="fu">mesh_fit</span><span class="op">(</span><span class="fl">0.15</span>, <span class="fl">0.08</span><span class="op">)</span>,</span>
 <span>                  <span class="fu">mesh_fit</span><span class="op">(</span><span class="fl">0.3</span>, <span class="fl">0.15</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="co">#&gt; [nested-laplace] preparing joint Hessian sparsity pattern</span></span>
-<span><span class="co">#&gt; [nested-laplace] 1/441 cells (0%) | elapsed 0s | ETA &gt;=19s | 0.04s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] 75/441 cells (17%) | elapsed 2s | ETA ~10s | 0.03s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] 150/441 cells (34%) | elapsed 4s | ETA ~8s | 0.03s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] 225/441 cells (51%) | elapsed 6s | ETA ~6s | 0.03s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] 297/441 cells (67%) | elapsed 8s | ETA ~4s | 0.03s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] 371/441 cells (84%) | elapsed 10s | ETA ~2s | 0.03s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] 441/441 cells (100%) | elapsed 12s | ETA done | 0.03s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] preparing joint Hessian sparsity pattern</span></span>
-<span><span class="co">#&gt; [nested-laplace] 1/441 cells (0%) | elapsed 0s | ETA &gt;=5s | 0.01s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] 441/441 cells (100%) | elapsed 1s | ETA done | 0.00s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] preparing joint Hessian sparsity pattern</span></span>
-<span><span class="co">#&gt; [nested-laplace] 1/441 cells (0%) | elapsed 0s | ETA &gt;=1s | 0.00s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] 441/441 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/25 cells (4%) | elapsed 0s | ETA &gt;=1s | 0.06s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 5/5 cells (100%) | elapsed 0s | ETA done | 0.08s/cells</span></span>
+<span><span class="co">#&gt; [outer placement] round 1/30 | 17 evals | |step| 2.46 | logpost -525.6586 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] round 2/30 | 33 evals | |step| 0.371 | logpost -519.6882 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] round 3/30 | 49 evals | |step| 0.234 | logpost -519.1457 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] round 4/30 | 65 evals | |step| 0.0381 | logpost -519.1235 | elapsed 1s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] round 5/30 | 74 evals | Newton step 0.0123 sd | logpost -519.1235 | elapsed 1s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] mode-find done | 74 evals | logpost -519.1235 | elapsed 1s | 0s/eval</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/25 cells (4%) | elapsed 0s | ETA &gt;=1s | 0.03s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 19/19 cells (100%) | elapsed 1s | ETA done | 0.04s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/10 cells (10%) | elapsed 0s | ETA &gt;=0s | 0.04s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.11s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/12 cells (8%) | elapsed 0s | ETA &gt;=0s | 0.04s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 3/3 cells (100%) | elapsed 0s | ETA done | 0.08s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/6 cells (17%) | elapsed 0s | ETA &gt;=0s | 0.04s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.06s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/6 cells (17%) | elapsed 0s | ETA &gt;=0s | 0.03s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.07s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA &gt;=0s | 0.05s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.07s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/25 cells (4%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 5/5 cells (100%) | elapsed 0s | ETA done | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [outer placement] round 1/30 | 17 evals | |step| 2.21 | logpost -530.3984 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] round 2/30 | 33 evals | |step| 0.373 | logpost -525.7649 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] round 3/30 | 49 evals | |step| 0.147 | logpost -525.6402 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] round 4/30 | 65 evals | |step| 0.0109 | logpost -525.6375 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] round 5/30 | 74 evals | Newton step 0.0015 sd | logpost -525.6375 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] mode-find done | 74 evals | logpost -525.6375 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/25 cells (4%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 20/20 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/10 cells (10%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 4/4 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/5 cells (20%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/12 cells (8%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 3/3 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/7 cells (14%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/7 cells (14%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/25 cells (4%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [outer placement] round 1/30 | 17 evals | |step| 2.15 | logpost -532.4257 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] round 2/30 | 33 evals | |step| 0.5 | logpost -524.7287 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] round 3/30 | 49 evals | |step| 0.0815 | logpost -524.579 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] round 4/30 | 65 evals | |step| 0.0292 | logpost -524.5752 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] round 5/30 | 74 evals | Newton step 0.00304 sd | logpost -524.5752 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] mode-find done | 74 evals | logpost -524.5752 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/25 cells (4%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 21/21 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/10 cells (10%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 3/3 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/10 cells (10%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 10/10 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/16 cells (6%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 8/8 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/9 cells (11%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/9 cells (11%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 3/3 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/9 cells (11%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">res_mesh</span>, <span class="fl">3</span><span class="op">)</span></span>
 <span><span class="co">#&gt;      max_edge vertices seconds range sigma slope  rmse</span></span>
-<span><span class="co">#&gt; [1,]     0.05     1269   36.46 0.383 0.927 0.330 0.435</span></span>
-<span><span class="co">#&gt; [2,]     0.15      159    2.93 0.394 0.973 0.359 0.441</span></span>
-<span><span class="co">#&gt; [3,]     0.30       70    1.47 0.373 1.171 0.353 0.450</span></span></code></pre></div>
+<span><span class="co">#&gt; [1,]     0.05     1269    8.15 0.381 0.925 0.330 0.438</span></span>
+<span><span class="co">#&gt; [2,]     0.15      159    0.81 0.393 0.971 0.359 0.444</span></span>
+<span><span class="co">#&gt; [3,]     0.30       70    0.58 0.372 1.163 0.353 0.454</span></span></code></pre></div>
 <p>Times are elapsed seconds on the machine that built this page, 300
 observations, two threads. All three meshes report a range between 0.37
-and 0.40, inside the range’s 95% interval of 0.21 to 0.71; the coarsest
-mesh, with edges as long as the range, reports a larger SD, 1.17 against
-0.93 and 0.97 on the two finer meshes. The finest takes about twelve
-times as long as the middle one for a grid error 0.006 lower.</p>
+and 0.40, inside the range’s 95% interval of 0.22 to 0.72; the coarsest
+mesh, with edges as long as the range, reports a larger SD, 1.16 against
+0.93 and 0.97 on the two finer meshes. The finest takes about ten times
+as long as the middle one for a grid error 0.006 lower.</p>
 </div>
 <div class="section level2">
 <h2 id="comparing-with-other-spatial-fits">Comparing with other spatial fits<a class="anchor" aria-label="anchor" href="#comparing-with-other-spatial-fits"></a>
@@ -579,29 +770,110 @@ prediction, so subtracting the prediction without the field
 <span><span class="va">time</span><span class="op">[</span><span class="st">"nngp"</span><span class="op">]</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/system.time.html" class="external-link">system.time</a></span><span class="op">(</span><span class="va">fits</span><span class="op">$</span><span class="va">nngp</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/tulpa.html">tulpa</a></span><span class="op">(</span></span>
 <span>  <span class="va">y</span> <span class="op">~</span> <span class="va">x</span>, data <span class="op">=</span> <span class="va">obs</span>, family <span class="op">=</span> <span class="st">"poisson"</span>,</span>
 <span>  spatial <span class="op">=</span> <span class="fu"><a href="../reference/spatial_gp.html">spatial_gp</a></span><span class="op">(</span><span class="op">~</span> <span class="va">lon</span> <span class="op">+</span> <span class="va">lat</span><span class="op">)</span>, control <span class="op">=</span> <span class="va">ctl</span><span class="op">)</span><span class="op">)</span><span class="op">[[</span><span class="st">"elapsed"</span><span class="op">]</span><span class="op">]</span></span>
-<span><span class="co">#&gt; [nested-laplace] preparing joint Hessian sparsity pattern</span></span>
-<span><span class="co">#&gt; [nested-laplace] 1/25 cells (4%) | elapsed 0s | ETA &gt;=1s | 0.04s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] 6/6 cells (100%) | elapsed 0s | ETA done | 0.08s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] preparing joint Hessian sparsity pattern</span></span>
-<span><span class="co">#&gt; [nested-laplace] 1/25 cells (4%) | elapsed 0s | ETA &gt;=1s | 0.04s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] 18/18 cells (100%) | elapsed 1s | ETA done | 0.04s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/25 cells (4%) | elapsed 0s | ETA &gt;=1s | 0.03s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 6/6 cells (100%) | elapsed 0s | ETA done | 0.05s/cells</span></span>
+<span><span class="co">#&gt; [outer placement] round 1/30 | 17 evals | |step| 0.0876 | logpost -522.0934 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] round 2/30 | 26 evals | Newton step 0.00531 sd | logpost -522.0934 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] mode-find done | 26 evals | logpost -522.0934 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/25 cells (4%) | elapsed 0s | ETA &gt;=1s | 0.03s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 18/18 cells (100%) | elapsed 0s | ETA done | 0.03s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/10 cells (10%) | elapsed 0s | ETA &gt;=0s | 0.02s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 3/3 cells (100%) | elapsed 0s | ETA done | 0.05s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/5 cells (20%) | elapsed 0s | ETA &gt;=0s | 0.02s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.04s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/12 cells (8%) | elapsed 0s | ETA &gt;=0s | 0.03s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 4/4 cells (100%) | elapsed 0s | ETA done | 0.04s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA &gt;=0s | 0.02s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.04s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/7 cells (14%) | elapsed 0s | ETA &gt;=0s | 0.02s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 3/3 cells (100%) | elapsed 0s | ETA done | 0.04s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/7 cells (14%) | elapsed 0s | ETA &gt;=0s | 0.02s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.05s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA &gt;=0s | 0.02s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.04s/cells</span></span>
 <span><span class="va">time</span><span class="op">[</span><span class="st">"hsgp"</span><span class="op">]</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/system.time.html" class="external-link">system.time</a></span><span class="op">(</span><span class="va">fits</span><span class="op">$</span><span class="va">hsgp</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/tulpa.html">tulpa</a></span><span class="op">(</span></span>
 <span>  <span class="va">y</span> <span class="op">~</span> <span class="va">x</span>, data <span class="op">=</span> <span class="va">obs</span>, family <span class="op">=</span> <span class="st">"poisson"</span>,</span>
 <span>  spatial <span class="op">=</span> <span class="fu"><a href="../reference/spatial_gp.html">spatial_gp</a></span><span class="op">(</span><span class="op">~</span> <span class="va">lon</span> <span class="op">+</span> <span class="va">lat</span>, approx <span class="op">=</span> <span class="st">"hsgp"</span>, m <span class="op">=</span> <span class="fl">12</span><span class="op">)</span>,</span>
 <span>  control <span class="op">=</span> <span class="va">ctl</span><span class="op">)</span><span class="op">)</span><span class="op">[[</span><span class="st">"elapsed"</span><span class="op">]</span><span class="op">]</span></span>
-<span><span class="co">#&gt; [nested-laplace] preparing joint Hessian sparsity pattern</span></span>
-<span><span class="co">#&gt; [nested-laplace] 1/25 cells (4%) | elapsed 0s | ETA &gt;=9s | 0.39s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] 6/6 cells (100%) | elapsed 1s | ETA done | 0.11s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] preparing joint Hessian sparsity pattern</span></span>
-<span><span class="co">#&gt; [nested-laplace] 1/25 cells (4%) | elapsed 0s | ETA &gt;=0s | 0.01s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] 21/21 cells (100%) | elapsed 0s | ETA done | 0.02s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/25 cells (4%) | elapsed 0s | ETA &gt;=1s | 0.03s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 6/6 cells (100%) | elapsed 0s | ETA done | 0.05s/cells</span></span>
+<span><span class="co">#&gt; [outer placement] round 1/30 | 17 evals | |step| 0.173 | logpost -524.3542 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] round 2/30 | 33 evals | |step| 0.0158 | logpost -524.3501 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] round 3/30 | 42 evals | Newton step 0.00129 sd | logpost -524.3501 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] mode-find done | 42 evals | logpost -524.3501 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/25 cells (4%) | elapsed 0s | ETA &gt;=1s | 0.03s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 21/21 cells (100%) | elapsed 1s | ETA done | 0.02s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/10 cells (10%) | elapsed 0s | ETA &gt;=0s | 0.02s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 3/3 cells (100%) | elapsed 0s | ETA done | 0.06s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/5 cells (20%) | elapsed 0s | ETA &gt;=0s | 0.02s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.04s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/12 cells (8%) | elapsed 0s | ETA &gt;=0s | 0.02s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 5/5 cells (100%) | elapsed 0s | ETA done | 0.04s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA &gt;=0s | 0.02s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.02s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/14 cells (7%) | elapsed 0s | ETA &gt;=0s | 0.02s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.07s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA &gt;=0s | 0.02s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.03s/cells</span></span>
 <span><span class="va">time</span><span class="op">[</span><span class="st">"spde"</span><span class="op">]</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/system.time.html" class="external-link">system.time</a></span><span class="op">(</span><span class="fu"><a href="../reference/tulpa.html">tulpa</a></span><span class="op">(</span></span>
 <span>  <span class="va">y</span> <span class="op">~</span> <span class="va">x</span>, data <span class="op">=</span> <span class="va">obs</span>, family <span class="op">=</span> <span class="st">"poisson"</span>, spatial <span class="op">=</span> <span class="va">fine</span>,</span>
 <span>  control <span class="op">=</span> <span class="va">ctl</span><span class="op">)</span><span class="op">)</span><span class="op">[[</span><span class="st">"elapsed"</span><span class="op">]</span><span class="op">]</span></span>
-<span><span class="co">#&gt; [nested-laplace] preparing joint Hessian sparsity pattern</span></span>
-<span><span class="co">#&gt; [nested-laplace] 1/441 cells (0%) | elapsed 0s | ETA &gt;=6s | 0.01s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] 264/441 cells (60%) | elapsed 2s | ETA ~1s | 0.01s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] 441/441 cells (100%) | elapsed 3s | ETA done | 0.01s/cells</span></span></code></pre></div>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/25 cells (4%) | elapsed 0s | ETA &gt;=0s | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 5/5 cells (100%) | elapsed 0s | ETA done | 0.02s/cells</span></span>
+<span><span class="co">#&gt; [outer placement] round 1/30 | 17 evals | |step| 2.43 | logpost -526.1653 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] round 2/30 | 33 evals | |step| 0.373 | logpost -520.2813 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] round 3/30 | 49 evals | |step| 0.238 | logpost -519.7694 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] round 4/30 | 65 evals | |step| 0.0332 | logpost -519.7487 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] round 5/30 | 74 evals | Newton step 0.0116 sd | logpost -519.7487 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] mode-find done | 74 evals | logpost -519.7487 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/25 cells (4%) | elapsed 0s | ETA &gt;=0s | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 19/19 cells (100%) | elapsed 0s | ETA done | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/10 cells (10%) | elapsed 0s | ETA &gt;=0s | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.02s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/5 cells (20%) | elapsed 0s | ETA &gt;=0s | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.02s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/12 cells (8%) | elapsed 0s | ETA &gt;=0s | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 3/3 cells (100%) | elapsed 0s | ETA done | 0.02s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA &gt;=0s | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/6 cells (17%) | elapsed 0s | ETA &gt;=0s | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.02s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/6 cells (17%) | elapsed 0s | ETA &gt;=0s | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA &gt;=0s | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.01s/cells</span></span></code></pre></div>
 <div class="sourceCode" id="cb22"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">field_rmse</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">f</span><span class="op">)</span> <span class="op">{</span></span>
 <span>  <span class="va">w_hat</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict</a></span><span class="op">(</span><span class="va">f</span>, newdata <span class="op">=</span> <span class="va">nd</span><span class="op">)</span> <span class="op">-</span> <span class="fu"><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict</a></span><span class="op">(</span><span class="va">f</span>, newdata <span class="op">=</span> <span class="va">nd</span>,</span>
@@ -615,12 +887,12 @@ prediction, so subtracting the prediction without the field
 <span>             grid_rmse <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">sapply</a></span><span class="op">(</span><span class="va">fits</span><span class="op">[</span><span class="op">-</span><span class="fl">2</span><span class="op">]</span>, <span class="va">field_rmse</span><span class="op">)</span>, nonspatial <span class="op">=</span> <span class="cn">NA</span><span class="op">)</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">tab</span><span class="op">)</span><span class="op">]</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">tab</span>, <span class="fl">3</span><span class="op">)</span></span>
 <span><span class="co">#&gt;            estimate std.error seconds grid_rmse</span></span>
-<span><span class="co">#&gt; spde          0.329     0.049   10.01     0.433</span></span>
+<span><span class="co">#&gt; spde          0.329     0.049    2.80     0.413</span></span>
 <span><span class="co">#&gt; nonspatial    0.402     0.042    0.01        NA</span></span>
-<span><span class="co">#&gt; nngp          0.334     0.051    4.54     0.431</span></span>
-<span><span class="co">#&gt; hsgp          0.339     0.045    3.02     0.443</span></span></code></pre></div>
-<p>The three fields reach grid errors within about 0.01 of each other,
-the NNGP field the lowest, and agree on the slope to within 0.015. On
+<span><span class="co">#&gt; nngp          0.342     0.051   14.64     0.432</span></span>
+<span><span class="co">#&gt; hsgp          0.341     0.045    5.58     0.449</span></span></code></pre></div>
+<p>The three fields reach grid errors within about 0.04 of each other,
+the SPDE field the lowest, and agree on the slope to within 0.015. On
 this dataset the non-spatial slope, 0.402, is closer to the simulated
 0.4, and its standard error is smaller than those of the spatial fits;
 every slope interval contains 0.4. The non-spatial fit has no field to
@@ -631,21 +903,21 @@ fit’s pointwise log-likelihood with its field included.</p>
 <div class="sourceCode" id="cb23"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/compare_models.html">compare_models</a></span><span class="op">(</span>nonspatial <span class="op">=</span> <span class="va">fits</span><span class="op">$</span><span class="va">nonspatial</span>, spde <span class="op">=</span> <span class="va">fits</span><span class="op">$</span><span class="va">spde</span>,</span>
 <span>               nngp <span class="op">=</span> <span class="va">fits</span><span class="op">$</span><span class="va">nngp</span>, hsgp <span class="op">=</span> <span class="va">fits</span><span class="op">$</span><span class="va">hsgp</span>, criterion <span class="op">=</span> <span class="st">"waic"</span><span class="op">)</span></span>
-<span><span class="co">#&gt;        model      elpd  se_elpd    p_eff        ic        delta   se_diff</span></span>
-<span><span class="co">#&gt; 3       nngp -494.9421 14.46039 71.91668  989.8843    0.0000000        NA</span></span>
-<span><span class="co">#&gt; 2       spde -495.8170 15.60920 61.98838  991.6340   -0.8748791  1.996046</span></span>
-<span><span class="co">#&gt; 4       hsgp -500.2318 17.27644 49.13809 1000.4637   -5.2897024  4.437305</span></span>
-<span><span class="co">#&gt; 1 nonspatial -664.1170 49.82610  7.82318 1328.2340 -169.1748583 44.758013</span></span>
+<span><span class="co">#&gt;        model      elpd  se_elpd    p_eff        ic       delta   se_diff</span></span>
+<span><span class="co">#&gt; 3       nngp -489.8678 15.68897 69.80821  979.7356    0.000000        NA</span></span>
+<span><span class="co">#&gt; 2       spde -493.2640 16.71105 61.35122  986.5279   -3.396145  2.028141</span></span>
+<span><span class="co">#&gt; 4       hsgp -498.4810 17.93973 48.06313  996.9621   -8.613219  4.275477</span></span>
+<span><span class="co">#&gt; 1 nonspatial -664.1170 49.82610  7.82318 1328.2340 -174.249186 44.610282</span></span>
 <span><span class="co">#&gt;         weight</span></span>
-<span><span class="co">#&gt; 3 7.032568e-01</span></span>
-<span><span class="co">#&gt; 2 2.931965e-01</span></span>
-<span><span class="co">#&gt; 4 3.546707e-03</span></span>
-<span><span class="co">#&gt; 1 2.373594e-74</span></span></code></pre></div>
-<p>All three spatial fits sit about 164 to 169 units of expected log
+<span><span class="co">#&gt; 3 9.674138e-01</span></span>
+<span><span class="co">#&gt; 2 3.241048e-02</span></span>
+<span><span class="co">#&gt; 4 1.757677e-04</span></span>
+<span><span class="co">#&gt; 1 2.042454e-76</span></span></code></pre></div>
+<p>All three spatial fits sit about 166 to 174 units of expected log
 predictive density above the non-spatial one. Among them the NNGP field
-ranks first, the SPDE field 0.9 below it with a standard error of 2.0 on
-the difference, and the HSGP field 5.3 below with a standard error of
-4.4.</p>
+ranks first, the SPDE field 3.2 below it with a standard error of 1.9 on
+the difference, and the HSGP field 8.6 below with a standard error of
+4.3.</p>
 </div>
 <div class="section level2">
 <h2 id="fractional-smoothness">Fractional smoothness<a class="anchor" aria-label="anchor" href="#fractional-smoothness"></a>
@@ -694,14 +966,49 @@ the same fit as <code><a href="../reference/spatial_spde.html">spatial_spde()</a
 <span>                                 prior_sigma <span class="op">=</span> <span class="va">fine</span><span class="op">$</span><span class="va">prior_sigma</span><span class="op">)</span></span>
 <span><span class="va">f_custom</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/fit_spde.html">fit_spde</a></span><span class="op">(</span><span class="va">obs</span><span class="op">$</span><span class="va">y</span>, <span class="va">X</span>, <span class="va">sp_custom</span>, family <span class="op">=</span> <span class="st">"poisson"</span>,</span>
 <span>                     control <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>n_threads <span class="op">=</span> <span class="fl">2</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="co">#&gt; [nested-laplace] preparing joint Hessian sparsity pattern</span></span>
-<span><span class="co">#&gt; [nested-laplace] 1/441 cells (0%) | elapsed 0s | ETA &gt;=6s | 0.01s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] 280/441 cells (63%) | elapsed 2s | ETA ~1s | 0.01s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] 441/441 cells (100%) | elapsed 3s | ETA done | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/25 cells (4%) | elapsed 0s | ETA &gt;=0s | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 5/5 cells (100%) | elapsed 0s | ETA done | 0.02s/cells</span></span>
+<span><span class="co">#&gt; [outer placement] round 1/30 | 17 evals | |step| 2.43 | logpost -526.1653 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] round 2/30 | 33 evals | |step| 0.373 | logpost -520.2813 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] round 3/30 | 49 evals | |step| 0.238 | logpost -519.7694 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] round 4/30 | 65 evals | |step| 0.0332 | logpost -519.7487 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] round 5/30 | 74 evals | Newton step 0.0116 sd | logpost -519.7487 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] mode-find done | 74 evals | logpost -519.7487 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/25 cells (4%) | elapsed 0s | ETA &gt;=0s | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 19/19 cells (100%) | elapsed 0s | ETA done | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/10 cells (10%) | elapsed 0s | ETA &gt;=0s | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.02s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/5 cells (20%) | elapsed 0s | ETA &gt;=0s | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.02s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/12 cells (8%) | elapsed 0s | ETA &gt;=0s | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 3/3 cells (100%) | elapsed 0s | ETA done | 0.03s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA &gt;=0s | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/6 cells (17%) | elapsed 0s | ETA &gt;=0s | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.02s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/6 cells (17%) | elapsed 0s | ETA &gt;=0s | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.02s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA &gt;=0s | 0.01s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.02s/cells</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span>spatial_spde <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span>, spatial_spde_custom <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">f_custom</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="co">#&gt;                     (Intercept)         x</span></span>
-<span><span class="co">#&gt; spatial_spde          0.4355807 0.3292975</span></span>
-<span><span class="co">#&gt; spatial_spde_custom   0.4355807 0.3292975</span></span></code></pre></div>
+<span><span class="co">#&gt; spatial_spde           0.435719 0.3292914</span></span>
+<span><span class="co">#&gt; spatial_spde_custom    0.435719 0.3292914</span></span></code></pre></div>
 </div>
 <div class="section level2">
 <h2 id="practical-guidance">Practical guidance<a class="anchor" aria-label="anchor" href="#practical-guidance"></a>
@@ -712,14 +1019,14 @@ the same fit as <code><a href="../reference/spatial_spde.html">spatial_spde()</a
 edges of a sixth and a half of the range (0.05 and 0.15 against 0.3)
 gave ranges of 0.38 and 0.39, both inside the 95% interval, and grid
 errors 0.006 apart, while edges as long as the range raised the SD
-estimate from 0.93 to 1.17. Start with an inner <code>max_edge</code> at
+estimate from 0.93 to 1.16. Start with an inner <code>max_edge</code> at
 most half the range you expect, and refit at half that edge: if the
 range and the slope do not move, the coarser mesh is enough.</li>
 <li>
 <strong>Cost grows with the vertices.</strong> The fine mesh of the
 comparison above had about eight times the vertices of the middle one
-and took about twelve times as long. <code>cutoff</code> is the lever
-for clustered data, since every point closer than <code>cutoff</code> to
+and took about ten times as long. <code>cutoff</code> is the lever for
+clustered data, since every point closer than <code>cutoff</code> to
 another shares its vertex.</li>
 <li>
 <strong>Priors.</strong> With 300 observations, prior medians for

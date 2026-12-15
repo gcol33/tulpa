@@ -84,7 +84,7 @@ tulpa(y ~ x, data = d, family = "gaussian", mode = "laplace",
       phi = 0.8^2, control = list(n_thread = 2))
 #> Error:
 #> ! Unknown control knob(s) for tulpa(): 'n_thread'.
-#> Allowed: adapt_delta, adaptive_grid, adaptive_grid_cutoff, adaptive_grid_edge_thresh, adaptive_grid_max_frac, adaptive_grid_max_passes, adaptive_grid_min_cells, adaptive_grid_stride, alpha, auto_recenter, axis_refine, batch_size, beta_init, ccd_budget, ccd_budget_floor, checkpoint, cila, copy_atom_mass, copy_slab, damping, device, diagnose_k, diagnose_skew, epsilon, ess_adapt_during_warmup, ess_adapt_interval, ess_joint_proposal_sd, ess_joint_sigma_re, ess_threshold, fitted_var, force_sparse, gradient_mode, hessian, inner_factorization, inner_refresh, integration, k_bootstrap, k_conf_bands, k_max_rounds, k_quality, k_refine, k_samples, k_tail_points, k_threads, keep_grid_hessians, L, local_ccd, marginal, marginal_richardson, marginal_step, mass_matrix, max_grid_cells, max_iter, max_sweeps, max_treedepth, mclmc_adjusted, method, mode_find, n_chains, n_draws, n_grid, n_iter, n_particles, n_per_axis, n_quad, n_threads, n_threads_outer, n_threads_scatter, n_warmup, noncenter, outer_design, outer_maxit, outer_reltol, progress, progress.every, progress.file, progress.throttle, prune, prune_log_gap, prune_tol, qmc_nodes, qmc_tol, quad_evidence_tol, quad_max_level, quad_read_max_nodes, quad_read_nodes, quad_tol, re_cov, recenter_pilot, scale, screen_iters, seed, sigma_init, skew_correct, skew_idx, smc_max_moves, smc_min_moves, span, store_Q, subspace_debias, thin, tile_warm, tol, var_of_means_consistency, var_of_means_min_ess, verbose, vi_max_grad_norm, vi_max_iter, vi_mc_samples, vi_patience, vi_tol_grad, vi_tol_rel_elbo, vi_variant, warmup, wbic, within_cell, x_init.
+#> Allowed: adapt_delta, adaptive_grid, adaptive_grid_cutoff, adaptive_grid_edge_thresh, adaptive_grid_max_frac, adaptive_grid_max_passes, adaptive_grid_min_cells, adaptive_grid_stride, alpha, auto_recenter, axis_refine, batch_size, beta_init, ccd_budget, ccd_budget_floor, checkpoint, cila, copy_atom_mass, copy_slab, damping, device, diagnose_k, diagnose_skew, epsilon, ess_adapt_during_warmup, ess_adapt_interval, ess_joint_proposal_sd, ess_joint_sigma_re, ess_threshold, fitted_var, force_sparse, gradient_mode, hessian, inner_factorization, inner_refresh, integration, k_bootstrap, k_conf_bands, k_max_rounds, k_quality, k_refine, k_samples, k_tail_points, k_threads, keep_grid_hessians, L, local_ccd, marginal, marginal_richardson, marginal_step, mass_matrix, max_grid_cells, max_iter, max_sweeps, max_treedepth, mclmc_adjusted, method, n_chains, n_draws, n_iter, n_particles, n_quad, n_threads, n_threads_outer, n_threads_scatter, n_warmup, noncenter, outer_design, outer_maxit, outer_reltol, progress, progress.every, progress.file, progress.throttle, prune, prune_log_gap, prune_tol, qmc_nodes, qmc_tol, quad_evidence_tol, quad_max_level, quad_read_max_nodes, quad_read_nodes, quad_tol, re_cov, recenter_pilot, scale, screen_iters, seed, sigma_init, skew_correct, skew_idx, smc_max_moves, smc_min_moves, store_Q, subspace_debias, thin, tile_warm, tol, var_of_means_consistency, var_of_means_min_ess, verbose, vi_max_grad_norm, vi_max_iter, vi_mc_samples, vi_patience, vi_tol_grad, vi_tol_rel_elbo, vi_variant, warmup, wbic, within_cell, x_init.
 ```
 
 The list is long because it covers every backend; the fix is the
@@ -310,7 +310,7 @@ fit_eb <- tulpa(y ~ x + (1 | g), data = d, family = "gaussian",
                 mode = "eb", estimate_phi = TRUE)
 VarCorr(fit_eb)
 #>       term        coef        sd    source
-#> 1        g (Intercept) 0.4846696 estimated
+#> 1        g (Intercept) 0.4846697 estimated
 #> 2 Residual        <NA> 0.7867884 estimated
 ```
 
@@ -399,7 +399,7 @@ tulpa(y ~ x + spatial(region), data = ds, family = "binomial",
       temporal = temporal_rw1("time"),
       control = list(max_grid_cells = 50, n_threads = 2))
 #> Error:
-#> ! Multi-block outer grid has 81 cells, past control$max_grid_cells = 50. It crosses b1 (9 rows: tau 9) x b2 (9 rows: tau 9). The cap is read on the grid each pass is about to solve, the declared grid first; a placement or refinement pass that runs afterwards can re-lay the axes, so a fitted grid can hold a different number of cells. Reduce per-block grid sizes.
+#> ! Multi-block outer grid has 81 cells, past control$max_grid_cells = 50. It crosses b1 (9 rows: tau 9) x b2 (9 rows: tau 9). The cap is read on the grid each pass is about to solve, the declared grid first; a placement or refinement pass that runs afterwards can re-lay the axes, so a fitted grid can hold a different number of cells. Reduce per-block grid sizes or set control$integration = "grid_adaptive" (the same lattice, solved where the posterior mass sits) or "ccd".
 ```
 
 Raise the cap above the count the message gives, or leave it unset.
@@ -416,7 +416,7 @@ fit_st <- tulpa(y ~ x + spatial(region), data = ds, family = "binomial",
                                progress = FALSE))
 coef(fit_st)
 #> (Intercept)           x 
-#>  -0.2687675   0.9673109
+#>  -0.2734392   0.9901952
 ```
 
 ## Reliability
@@ -507,21 +507,37 @@ it. The fit below puts a random walk over the 15 time points of `ds`.
 fit_rw <- tulpa(y ~ x, data = ds, family = "binomial",
                 temporal = temporal_rw1("time"),
                 control = list(n_threads = 2))
-#> [nested-laplace] 1/9 cells (11%) | elapsed 0s | ETA >=0s | 0.00s/cells
-#> [nested-laplace] 7/7 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
-#> [nested-laplace] 1/5 cells (20%) | elapsed 0s | ETA >=0s | 0.00s/cells
-#> [nested-laplace] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/9 cells (11%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 7/7 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [outer placement] round 1/30 | 11 evals | |step| 0.991 | logpost -190.2708 | elapsed 0s | 0s/eval
+#> [outer placement] round 2/30 | 21 evals | |step| 0.244 | logpost -190.2592 | elapsed 0s | 0s/eval
+#> [outer placement] round 3/30 | 24 evals | Newton step 0.0087 sd | logpost -190.2592 | elapsed 0s | 0s/eval
+#> [outer placement] mode-find done | 24 evals | logpost -190.2592 | elapsed 0s | 0s/eval
+#> [nested-laplace-joint] 1/5 cells (20%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
 diagnostics(fit_rw)
-#> Device: inference=cpu, laplace_dense=cpu, sparse_cholesky=cpu
+#> Device: inference=cpu, laplace_dense=cpu, sparse_inverse_host_factor=cpu, sparse_selected_inverse=cpu, sparse_cholesky=cpu
 #> Nested-Laplace WHOLE-FIT reliability (i.i.d. draws)
 #>   two layers: the outer hyperparameter-grid integration, and the inner
 #>     Gaussian Laplace on the latent field
-#>   outer PSIS pareto_k = -1.408 (good); IS-ESS = 479.1
-#>     proposal: grid_mixture; as the backend placed it, 0.494 (good)
-#>   outer grid quadrature ESS = 3.39 of 10 cells (max weight 0.441)
+#>   outer PSIS pareto_k = -1.596 (good); IS-ESS = 482.3
+#>     proposal: grid_mixture
+#>   outer grid quadrature ESS = 3.39 of 11 cells (max weight 0.441)
 #>   hyperparameter integration contributes 0.0-0.0% of the fixed-effect marginal variance
-#>   note: outer grid re-centred on tau: the default span did not contain that axis's posterior mode, so the reported grid is not the default one
-#>   note: outer grid coarser than its own posterior on tau (cell width / posterior SD = 1.27, both in that axis's own coordinate): the reported interval's endpoints are resolved to within one cell, so part of their width and their realized coverage are properties of where the grid fell rather than of the posterior -- add nodes on that axis to reduce it
+#>   note: outer grid re-centred on b1.tau: the default span did not contain that axis's posterior mode, so the reported grid is not the default one
+#>   note: outer grid coarser than its own posterior on b1.tau (cell width / posterior SD = 1.24, both in that axis's own coordinate): the reported interval's endpoints are resolved to within one cell, so part of their width and their realized coverage are properties of where the grid fell rather than of the posterior -- add nodes on that axis to reduce it
 #>   inner Laplace max |gamma_3| = 0.124 (good), scored 2/2 latents
 #>   inner Laplace importance pareto_k = 0.621 (good), min IS efficiency 0.9960, scored 2/2 latents
 #>     the importance weights are uniform on every probed index: the inner
@@ -542,20 +558,19 @@ The lines to read, in order:
   coarser than its posterior.
 - `whole-fit verdict`, which combines the outer and inner layers.
 
-Here the outer k is -1.408, in the good band, and the verdict reads the
+Here the outer k is -1.596, in the good band, and the verdict reads the
 fit as reliable, with both layers good. Each number is also an attribute
 of the returned object. On the two-field fit `fit_st` of the grid entry
-the outer k is `NA`, because it is not defined on a multi-block grid,
-and that fit’s verdict says the outer integration was not assessed.
+the outer k is 0.154, also in the good band.
 
 ``` r
 
 attr(diagnostics(fit_rw), "pareto_k")
-#> Device: inference=cpu, laplace_dense=cpu, sparse_cholesky=cpu
-#> [1] -1.407576
+#> Device: inference=cpu, laplace_dense=cpu, sparse_inverse_host_factor=cpu, sparse_selected_inverse=cpu, sparse_cholesky=cpu
+#> [1] -1.596315
 attr(diagnostics(fit_st), "pareto_k")
-#> Device: inference=cpu, laplace_dense=cpu, sparse_cholesky=cpu, sparse_selected_inverse=cpu
-#> [1] NA
+#> Device: inference=cpu, laplace_dense=cpu, sparse_inverse_host_factor=cpu, sparse_selected_inverse=cpu, sparse_cholesky=cpu
+#> [1] 0.1539697
 ```
 
 [Reliability

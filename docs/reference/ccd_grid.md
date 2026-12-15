@@ -17,10 +17,9 @@ Point layout (with centre+axial+factorial scaling \\f_0\\):
 - \\2^{k - q}\\ factorial points at corners of the hypercube, scaled to
   lie on a sphere of radius \\f_0\\.
 
-For \\k \le 6\\ the factorial portion is the full \\2^k\\ design. For
-\\k \ge 7\\ a half-fraction (\\q = 1\\) using the defining word \\x_1
-\cdots x_k\\ keeps the point count reasonable while preserving
-Resolution V.
+For \\k \le 6\\ the factorial portion is the full \\2^k\\ design.
+Dimensions 7 through 12 use a half fraction. Larger designs use binary
+generators with no defining word of length four or less.
 
 Used by
 [`tulpa_nested_laplace()`](https://gillescolling.com/tulpa/reference/tulpa_nested_laplace.md)

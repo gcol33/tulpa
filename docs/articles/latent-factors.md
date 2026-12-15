@@ -29,15 +29,17 @@ y_{ks} \sim \mathrm{Poisson}(\mu_{ks}), \qquad
 \qquad u_{sf} \sim \mathcal{N}(0, 1).
 ```
 
-The product $`\lambda_{kf} u_{sf}`$ is unchanged by three moves:
+The sum $`\sum_f \lambda_{kf} u_{sf}`$ is unchanged by three moves:
 multiplying the scores by $`c`$ and dividing the loadings by $`c`$,
 flipping the sign of both, and, with two or more factors, rotating the
 scores against the loadings. The unit variance of the scores fixes the
 first. The other two are fixed by the loading matrix
-$`\Lambda = (\lambda_{kf})`$ being lower-triangular with a positive
-diagonal: factor $`f`$ does not load on species $`1, \ldots, f - 1`$ and
-loads positively on species $`f`$. A shift of every score by $`a`$ moves
-species $`k`$ by $`a \lambda_{kf}`$, which its intercept absorbs.
+$`\Lambda = (\lambda_{kf})`$ being lower-triangular with a nonnegative
+diagonal. Factor $`f`$ has zero loadings on species
+$`1, \ldots, f - 1`$. For each posterior draw, a negative diagonal entry
+changes the sign of the entire loading column and the matching site
+scores. Their products stay the same. A shift of every score by $`a`$
+moves species $`k`$ by $`a \lambda_{kf}`$, which its intercept absorbs.
 
 The factors add the covariance $`\Lambda \Lambda^\top`$ between the
 linear predictors of the species at one site: the residual covariance
@@ -48,10 +50,9 @@ depend on which species anchor the factors.
 The loadings carry the prior $`\mathcal{N}(0, \sigma_\lambda^2)`$,
 folded onto the positive half-line on the diagonal, with
 $`\sigma_\lambda = 1`$ unless `prior_normal(0, sd)` says otherwise. The
-fit is a joint nested Laplace with one response arm per species; the
-scores are integrated out site by site by a Laplace approximation inside
-the inner solve, so the loadings and the coefficients sit at the mode of
-their posterior with the scores marginalised.
+fit is a joint nested Laplace with one response arm per species. Each
+joint draw contains the regression coefficients, loadings and site
+scores.
 
 ## Simulating data
 
@@ -118,24 +119,24 @@ fit
 #> 
 #> Loadings (posterior mean):
 #>     factor1 factor2
-#> sp1   0.813   0.000
-#> sp2   0.718   0.936
-#> sp3  -0.544   0.504
-#> sp4   0.336  -0.661
-#> sp5   0.428   0.596
-#> sp6  -0.009   0.443
-#> sp7  -0.681   0.168
-#> sp8   0.515  -0.367
+#> sp1   0.830   0.000
+#> sp2   0.776   0.984
+#> sp3  -0.547   0.513
+#> sp4   0.332  -0.676
+#> sp5   0.452   0.612
+#> sp6  -0.002   0.447
+#> sp7  -0.688   0.178
+#> sp8   0.514  -0.377
 #> 
 #> Fixed effects (posterior mean):
 #> sp1:(Intercept)           sp1:x sp2:(Intercept)           sp2:x sp3:(Intercept) 
-#>          1.0140          0.2559          0.3900         -0.0699          0.9974 
+#>          0.9556          0.2659          0.2479         -0.0627          0.9496 
 #>           sp3:x sp4:(Intercept)           sp4:x sp5:(Intercept)           sp5:x 
-#>          0.5256          0.2149          0.0879          0.7911          0.2843 
+#>          0.5339          0.1562          0.0945          0.7347          0.2881 
 #> sp6:(Intercept)           sp6:x sp7:(Intercept)           sp7:x sp8:(Intercept) 
-#>          1.4540         -0.3079          0.2766          0.1167          0.6202 
+#>          1.4338         -0.3075          0.2259          0.1236          0.5823 
 #>           sp8:x 
-#>         -0.0052
+#>          0.0003
 ```
 
 The order of the levels of `species` decides which species anchor the
@@ -150,10 +151,10 @@ The coefficients of every species, with intervals, come from
 
 head(coef(summary(fit)), 4)
 #>                    estimate  std.error       2.5 %    97.5 %
-#> sp1:(Intercept)  1.01398360 0.10082585  0.81954195 1.2052681
-#> sp1:x            0.25589817 0.09875076  0.05427611 0.4600495
-#> sp2:(Intercept)  0.38997674 0.14270699  0.11193041 0.6527773
-#> sp2:x           -0.06986492 0.14088700 -0.36366100 0.2070429
+#> sp1:(Intercept)  0.95560980 0.10082585  0.76116815 1.1468943
+#> sp1:x            0.26587307 0.09875076  0.06425102 0.4700244
+#> sp2:(Intercept)  0.24793789 0.14270699 -0.03010844 0.5107385
+#> sp2:x           -0.06266241 0.14088700 -0.35645849 0.2142454
 ```
 
 ## Loadings and the covariance between species
@@ -165,14 +166,14 @@ head(coef(summary(fit)), 4)
 
 round(cbind(fit$loadings, true1 = Lam[, 1], true2 = Lam[, 2]), 2)
 #>     factor1 factor2 true1 true2
-#> sp1    0.81    0.00   0.9   0.0
-#> sp2    0.72    0.94   0.7   0.8
-#> sp3   -0.54    0.50  -0.6   0.5
-#> sp4    0.34   -0.66   0.4  -0.6
-#> sp5    0.43    0.60   0.3   0.6
-#> sp6   -0.01    0.44   0.0   0.4
-#> sp7   -0.68    0.17  -0.8   0.2
-#> sp8    0.52   -0.37   0.5  -0.3
+#> sp1    0.83    0.00   0.9   0.0
+#> sp2    0.78    0.98   0.7   0.8
+#> sp3   -0.55    0.51  -0.6   0.5
+#> sp4    0.33   -0.68   0.4  -0.6
+#> sp5    0.45    0.61   0.3   0.6
+#> sp6    0.00    0.45   0.0   0.4
+#> sp7   -0.69    0.18  -0.8   0.2
+#> sp8    0.51   -0.38   0.5  -0.3
 ```
 
 `fit$factor_cov` is the posterior mean of $`\Lambda \Lambda^\top`$,
@@ -187,7 +188,7 @@ q_C <- apply(draws_C, 1, quantile, c(0.025, 0.975))
 c(relative_error = norm(fit$factor_cov - C_true, "F") / norm(C_true, "F"),
   covered = mean(q_C[1, ] <= C_true[low] & C_true[low] <= q_C[2, ]))
 #> relative_error        covered 
-#>      0.2213971      1.0000000
+#>      0.2644112      1.0000000
 ```
 
 ``` r
@@ -218,9 +219,9 @@ given the data:
 sc <- latent_factors(fit)
 head(sc, 3)
 #>   unit observation factor       mean        sd       q2.5        q50      q97.5
-#> 1    1           1      1  0.4179858 0.4306144 -0.4298341  0.4051892  1.2322932
-#> 2    2           2      1 -1.0765950 0.4603207 -1.9468314 -1.0785502 -0.1547959
-#> 3    3           3      1  0.9274825 0.3595368  0.2637478  0.9318285  1.6479041
+#> 1    1           1      1  0.4104473 0.4306144 -0.4373726  0.3976507  1.2247546
+#> 2    2           2      1 -1.0772723 0.4603207 -1.9475087 -1.0792275 -0.1554732
+#> 3    3           3      1  0.9399131 0.3595368  0.2761785  0.9442591  1.6603348
 ```
 
 ``` r
@@ -238,7 +239,7 @@ line](latent-factors_files/figure-html/score-plot-1.png)
 ``` r
 
 cor(U[, 1], u1)
-#> [1] 0.9415655
+#> [1] 0.9417316
 ```
 
 Factor 1 is anchored by species 1, whose true loading on factor 2 is
@@ -249,21 +250,23 @@ in that case.
 
 ## Fitted values and prediction
 
-[`fitted()`](https://rdrr.io/r/stats/fitted.values.html) returns each
-row’s mean conditional on its site’s scores, and
-[`predict()`](https://rdrr.io/r/stats/predict.html) the fixed-effect
-part at new covariate values, for the species named in `newdata`:
+[`fitted()`](https://rdrr.io/r/stats/fitted.values.html) evaluates the
+response mean at the joint posterior centre. At the training rows,
+[`predict()`](https://rdrr.io/r/stats/predict.html) averages the linear
+predictor over paired draws of coefficients, loadings and site scores.
+At new covariate values it uses the fixed effects for the species named
+in `newdata`.
 
 ``` r
 
 head(cbind(y = d$y, fitted = fitted(fit)), 3)
 #>      y   fitted
-#> [1,] 4 3.002366
-#> [2,] 2 1.145053
-#> [3,] 7 4.756802
+#> [1,] 4 2.806783
+#> [2,] 2 1.059910
+#> [3,] 7 4.566956
 nd <- data.frame(species = c("sp1", "sp2"), x = 0)
 predict(fit, newdata = nd, type = "response")
-#> [1] 2.756560 1.476946
+#> [1] 2.600256 1.281380
 ```
 
 ## Practical guidance

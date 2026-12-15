@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="../apple-touch-icon.png">
 <link rel="icon" sizes="any" href="../favicon.ico">
 <link rel="manifest" href="../site.webmanifest">
-<script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+<script src="../lightswitch.js"></script><script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
 <link href="../deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet">
 <script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
@@ -20,6 +20,14 @@
 <meta name="description" content="Random slopes with a correlated or diagonal covariance: fit, check, extract per-group effects, predict and compare.">
 <meta property="og:description" content="Random slopes with a correlated or diagonal covariance: fit, check, extract per-group effects, predict and compare.">
 <meta property="og:image" content="https://gillescolling.com/tulpa/logo.svg">
+<style>
+p:has(> math[display="block"]) {
+  overflow-x: auto;
+}
+math[display="block"] {
+  min-width: max-content;
+}
+</style>
 <script>
 (function () {
   var D = String.fromCharCode(36);
@@ -39,7 +47,7 @@
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
-    <nav class="navbar navbar-expand-lg fixed-top bg-light" data-bs-theme="light" aria-label="Site navigation"><div class="container">
+    <nav class="navbar navbar-expand-lg fixed-top " aria-label="Site navigation"><div class="container">
 
     <a class="navbar-brand me-2" href="../index.html">tulpa</a>
 
@@ -54,7 +62,7 @@
       <ul class="navbar-nav me-auto">
 <li class="nav-item"><a class="nav-link" href="../articles/tulpa.html">Get started</a></li>
 <li class="nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
-<li class="active nav-item dropdown">
+<li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
 <li><hr class="dropdown-divider"></li>
@@ -105,6 +113,14 @@
  <input class="form-control" type="search" name="search-input" id="search-input" autocomplete="off" aria-label="Search site" placeholder="Search for" data-search-index="../search.json">
 </form></li>
 <li class="nav-item"><a class="external-link nav-link" href="https://github.com/gcol33/tulpa/" aria-label="GitHub"><span class="fa fab fa-github fa-lg"></span></a></li>
+<li class="nav-item dropdown">
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-lightswitch" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true" aria-label="Light switch"><span class="fa fa-sun"></span></button>
+  <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="dropdown-lightswitch">
+<li><button class="dropdown-item" data-bs-theme-value="light"><span class="fa fa-sun"></span> Light</button></li>
+    <li><button class="dropdown-item" data-bs-theme-value="dark"><span class="fa fa-moon"></span> Dark</button></li>
+    <li><button class="dropdown-item" data-bs-theme-value="auto"><span class="fa fa-adjust"></span> Auto</button></li>
+  </ul>
+</li>
       </ul>
 </div>
 
@@ -241,9 +257,9 @@ and returns the marginal likelihood of
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>θ</mi><annotation encoding="application/x-tex">\theta</annotation></semantics></math>.
 Over
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>θ</mi><annotation encoding="application/x-tex">\theta</annotation></semantics></math>,
-a central composite design (CCD) places nodes around the mode of that
-marginal likelihood, rotated by its curvature, and weights each node by
-marginal likelihood times hyperprior. The default hyperprior is a
+a grid of nodes is placed around the mode of that marginal likelihood,
+spaced by its curvature, and each node is weighted by marginal
+likelihood times hyperprior. The default hyperprior is a
 penalized-complexity (PC) prior on each
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>σ</mi><mi>i</mi></msub><annotation encoding="application/x-tex">\sigma_i</annotation></semantics></math>
 and an LKJ prior on the correlation, described under <a href="#priors-on-the-covariance">Priors on the covariance</a>. A
@@ -302,7 +318,7 @@ routes the fit to the nested-Laplace integration over
 <span>             mode <span class="op">=</span> <span class="st">"laplace"</span>, control <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>n_threads <span class="op">=</span> <span class="fl">2</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">fit</span></span>
 <span><span class="co">#&gt; tulpa fit  (re_cov_nested, tier 2) </span></span>
-<span><span class="co">#&gt; Device: inference=cpu, sparse_cholesky=cpu</span></span>
+<span><span class="co">#&gt; Device: inference=cpu, sparse_cholesky=cpu, sparse_inverse_host_factor=cpu, sparse_selected_inverse=cpu</span></span>
 <span><span class="co">#&gt; Call: tulpa(formula = y ~ x + (1 + x | g), data = d, family = "poisson", mode = "laplace", control = list(n_threads = 2))</span></span>
 <span><span class="co">#&gt;   n_obs: 720 </span></span>
 <span><span class="co">#&gt; </span></span>
@@ -317,11 +333,11 @@ routes the fit to the nested-Laplace integration over
 <div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/fixef.html">fixef</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span>
 <span><span class="co">#&gt; (Intercept)           x </span></span>
-<span><span class="co">#&gt;   0.1558289   0.4995177</span></span>
+<span><span class="co">#&gt;   0.1558383   0.4995156</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span><span class="op">$</span><span class="va">coefficients</span></span>
 <span><span class="co">#&gt;              estimate  std.error       2.5 %    97.5 %</span></span>
-<span><span class="co">#&gt; (Intercept) 0.1558289 0.09675362 -0.04115038 0.3396505</span></span>
-<span><span class="co">#&gt; x           0.4995177 0.08116026  0.34390156 0.6643153</span></span></code></pre></div>
+<span><span class="co">#&gt; (Intercept) 0.1558383 0.09666014 -0.04680702 0.3406334</span></span>
+<span><span class="co">#&gt; x           0.4995156 0.08108544  0.34625288 0.6615765</span></span></code></pre></div>
 <p><code><a href="../reference/VarCorr.html">VarCorr()</a></code> reports the standard deviation of each
 random-effect coefficient; its <code>cov</code> attribute holds the
 posterior mean of
@@ -331,16 +347,16 @@ with the correlation matrix attached.</p>
 <code class="sourceCode R"><span><span class="va">vc</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/VarCorr.html">VarCorr</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span>
 <span><span class="va">vc</span></span>
 <span><span class="co">#&gt;   term        coef        sd    source</span></span>
-<span><span class="co">#&gt; 1    g (Intercept) 0.6790457 estimated</span></span>
-<span><span class="co">#&gt; 2    g           x 0.5498654 estimated</span></span>
+<span><span class="co">#&gt; 1    g (Intercept) 0.6785301 estimated</span></span>
+<span><span class="co">#&gt; 2    g           x 0.5494016 estimated</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/attr.html" class="external-link">attr</a></span><span class="op">(</span><span class="va">vc</span>, <span class="st">"cov"</span><span class="op">)</span><span class="op">$</span><span class="va">g</span></span>
 <span><span class="co">#&gt;             (Intercept)          x</span></span>
-<span><span class="co">#&gt; (Intercept)  0.46110301 0.09298493</span></span>
-<span><span class="co">#&gt; x            0.09298493 0.30235197</span></span>
+<span><span class="co">#&gt; (Intercept)  0.46040315 0.09270283</span></span>
+<span><span class="co">#&gt; x            0.09270283 0.30184212</span></span>
 <span><span class="co">#&gt; attr(,"correlation")</span></span>
-<span><span class="co">#&gt;             (Intercept)         x</span></span>
-<span><span class="co">#&gt; (Intercept)   1.0000000 0.2490332</span></span>
-<span><span class="co">#&gt; x             0.2490332 1.0000000</span></span></code></pre></div>
+<span><span class="co">#&gt;             (Intercept)        x</span></span>
+<span><span class="co">#&gt; (Intercept)    1.000000 0.248676</span></span>
+<span><span class="co">#&gt; x              0.248676 1.000000</span></span></code></pre></div>
 <p>The full posterior summary of the covariance is the
 <code>hyperparameters</code> table of <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code>: the two
 standard deviations, the correlation, and the three entries of
@@ -349,12 +365,12 @@ each with a 95% interval.</p>
 <div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span><span class="op">$</span><span class="va">hyperparameters</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"parameter"</span>, <span class="st">"median"</span>, <span class="st">"ci_lo"</span>, <span class="st">"ci_hi"</span><span class="op">)</span><span class="op">]</span></span>
 <span><span class="co">#&gt;   parameter     median       ci_lo     ci_hi</span></span>
-<span><span class="co">#&gt; 1   sigma_1 0.66910774  0.53931735 0.8409894</span></span>
-<span><span class="co">#&gt; 2   sigma_2 0.54142114  0.43164007 0.6865874</span></span>
-<span><span class="co">#&gt; 3    rho_12 0.25822025 -0.05343861 0.5306057</span></span>
-<span><span class="co">#&gt; 4  Sigma_11 0.44770516  0.29086321 0.7072632</span></span>
-<span><span class="co">#&gt; 5  Sigma_12 0.09141367 -0.02053039 0.2156178</span></span>
-<span><span class="co">#&gt; 6  Sigma_22 0.29313685  0.18631315 0.4714023</span></span></code></pre></div>
+<span><span class="co">#&gt; 1   sigma_1 0.66918310  0.54047064 0.8394858</span></span>
+<span><span class="co">#&gt; 2   sigma_2 0.54119565  0.43227492 0.6852905</span></span>
+<span><span class="co">#&gt; 3    rho_12 0.25816398 -0.04991292 0.5274285</span></span>
+<span><span class="co">#&gt; 4  Sigma_11 0.44780602  0.29210851 0.7047365</span></span>
+<span><span class="co">#&gt; 5  Sigma_12 0.09152058 -0.01831396 0.2148326</span></span>
+<span><span class="co">#&gt; 6  Sigma_22 0.29289273  0.18686160 0.4696231</span></span></code></pre></div>
 <p>The intervals contain the true
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>σ</mi><mn>1</mn></msub><mo>=</mo><mn>0.7</mn></mrow><annotation encoding="application/x-tex">\sigma_1 = 0.7</annotation></semantics></math>,
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>σ</mi><mn>2</mn></msub><mo>=</mo><mn>0.5</mn></mrow><annotation encoding="application/x-tex">\sigma_2 = 0.5</annotation></semantics></math>
@@ -373,10 +389,10 @@ uncertainty and the uncertainty in
 <code class="sourceCode R"><span><span class="va">re</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/as.data.frame.html" class="external-link">as.data.frame</a></span><span class="op">(</span><span class="fu"><a href="../reference/ranef.html">ranef</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">re</span>, <span class="fl">4</span><span class="op">)</span></span>
 <span><span class="co">#&gt;     term    estimate        sd   conf.low  conf.high  source</span></span>
-<span><span class="co">#&gt; 1   g[1]  1.05005856 0.1800943  0.6987120  1.4049696 mixture</span></span>
-<span><span class="co">#&gt; 2 g.x[1]  1.09860308 0.1215931  0.8609195  1.3379772 mixture</span></span>
-<span><span class="co">#&gt; 3   g[2] -1.10019196 0.3758895 -1.8542157 -0.3783991 mixture</span></span>
-<span><span class="co">#&gt; 4 g.x[2] -0.05205437 0.3794331 -0.7865437  0.7041160 mixture</span></span></code></pre></div>
+<span><span class="co">#&gt; 1   g[1]  1.05001918 0.1800188  0.6987799  1.4047342 mixture</span></span>
+<span><span class="co">#&gt; 2 g.x[1]  1.09862529 0.1215347  0.8610384  1.3378564 mixture</span></span>
+<span><span class="co">#&gt; 3   g[2] -1.10002321 0.3755181 -1.8528749 -0.3785439 mixture</span></span>
+<span><span class="co">#&gt; 4 g.x[2] -0.05211636 0.3791135 -0.7862543  0.7030705 mixture</span></span></code></pre></div>
 </div>
 <div class="section level2">
 <h2 id="interpreting-the-per-group-effects">Interpreting the per-group effects<a class="anchor" aria-label="anchor" href="#interpreting-the-per-group-effects"></a>
@@ -391,7 +407,7 @@ true value, and count how many intervals contain the truth.</p>
 <span><span class="co">#&gt; intercept     slope </span></span>
 <span><span class="co">#&gt; 0.9500000 0.9833333</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/range.html" class="external-link">range</a></span><span class="op">(</span><span class="va">re_slp</span><span class="op">$</span><span class="va">conf.high</span> <span class="op">-</span> <span class="va">re_slp</span><span class="op">$</span><span class="va">conf.low</span><span class="op">)</span>   <span class="co"># slope interval widths</span></span>
-<span><span class="co">#&gt; [1] 0.4342817 1.4906596</span></span></code></pre></div>
+<span><span class="co">#&gt; [1] 0.4339396 1.4893248</span></span></code></pre></div>
 <p>The figure orders the groups by their estimated slope deviation and
 draws each 95% interval with the true value as an open circle.</p>
 <div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
@@ -425,7 +441,7 @@ in a few steep groups, so the plot is cut at 15 to show the bulk.</p>
 <div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/pp_check.html">pp_check</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span> <span class="op">+</span> <span class="fu">ggplot2</span><span class="fu">::</span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/coord_cartesian.html" class="external-link">coord_cartesian</a></span><span class="op">(</span>xlim <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">15</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="co">#&gt; Coordinate system already present.</span></span>
-<span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> Adding new coordinate system, which will replace the existing one.</span></span></code></pre></div>
+<span><span class="co">#&gt; <span style="color: #00BBBB;">i</span> Adding new coordinate system, which will replace the existing one.</span></span></code></pre></div>
 <p><img src="random-slopes_files/figure-html/ppcheck-1.png" class="r-plt" alt="Densities of 50 posterior predictive replicate count data sets overlaid on the density of the observed counts, for counts from 0 to 15" width="576"></p>
 <p>The observed density lies inside the band of replicates over the
 whole range.</p>
@@ -443,8 +459,8 @@ variance against its replicate distribution.</p>
 <div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/unlist.html" class="external-link">unlist</a></span><span class="op">(</span><span class="va">cm</span><span class="op">)</span></span>
 <span><span class="co">#&gt;       ks_p disp_ratio </span></span>
-<span><span class="co">#&gt;  0.2892692  0.9889141</span></span></code></pre></div>
-<p><code>ks_p</code> is 0.29 and <code>disp_ratio</code> is 0.99: the
+<span><span class="co">#&gt;  0.2277354  1.0081006</span></span></code></pre></div>
+<p><code>ks_p</code> is 0.23 and <code>disp_ratio</code> is 1.01: the
 PIT residuals are consistent with uniformity and the replicates
 reproduce the spread of the counts. The middle panel reads
 <code><a href="https://rdrr.io/r/stats/fitted.values.html" class="external-link">fitted()</a></code>, which returns the conditional mean with each
@@ -462,9 +478,9 @@ covariance. Ask for it with <code>control$re_cov = "gibbs"</code>.</p>
 <span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">fit_gibbs</span><span class="op">)</span><span class="op">$</span><span class="va">hyperparameters</span><span class="op">[</span><span class="fl">1</span><span class="op">:</span><span class="fl">3</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"parameter"</span>, <span class="st">"median"</span>,</span>
 <span>                                          <span class="st">"ci_lo"</span>, <span class="st">"ci_hi"</span><span class="op">)</span><span class="op">]</span></span>
 <span><span class="co">#&gt;   parameter    median       ci_lo     ci_hi</span></span>
-<span><span class="co">#&gt; 1   sigma_1 0.6681900  0.54127640 0.8407927</span></span>
-<span><span class="co">#&gt; 2   sigma_2 0.5382695  0.43772302 0.6841904</span></span>
-<span><span class="co">#&gt; 3    rho_12 0.2784001 -0.04806068 0.5514856</span></span></code></pre></div>
+<span><span class="co">#&gt; 1   sigma_1 0.6623363  0.53392833 0.8378306</span></span>
+<span><span class="co">#&gt; 2   sigma_2 0.5433384  0.44330776 0.6880114</span></span>
+<span><span class="co">#&gt; 3    rho_12 0.2753735 -0.06687318 0.5492016</span></span></code></pre></div>
 <p>The sampler and the nested integration agree on all three covariance
 parameters to within 0.02.</p>
 </div>
@@ -480,9 +496,9 @@ zero.</p>
 <span><span class="va">pop</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict</a></span><span class="op">(</span><span class="va">fit</span>, newdata <span class="op">=</span> <span class="va">nd</span>, type <span class="op">=</span> <span class="st">"link"</span>, se.fit <span class="op">=</span> <span class="cn">TRUE</span>, re_form <span class="op">=</span> <span class="cn">NA</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">pop</span>, <span class="fl">3</span><span class="op">)</span></span>
 <span><span class="co">#&gt;          fit    se.fit     lower      upper</span></span>
-<span><span class="co">#&gt; 1 -0.8432065 0.1796599 -1.195334 -0.4910796</span></span>
-<span><span class="co">#&gt; 2 -0.7932548 0.1728284 -1.131992 -0.4545173</span></span>
-<span><span class="co">#&gt; 3 -0.7433030 0.1661174 -1.068887 -0.4177189</span></span></code></pre></div>
+<span><span class="co">#&gt; 1 -0.8431930 0.1798383 -1.195670 -0.4907164</span></span>
+<span><span class="co">#&gt; 2 -0.7932414 0.1730395 -1.132393 -0.4540903</span></span>
+<span><span class="co">#&gt; 3 -0.7432899 0.1663581 -1.069346 -0.4172340</span></span></code></pre></div>
 <p>A new group draws its own
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>b</mi><mo>=</mo><mo stretchy="false" form="prefix">(</mo><msub><mi>b</mi><mn>0</mn></msub><mo>,</mo><msub><mi>b</mi><mn>1</mn></msub><msup><mo stretchy="false" form="postfix">)</mo><mi>⊤</mi></msup></mrow><annotation encoding="application/x-tex">b = (b_0, b_1)^\top</annotation></semantics></math>
 from
@@ -508,7 +524,7 @@ drawn from its posterior.</p>
 <span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>pop_width <span class="op">=</span> <span class="va">pop</span><span class="op">$</span><span class="va">upper</span><span class="op">[</span><span class="fl">21</span><span class="op">]</span> <span class="op">-</span> <span class="va">pop</span><span class="op">$</span><span class="va">lower</span><span class="op">[</span><span class="fl">21</span><span class="op">]</span>,</span>
 <span>        new_width <span class="op">=</span> <span class="va">new</span><span class="op">$</span><span class="va">upper</span><span class="op">[</span><span class="fl">21</span><span class="op">]</span> <span class="op">-</span> <span class="va">new</span><span class="op">$</span><span class="va">lower</span><span class="op">[</span><span class="fl">21</span><span class="op">]</span><span class="op">)</span>, <span class="fl">2</span><span class="op">)</span></span>
 <span><span class="co">#&gt; pop_width new_width </span></span>
-<span><span class="co">#&gt;      0.38      2.67</span></span></code></pre></div>
+<span><span class="co">#&gt;      0.38      2.62</span></span></code></pre></div>
 <p>At
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>x</mi><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">x = 0</annotation></semantics></math>
 the link-scale interval for a new group is about seven times wider than
@@ -550,10 +566,11 @@ the same data and compare model evidence. Two settings matter. Under
 <code>mode = "laplace"</code> a plain <code>(1 | g)</code> term
 conditions on a supplied <code>sigma_re</code>;
 <code>control$re_cov = "nested"</code> integrates its scale like any
-other covariance block. And <code><a href="https://rdrr.io/r/stats/logLik.html" class="external-link">logLik()</a></code> on a CCD design
-declines to report an evidence, so both fits use the tensor-product grid
-(<code>integration = "grid"</code>), on which the evidence is read under
-the hyperprior.</p>
+other covariance block. And <code><a href="https://rdrr.io/r/stats/logLik.html" class="external-link">logLik()</a></code> declines to report an
+evidence on a central composite design, which the default can choose
+once a model has four or more covariance coordinates, so both fits ask
+for the tensor-product grid (<code>integration = "grid"</code>), on
+which the evidence is read under the hyperprior.</p>
 <div class="sourceCode" id="cb17"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">ctl</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>integration <span class="op">=</span> <span class="st">"grid"</span>, n_threads <span class="op">=</span> <span class="fl">2</span><span class="op">)</span></span>
 <span><span class="va">fit_slp</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/tulpa.html">tulpa</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="va">x</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">+</span> <span class="va">x</span> <span class="op">|</span> <span class="va">g</span><span class="op">)</span>, data <span class="op">=</span> <span class="va">d</span>, family <span class="op">=</span> <span class="st">"poisson"</span>,</span>
@@ -562,8 +579,8 @@ the hyperprior.</p>
 <span>                 mode <span class="op">=</span> <span class="st">"laplace"</span>, control <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="va">ctl</span>, <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>re_cov <span class="op">=</span> <span class="st">"nested"</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu"><a href="../reference/compare_models.html">compare_models</a></span><span class="op">(</span>intercept <span class="op">=</span> <span class="va">fit_int</span>, slopes <span class="op">=</span> <span class="va">fit_slp</span>, criterion <span class="op">=</span> <span class="st">"loglik"</span><span class="op">)</span></span>
 <span><span class="co">#&gt;       model n_params    logLik     quantity conditioned_on</span></span>
-<span><span class="co">#&gt; 1 intercept        2 -1307.619 log_evidence               </span></span>
-<span><span class="co">#&gt; 2    slopes        2 -1147.858 log_evidence</span></span></code></pre></div>
+<span><span class="co">#&gt; 1 intercept        2 -1307.622 log_evidence               </span></span>
+<span><span class="co">#&gt; 2    slopes        2 -1147.872 log_evidence</span></span></code></pre></div>
 <p>The log evidence of the random-slope model is higher by 159.8 nats.
 The evidence integrates over
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Σ</mi><annotation encoding="application/x-tex">\Sigma</annotation></semantics></math>
@@ -617,8 +634,8 @@ coordinates.</p>
 <span>                  mode <span class="op">=</span> <span class="st">"laplace"</span>, control <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>n_threads <span class="op">=</span> <span class="fl">2</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu"><a href="../reference/VarCorr.html">VarCorr</a></span><span class="op">(</span><span class="va">fit_diag</span><span class="op">)</span></span>
 <span><span class="co">#&gt;   term        coef        sd    source</span></span>
-<span><span class="co">#&gt; 1    g (Intercept) 0.6935786 estimated</span></span>
-<span><span class="co">#&gt; 2    g           x 0.5591342 estimated</span></span></code></pre></div>
+<span><span class="co">#&gt; 1    g (Intercept) 0.6933338 estimated</span></span>
+<span><span class="co">#&gt; 2    g           x 0.5589284 estimated</span></span></code></pre></div>
 <p>The two standard deviations are close to those of the correlated fit.
 With the true
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ρ</mi><mo>=</mo><mn>0.4</mn></mrow><annotation encoding="application/x-tex">\rho = 0.4</annotation></semantics></math>
@@ -643,8 +660,8 @@ assigned at random, with intercept SD 0.5.</p>
 <span>                     control <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>re_cov <span class="op">=</span> <span class="st">"nested"</span>, n_threads <span class="op">=</span> <span class="fl">2</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu"><a href="../reference/VarCorr.html">VarCorr</a></span><span class="op">(</span><span class="va">fit_crossed</span><span class="op">)</span></span>
 <span><span class="co">#&gt;   term        coef        sd    source</span></span>
-<span><span class="co">#&gt; 1    g (Intercept) 0.7756047 estimated</span></span>
-<span><span class="co">#&gt; 2    h (Intercept) 0.4165067 estimated</span></span></code></pre></div>
+<span><span class="co">#&gt; 1    g (Intercept) 0.7753620 estimated</span></span>
+<span><span class="co">#&gt; 2    h (Intercept) 0.4157755 estimated</span></span></code></pre></div>
 <p>The true intercept SDs are 0.7 for <code>g</code> (the same
 <code>u[, 1]</code> as above) and 0.5 for <code>h</code>.</p>
 </div>
@@ -669,8 +686,8 @@ across sites.</p>
 <span>                    control <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>re_cov <span class="op">=</span> <span class="st">"nested"</span>, n_threads <span class="op">=</span> <span class="fl">2</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu"><a href="../reference/VarCorr.html">VarCorr</a></span><span class="op">(</span><span class="va">fit_nested</span><span class="op">)</span></span>
 <span><span class="co">#&gt;        term        coef        sd    source</span></span>
-<span><span class="co">#&gt; 1      site (Intercept) 0.6000716 estimated</span></span>
-<span><span class="co">#&gt; 2 site:plot (Intercept) 0.3272813 estimated</span></span></code></pre></div>
+<span><span class="co">#&gt; 1      site (Intercept) 0.5992424 estimated</span></span>
+<span><span class="co">#&gt; 2 site:plot (Intercept) 0.3271166 estimated</span></span></code></pre></div>
 </div>
 </div>
 <div class="section level2">
@@ -723,15 +740,15 @@ with <code>eta = 4</code>, and a uniform correlation prior.</p>
 <span><span class="op">}</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">sens</span></span>
 <span><span class="co">#&gt;     prior parameter median  ci_lo ci_hi</span></span>
-<span><span class="co">#&gt; 1 default   sigma_1  0.669  0.539 0.841</span></span>
-<span><span class="co">#&gt; 2 default   sigma_2  0.541  0.432 0.687</span></span>
-<span><span class="co">#&gt; 3 default    rho_12  0.258 -0.053 0.531</span></span>
-<span><span class="co">#&gt; 4   tight   sigma_1  0.652  0.528 0.814</span></span>
-<span><span class="co">#&gt; 5   tight   sigma_2  0.529  0.423 0.666</span></span>
-<span><span class="co">#&gt; 6   tight    rho_12  0.238 -0.052 0.498</span></span>
-<span><span class="co">#&gt; 7 uniform   sigma_1  0.669  0.539 0.841</span></span>
-<span><span class="co">#&gt; 8 uniform   sigma_2  0.542  0.432 0.687</span></span>
-<span><span class="co">#&gt; 9 uniform    rho_12  0.271 -0.047 0.548</span></span></code></pre></div>
+<span><span class="co">#&gt; 1 default   sigma_1  0.669  0.540 0.839</span></span>
+<span><span class="co">#&gt; 2 default   sigma_2  0.541  0.432 0.685</span></span>
+<span><span class="co">#&gt; 3 default    rho_12  0.258 -0.050 0.527</span></span>
+<span><span class="co">#&gt; 4   tight   sigma_1  0.652  0.528 0.813</span></span>
+<span><span class="co">#&gt; 5   tight   sigma_2  0.528  0.424 0.665</span></span>
+<span><span class="co">#&gt; 6   tight    rho_12  0.238 -0.049 0.495</span></span>
+<span><span class="co">#&gt; 7 uniform   sigma_1  0.669  0.540 0.840</span></span>
+<span><span class="co">#&gt; 8 uniform   sigma_2  0.541  0.432 0.685</span></span>
+<span><span class="co">#&gt; 9 uniform    rho_12  0.272 -0.044 0.544</span></span></code></pre></div>
 <p>With 60 groups the medians move by a few hundredths across the three
 priors, and the tighter prior shifts all three parameters slightly
 toward zero. The Gibbs backend uses a conjugate inverse-Wishart prior
@@ -788,8 +805,8 @@ the fits whose slope SD collapsed (posterior median below 0.05).</p>
 <span>           gibbs     <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/colSums.html" class="external-link">rowMeans</a></span><span class="op">(</span><span class="va">reps</span><span class="op">[</span><span class="fl">4</span><span class="op">:</span><span class="fl">5</span>, <span class="op">]</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span>,</span>
 <span>           row.names <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"sigma_1"</span>, <span class="st">"sigma_2"</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="co">#&gt;         truth nested gibbs</span></span>
-<span><span class="co">#&gt; sigma_1   1.0  0.769 0.898</span></span>
-<span><span class="co">#&gt; sigma_2   0.7  0.518 0.758</span></span>
+<span><span class="co">#&gt; sigma_1   1.0  0.768 0.885</span></span>
+<span><span class="co">#&gt; sigma_2   0.7  0.516 0.762</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>nested <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">reps</span><span class="op">[</span><span class="fl">2</span>, <span class="op">]</span> <span class="op">&lt;</span> <span class="fl">0.05</span><span class="op">)</span>, gibbs <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">reps</span><span class="op">[</span><span class="fl">5</span>, <span class="op">]</span> <span class="op">&lt;</span> <span class="fl">0.05</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="co">#&gt; nested  gibbs </span></span>
 <span><span class="co">#&gt;      0      0</span></span></code></pre></div>
@@ -800,7 +817,7 @@ precision could not be formed. On a single analysis they are worth
 reading. Averaged over the replicates, the nested Laplace estimates both
 standard deviations below their true values (0.77 against 1 and 0.52
 against 0.7), and it places the slope SD at zero in none of the 20
-replicates. The Gibbs averages are within about 0.1 of the truth, and
+replicates. The Gibbs averages are within about 0.12 of the truth, and
 none of its fits collapses.</p>
 <div class="section level3">
 <h3 id="adaptive-gauss-hermite-quadrature">Adaptive Gauss-Hermite quadrature<a class="anchor" aria-label="anchor" href="#adaptive-gauss-hermite-quadrature"></a>
@@ -822,11 +839,11 @@ where the Laplace fit takes about 50.</p>
 <span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">fit_aghq</span><span class="op">)</span><span class="op">$</span><span class="va">hyperparameters</span><span class="op">[</span><span class="fl">1</span><span class="op">:</span><span class="fl">3</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"parameter"</span>, <span class="st">"median"</span>,</span>
 <span>                                         <span class="st">"ci_lo"</span>, <span class="st">"ci_hi"</span><span class="op">)</span><span class="op">]</span></span>
 <span><span class="co">#&gt;   parameter     median       ci_lo     ci_hi</span></span>
-<span><span class="co">#&gt; 1   sigma_1 0.51111913  0.03512889 1.0417341</span></span>
-<span><span class="co">#&gt; 2   sigma_2 0.90974587  0.20144000 1.5745693</span></span>
-<span><span class="co">#&gt; 3    rho_12 0.08522013 -0.67092129 0.7677516</span></span>
+<span><span class="co">#&gt; 1   sigma_1 0.51012129  0.03204482 1.0415891</span></span>
+<span><span class="co">#&gt; 2   sigma_2 0.91233077  0.18464532 1.6097421</span></span>
+<span><span class="co">#&gt; 3    rho_12 0.08494073 -0.67398482 0.7715398</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">reps</span><span class="op">[</span>, <span class="fl">1</span><span class="op">]</span>, <span class="fl">3</span><span class="op">)</span>   <span class="co"># nested Laplace, then Gibbs, on the same data set</span></span>
-<span><span class="co">#&gt; [1]  0.428  0.785  0.086  0.606  0.837 -0.095</span></span></code></pre></div>
+<span><span class="co">#&gt; [1]  0.428  0.790  0.085  0.592  0.804 -0.035</span></span></code></pre></div>
 <p><code>reps[, 1]</code> holds the nested and Gibbs medians of
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>σ</mi><mn>1</mn></msub><annotation encoding="application/x-tex">\sigma_1</annotation></semantics></math>,
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>σ</mi><mn>2</mn></msub><annotation encoding="application/x-tex">\sigma_2</annotation></semantics></math>
@@ -835,9 +852,9 @@ and
 for the same data set. Quadrature of order 3 raises both standard
 deviations above the Laplace values:
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>σ</mi><mn>1</mn></msub><annotation encoding="application/x-tex">\sigma_1</annotation></semantics></math>
-from 0.43 to 0.51, against 0.61 from the Gibbs sampler, and
+from 0.43 to 0.51, against 0.59 from the Gibbs sampler, and
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>σ</mi><mn>2</mn></msub><annotation encoding="application/x-tex">\sigma_2</annotation></semantics></math>
-from 0.79 to 0.91, against 0.84.</p>
+from 0.79 to 0.91, against 0.80.</p>
 </div>
 </div>
 <div class="section level2">
@@ -878,10 +895,17 @@ is the median over the others.</p>
 <span>             width_sigma_2 <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/median.html" class="external-link">median</a></span><span class="op">(</span><span class="va">w</span><span class="op">[</span><span class="fl">2</span>, <span class="op">]</span><span class="op">)</span>, <span class="fl">2</span><span class="op">)</span>,</span>
 <span>             width_rho <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/median.html" class="external-link">median</a></span><span class="op">(</span><span class="va">w</span><span class="op">[</span><span class="fl">3</span>, <span class="op">]</span>, na.rm <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span>, <span class="fl">2</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="op">}</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="co">#&gt; Warning: tulpa_re_cov_nested(): the random-effect covariance of block 'g' is</span></span>
+<span><span class="co">#&gt; singular (a boundary fit): the Cholesky diagonal of coefficient 2 hit the lower</span></span>
+<span><span class="co">#&gt; end of the search bracket, so its effect is a linear function of the</span></span>
+<span><span class="co">#&gt; coefficients before it. Its standard deviation is 0.0001 and its multiple</span></span>
+<span><span class="co">#&gt; correlation with them 0.000348. The supremum of the marginal likelihood lies on</span></span>
+<span><span class="co">#&gt; the boundary of the covariance; treat this as a boundary estimate, not a fitted</span></span>
+<span><span class="co">#&gt; value.</span></span>
 <span><span class="va">sweep</span></span>
 <span><span class="co">#&gt;   groups collapsed width_sigma_2 width_rho</span></span>
-<span><span class="co">#&gt; 1     10         0          0.55      1.42</span></span>
-<span><span class="co">#&gt; 2     20         0          0.44      0.91</span></span>
+<span><span class="co">#&gt; 1     10         0          0.54      1.40</span></span>
+<span><span class="co">#&gt; 2     20         0          0.43      0.89</span></span>
 <span><span class="co">#&gt; 3     40         0          0.30      0.76</span></span>
 <span><span class="co">#&gt; 4     80         0          0.21      0.46</span></span></code></pre></div>
 </div>
@@ -906,7 +930,7 @@ with 12 observations per group, and binary responses with 6.</p>
 <td>10 groups, full 2 x 2 block</td>
 <td>
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ρ</mi><annotation encoding="application/x-tex">\rho</annotation></semantics></math>
-interval width 1.42 of 2; 0 of 3 fits collapsed the slope SD</td>
+interval width 1.40 of 2; 0 of 3 fits collapsed the slope SD</td>
 <td>read
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ρ</mi><annotation encoding="application/x-tex">\rho</annotation></semantics></math>
 as unidentified; drop the correlation or the slope</td>
@@ -915,7 +939,7 @@ as unidentified; drop the correlation or the slope</td>
 <td>20 to 40 groups</td>
 <td>
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ρ</mi><annotation encoding="application/x-tex">\rho</annotation></semantics></math>
-width 0.91 to 0.76</td>
+width 0.89 to 0.76</td>
 <td>
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ρ</mi><annotation encoding="application/x-tex">\rho</annotation></semantics></math>
 gives its sign at best</td>

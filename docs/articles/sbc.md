@@ -406,11 +406,13 @@ str(pres$premises)
 #>  $ fresh_groups: chr "verified (disjoint group labels)"
 ```
 
-**The augmented posterior conditions on both data sets.** Fitting the
-replicate alone is ordinary SBC under a hand-made prior.
-[`sbc()`](https://gillescolling.com/tulpa/reference/sbc.md) refuses a
-`pool()` returning no more than the replicate, or no more than the
-observed data.
+The augmented posterior conditions on both data sets. For each
+replicate, [`sbc()`](https://gillescolling.com/tulpa/reference/sbc.md)
+repeats the pooling operation with signed row indices in
+`model$row_field`, which defaults to `"y"`. Observed indices are
+negative and simulated indices are positive. Each index must occur once,
+even when several responses have the same value. Use a deterministic
+pooling operation whose row selection is independent of the responses.
 
 **The replicate is conditionally independent of `y_obs` given theta.**
 The nested tier integrates the random effects out, so `theta` carries no
@@ -466,14 +468,14 @@ reads both at once when you hand it the calibration result.
 
 fit <- fit_one(d_obs, diagnose = TRUE)
 diagnostics(fit, sbc = res)
-#> Device: inference=cpu, laplace_dense=cpu, sparse_cholesky=cpu, sparse_selected_inverse=cpu
 #> Nested-Laplace WHOLE-FIT reliability (i.i.d. draws)
 #>   two layers: the outer hyperparameter-grid integration, and the inner
 #>     Gaussian Laplace on the latent field
 #>   outer PSIS pareto_k = 0.526 (ok); IS-ESS = 267.4
-#>     proposal: grid_moment; as the backend placed it, 0.526 (ok)
+#>     proposal: grid_moment
 #>   outer grid quadrature ESS = 4.72 of 7 cells (max weight 0.257)
 #>   hyperparameter integration contributes 0.1-7.6% of the fixed-effect marginal variance
+#>   outer hyperparameter marginal max |skewness| = 0.26
 #>   note: outer grid holds material weight on a boundary node of b1.sigma (lower): that axis truncates its own marginal there, whether or not its mode sits on the node -- widen it and refit to see what is outside
 #>   inner Laplace max |gamma_3| = 0.000 (good), scored 2/2 latents
 #>   inner Laplace importance pareto_k = 0.276 (good), min IS efficiency 1.0000, scored 2/2 latents
@@ -511,7 +513,7 @@ calibration. arXiv:1804.06788.
 Sailynoja, T., Schmitt, M., Buerkner, P.-C. and Vehtari, A. (2026).
 Posterior SBC: simulation-based calibration checking conditional on
 data. *Statistics and Computing* **36**, 78.
-<doi:10.1007/s11222-026-10825-9>.
+<https://doi.org/10.1007/s11222-026-10825-9>.
 
 Gneiting, T. and Raftery, A. E. (2007). Strictly proper scoring rules,
 prediction, and estimation. *Journal of the American Statistical

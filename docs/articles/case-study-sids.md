@@ -289,8 +289,24 @@ fit_icar <- tulpa(SID74 ~ x + offset(log(E)) + spatial(county), data = d,
                   family = "poisson",
                   spatial = list(type = "icar", adjacency = W),
                   mode = "nested_laplace", control = list(n_threads = 2))
-#> [nested-laplace] 1/9 cells (11%) | elapsed 0s | ETA >=0s | 0.00s/cells
-#> [nested-laplace] 6/6 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/9 cells (11%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 6/6 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
 summary(fit_icar)
 #> tulpa fit  (nested_laplace, tier 2) 
 #> Call: tulpa(formula = SID74 ~ x + offset(log(E)) + spatial(county), data = d, family = "poisson", mode = "nested_laplace", spatial = list(type = "icar", adjacency = W), control = list(n_threads = 2))
@@ -301,14 +317,14 @@ summary(fit_icar)
 #> 
 #> Fixed effects:
 #>             estimate std.error   2.5 %  97.5 %
-#> (Intercept) -0.04955   0.04939 -0.1638 0.02981
-#> x            0.19612   0.03408  0.1303 0.26392
+#> (Intercept) -0.06838   0.05022 -0.1674 0.02948
+#> x            0.19699   0.03413  0.1301 0.26385
 #>   interval read: skew_map_cell 
 #>   interval declined: skew_correct: gamma_3 is retained at the MAP cell only, so the mixture components carry no per-cell skew to compose; the coefficients it declines keep the read they would have had 
 #> 
 #> Hyperparameters:
 #>  parameter mean  sd median ci_lo ci_hi
-#>        tau  Inf Inf  7.392 2.627  68.6
+#>     b1.tau  Inf Inf  7.392 2.627  68.6
 #> 
 #> Fixed-effect prior: normal(0, 2.5)
 #> 
@@ -317,7 +333,7 @@ summary(fit_icar)
 #>   verdict: reliable (both layers good)
 ```
 
-The slope moves from 0.187 to 0.196 and its standard error from 0.022 to
+The slope moves from 0.187 to 0.197 and its standard error from 0.022 to
 0.034. The field’s precision $`\tau`$ has a posterior median of 7.4 and
 a 95% interval from 2.6 to 69. Its mean reads `Inf`: the default prior
 is exponential in the field’s standard deviation, which leaves the
@@ -335,12 +351,58 @@ fit_bym2 <- tulpa(SID74 ~ x + offset(log(E)) + spatial(county), data = d,
                   family = "poisson",
                   spatial = list(type = "bym2", adjacency = W),
                   mode = "nested_laplace", control = list(n_threads = 2))
-#> [nested-laplace] preparing joint Hessian sparsity pattern
-#> [nested-laplace] 1/30 cells (3%) | elapsed 0s | ETA >=0s | 0.00s/cells
-#> [nested-laplace] 18/18 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
-#> [nested-laplace] preparing joint Hessian sparsity pattern
-#> [nested-laplace] 1/25 cells (4%) | elapsed 0s | ETA >=0s | 0.00s/cells
-#> [nested-laplace] 24/24 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/30 cells (3%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 16/16 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [outer placement] round 1/30 | 17 evals | |step| 0.409 | logpost -225.4691 | elapsed 0s | 0s/eval
+#> [outer placement] round 2/30 | 33 evals | |step| 0.0765 | logpost -225.3927 | elapsed 0s | 0s/eval
+#> [outer placement] round 3/30 | 42 evals | Newton step 0.0383 sd | logpost -225.3927 | elapsed 0s | 0s/eval
+#> [outer placement] mode-find done | 42 evals | logpost -225.3927 | elapsed 0s | 0s/eval
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/30 cells (3%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 29/29 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/12 cells (8%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 6/6 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/6 cells (17%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/6 cells (17%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 4/4 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/6 cells (17%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 4/4 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/6 cells (17%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 4/4 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/12 cells (8%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 7/7 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/12 cells (8%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 7/7 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/12 cells (8%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/6 cells (17%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/39 cells (3%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 13/13 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/26 cells (4%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 14/14 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/13 cells (8%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/13 cells (8%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 3/3 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/25 cells (4%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.01s/cells
 summary(fit_bym2)
 #> tulpa fit  (nested_laplace, tier 2) 
 #> Call: tulpa(formula = SID74 ~ x + offset(log(E)) + spatial(county), data = d, family = "poisson", mode = "nested_laplace", spatial = list(type = "bym2", adjacency = W), control = list(n_threads = 2))
@@ -351,30 +413,30 @@ summary(fit_bym2)
 #> 
 #> Fixed effects:
 #>             estimate std.error   2.5 %  97.5 %
-#> (Intercept) -0.04415   0.05240 -0.1669 0.03846
-#> x            0.19611   0.03273  0.1328 0.26113
+#> (Intercept) -0.06609   0.05301 -0.1706 0.03717
+#> x            0.19733   0.03295  0.1327 0.26190
 #>   interval read: skew_map_cell 
 #>   interval declined: skew_correct: gamma_3 is retained at the MAP cell only, so the mixture components carry no per-cell skew to compose; the coefficients it declines keep the read they would have had 
 #> 
 #> Hyperparameters:
 #>  parameter   mean      sd median   ci_lo  ci_hi
-#>      sigma 0.2661 0.07344 0.2648 0.12178 0.4133
-#>        rho 0.4296 0.28637 0.4000 0.00569 0.9688
+#>   b1.sigma 0.2668 0.07294 0.2654 0.12296 0.4125
+#>     b1.rho 0.4402 0.27294 0.4158 0.02024 0.9559
 #> 
 #> Fixed-effect prior: normal(0, 2.5)
 #> 
 #> Reliability (iid draws):
-#>   grid ESS 12.17 of 145 cells; inner skew 0.02642 (good)
-#>   verdict: outer integration not assessed; inner Laplace good
+#>   outer pareto_k -0.8632 (good); grid ESS 12.73 of 224 cells; inner skew 0.02522 (good)
+#>   verdict: reliable (both layers good)
 ```
 
-BYM2 gives the same slope, 0.196 with a standard error of 0.033. Its
+BYM2 gives the same slope, 0.197 with a standard error of 0.033. Its
 field has a standard deviation of 0.27 (95% interval 0.12 to 0.41) on
 the log relative-risk scale. The structured share $`\rho`$ has an
-interval from 0.01 to 0.97, so 100 counties leave open how much of the
+interval from 0.02 to 0.96, so 100 counties leave open how much of the
 county variation is shared with neighbours and how much is independent.
-The summary grades the inner Laplace layer good and reports the outer
-integration of this grid as not assessed.
+The reliability line grades both layers good, with the grid weight on
+12.7 effective cells out of 224.
 
 The three slopes side by side, as relative risks per 10 percentage
 points:
@@ -387,8 +449,8 @@ slopes <- t(sapply(fits, slope_row))
 round(exp(slopes[, c(1, 3, 4)]), 3)
 #>            estimate 2.5 % 97.5 %
 #> nonspatial    1.206 1.155  1.258
-#> icar          1.217 1.139  1.302
-#> bym2          1.217 1.142  1.298
+#> icar          1.218 1.139  1.302
+#> bym2          1.218 1.142  1.299
 round(slopes[, "std.error"], 3)
 #> nonspatial       icar       bym2 
 #>      0.022      0.034      0.033
@@ -438,9 +500,9 @@ nc$rr_sd   <- apply(th, 2, sd)
 nc$p_exc   <- colMeans(th > 1)
 summary(nc$rr)
 #>    Min. 1st Qu.  Median    Mean 3rd Qu.    Max. 
-#>  0.5236  0.6916  1.0085  1.0686  1.2930  2.5092
+#>  0.5227  0.6915  1.0071  1.0688  1.2918  2.5101
 round(range(nc$rr[nc$SID74 == 0]), 2)
-#> [1] 0.52 1.49
+#> [1] 0.52 1.48
 ```
 
 ``` r
@@ -455,7 +517,7 @@ map](case-study-sids_files/figure-html/map-rr-1.png)
 
 On the same colour classes, the fitted risks span a narrower range than
 the SMRs, from 0.52 to 2.51 against 0 to 4.73. The 13 counties without a
-recorded death get fitted risks from 0.52 to 1.49, set by their
+recorded death get fitted risks from 0.52 to 1.48, set by their
 non-white share and their neighbours.
 
 ``` r
@@ -475,14 +537,14 @@ determined:
 
 summary(nc$rr_sd)
 #>    Min. 1st Qu.  Median    Mean 3rd Qu.    Max. 
-#>  0.1223  0.1600  0.2185  0.2471  0.3011  0.6609
+#>  0.1225  0.1592  0.2177  0.2474  0.3063  0.6706
 nc$NAME[which.max(nc$rr_sd)]
 #> [1] "Anson"
 round(cor(nc$rr, nc$rr_sd), 2)
 #> [1] 0.89
 ```
 
-The standard deviation runs from 0.12 to 0.66, largest in Anson County,
+The standard deviation runs from 0.12 to 0.67, largest in Anson County,
 and its correlation with the posterior mean across counties is 0.89. The
 risk is the exponential of a roughly Gaussian linear predictor, so its
 standard deviation grows with its mean, and the map above largely
@@ -507,20 +569,20 @@ the state average with some confidence:
 ``` r
 
 sum(nc$p_exc > 0.95)
-#> [1] 17
+#> [1] 18
 sum(nc$p_exc < 0.05)
 #> [1] 26
 head(st_drop_geometry(nc)[order(-nc$p_exc),
                           c("NAME", "SID74", "smr", "rr", "p_exc")], 5)
 #>           NAME SID74      smr       rr   p_exc
-#> 5  Northampton     9 3.133189 2.504229 1.00000
-#> 16     Halifax    18 2.467994 2.077676 1.00000
-#> 85       Anson    15 4.726392 2.509231 1.00000
-#> 94     Robeson    31 1.943918 2.108026 1.00000
-#> 28      Bertie     6 2.241823 2.112305 0.99975
+#> 5  Northampton     9 3.133189 2.505889 1.00000
+#> 16     Halifax    18 2.467994 2.077088 1.00000
+#> 85       Anson    15 4.726392 2.510100 1.00000
+#> 94     Robeson    31 1.943918 2.109953 1.00000
+#> 28      Bertie     6 2.241823 2.114572 0.99975
 ```
 
-In 17 counties the posterior probability that the risk exceeds the state
+In 18 counties the posterior probability that the risk exceeds the state
 average is above 0.95, and in 26 it is below 0.05. Anson County has the
 largest SMR, 4.73 on 15 deaths, and a fitted risk of 2.51. The counties
 with a high exceedance probability lie in the north-east and the south,
@@ -540,11 +602,11 @@ moran_i(fit_bym2, cc, weights = "knn", k = 5)
 #>  Moran's I (k=5 nearest neighbours)
 #> 
 #> data:  fit_bym2
-#> Moran's I = -0.023832, Expected I = -0.010101, p-value = 0.815
+#> Moran's I = -0.022855, Expected I = -0.010101, p-value = 0.828
 #> alternative hypothesis: two.sided
 ```
 
-Moran’s I of these residuals is -0.024 (p = 0.82). The check is weak by
+Moran’s I of these residuals is -0.023 (p = 0.83). The check is weak by
 construction: every county has its own field value, so the fitted mean
 follows each county’s count and the residuals shrink towards zero. A
 value near zero says the spatial model leaves no clustering in its
@@ -561,34 +623,34 @@ pointwise log-likelihood with the field included.
 compare_models(nonspatial = fit0, icar = fit_icar, bym2 = fit_bym2,
                criterion = "waic")
 #>        model      elpd  se_elpd     p_eff       ic     delta  se_diff
-#> 3       bym2 -215.8555 11.19719 23.048714 431.7110  0.000000       NA
-#> 2       icar -217.6883 12.10783 21.771582 435.3766 -1.832791 1.471305
-#> 1 nonspatial -221.3982 14.07509  3.111261 442.7964 -5.542697 3.960121
+#> 3       bym2 -215.3214 11.22667 22.987103 430.6427  0.000000       NA
+#> 2       icar -217.3906 12.22511 21.525830 434.7811 -2.069181 1.550625
+#> 1 nonspatial -221.3982 14.07509  3.111261 442.7964 -6.076807 3.926018
 #>        weight
-#> 3 0.859193325
-#> 2 0.137442116
-#> 1 0.003364559
+#> 3 0.886065521
+#> 2 0.111900520
+#> 1 0.002033959
 ```
 
 ``` r
 
 compare_models(nonspatial = fit0, icar = fit_icar, bym2 = fit_bym2,
                criterion = "loo")
-#>        model      elpd  se_elpd     p_eff       ic      delta  se_diff
-#> 3       bym2 -216.9829 11.33763 24.176084 433.9657  0.0000000       NA
-#> 2       icar -217.8751 11.95163 21.958404 435.7502 -0.8922435 1.372774
-#> 1 nonspatial -221.4318 14.08014  3.144835 442.8635 -4.4489020 3.943139
-#>        weight
-#> 3 0.703518429
-#> 2 0.288256458
-#> 1 0.008225113
+#>        model      elpd  se_elpd     p_eff       ic     delta  se_diff
+#> 3       bym2 -216.4584 11.35377 24.124152 432.9168  0.000000       NA
+#> 2       icar -217.4991 12.04518 21.634334 434.9981 -1.040636 1.332569
+#> 1 nonspatial -221.4318 14.08014  3.144835 442.8635 -4.973332 3.798318
+#>       weight
+#> 3 0.73521297
+#> 2 0.25969932
+#> 1 0.00508771
 ```
 
 Both spatial models score higher than the non-spatial one, by an amount
-close to its own uncertainty. BYM2 leads the non-spatial fit by 5.5 in
-expected log predictive density under WAIC and by 4.4 under LOO, with a
-standard error of the difference of 4.0 and 3.9. ICAR and BYM2 differ by
-1.8 and 0.9, against standard errors of 1.5 and 1.4. The effective
+close to its own uncertainty. BYM2 leads the non-spatial fit by 6.1 in
+expected log predictive density under WAIC and by 5.0 under LOO, with a
+standard error of the difference of 3.9 and 3.8. ICAR and BYM2 differ by
+2.1 and 1.0, against standard errors of 1.6 and 1.3. The effective
 number of parameters (`p_eff`) is about 3 for the non-spatial fit and 21
 to 24 for the spatial ones, the cost of one field value per county.
 
@@ -609,19 +671,35 @@ fit_icar_flat <- tulpa(
   family = "poisson", spatial = list(type = "icar", adjacency = W),
   mode = "nested_laplace", hyperprior = "flat",
   control = list(n_threads = 2))
-#> [nested-laplace] 1/9 cells (11%) | elapsed 0s | ETA >=0s | 0.00s/cells
-#> [nested-laplace] 6/6 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/9 cells (11%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 6/6 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
 fit_bym2_flat <- tulpa(
   SID74 ~ x + offset(log(E)) + spatial(county), data = d,
   family = "poisson", spatial = list(type = "bym2", adjacency = W),
   mode = "nested_laplace", hyperprior = "flat",
   control = list(n_threads = 2))
-#> [nested-laplace] preparing joint Hessian sparsity pattern
-#> [nested-laplace] 1/30 cells (3%) | elapsed 0s | ETA >=0s | 0.00s/cells
-#> [nested-laplace] 17/17 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
-#> [nested-laplace] preparing joint Hessian sparsity pattern
-#> [nested-laplace] 1/30 cells (3%) | elapsed 0s | ETA >=0s | 0.00s/cells
-#> [nested-laplace] 30/30 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/30 cells (3%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 16/16 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [outer placement] round 1/30 | 17 evals | |step| 0.422 | logpost -224.1476 | elapsed 0s | 0s/eval
+#> [outer placement] round 2/30 | 33 evals | |step| 0.0577 | logpost -224.1119 | elapsed 0s | 0s/eval
+#> [outer placement] round 3/30 | 42 evals | Newton step 0.0221 sd | logpost -224.1119 | elapsed 0s | 0s/eval
+#> [outer placement] mode-find done | 42 evals | logpost -224.1119 | elapsed 0s | 0s/eval
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/30 cells (3%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 29/29 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/15 cells (7%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 8/8 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/10 cells (10%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 8/8 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/5 cells (20%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 4/4 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/5 cells (20%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 3/3 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
 ```
 
 The slope and the field hyperparameters under the two priors:
@@ -632,23 +710,23 @@ pfits <- list(icar_pc = fit_icar, icar_flat = fit_icar_flat,
               bym2_pc = fit_bym2, bym2_flat = fit_bym2_flat)
 round(t(sapply(pfits, slope_row)), 3)
 #>           estimate std.error 2.5 % 97.5 %
-#> icar_pc      0.196     0.034 0.130  0.264
-#> icar_flat    0.196     0.034 0.131  0.264
-#> bym2_pc      0.196     0.033 0.133  0.261
-#> bym2_flat    0.196     0.032 0.133  0.260
+#> icar_pc      0.197     0.034 0.130  0.264
+#> icar_flat    0.197     0.034 0.130  0.263
+#> bym2_pc      0.197     0.033 0.133  0.262
+#> bym2_flat    0.197     0.033 0.133  0.261
 hyp <- lapply(pfits, function(f)
   summary(f)$hyperparameters[, c("parameter", "median", "ci_lo", "ci_hi")])
 do.call(rbind, hyp)
-#>             parameter    median       ci_lo      ci_hi
-#> icar_pc           tau 7.3918071 2.627120078 68.5964799
-#> icar_flat         tau 8.1311623 2.715575538 54.4634023
-#> bym2_pc.1       sigma 0.2648346 0.121780666  0.4133357
-#> bym2_pc.2         rho 0.3999828 0.005690173  0.9688445
-#> bym2_flat.1     sigma 0.2540932 0.125949977  0.4028997
-#> bym2_flat.2       rho 0.3987418 0.007137619  0.9683218
+#>             parameter    median      ci_lo      ci_hi
+#> icar_pc        b1.tau 7.3918071 2.62712008 68.5964799
+#> icar_flat      b1.tau 8.1311623 2.71557554 54.4634023
+#> bym2_pc.1    b1.sigma 0.2653697 0.12296270  0.4125089
+#> bym2_pc.2      b1.rho 0.4158082 0.02023660  0.9558683
+#> bym2_flat.1  b1.sigma 0.2550678 0.13085260  0.4027112
+#> bym2_flat.2    b1.rho 0.4068088 0.01929172  0.9543647
 ```
 
-Under every prior the slope is 0.196, with standard errors within 0.002
+Under every prior the slope is 0.197, with standard errors within 0.001
 of each other. The posterior of the field’s scale changes in its tail:
 the ICAR precision’s interval runs from 2.7 to 54 under the flat prior
 against 2.6 to 69 under the PC prior, and the BYM2 standard deviation
@@ -675,20 +753,57 @@ fit_bym2_79 <- tulpa(SID79 ~ x + offset(log(E)) + spatial(county),
                      data = d79, family = "poisson",
                      spatial = list(type = "bym2", adjacency = W),
                      mode = "nested_laplace", control = list(n_threads = 2))
-#> [nested-laplace] preparing joint Hessian sparsity pattern
-#> [nested-laplace] 1/30 cells (3%) | elapsed 0s | ETA >=0s | 0.00s/cells
-#> [nested-laplace] 16/16 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
-#> [nested-laplace] preparing joint Hessian sparsity pattern
-#> [nested-laplace] 1/25 cells (4%) | elapsed 0s | ETA >=0s | 0.00s/cells
-#> [nested-laplace] 24/24 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/30 cells (3%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 15/15 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [outer placement] round 1/30 | 17 evals | |step| 0.391 | logpost -248.3238 | elapsed 0s | 0s/eval
+#> [outer placement] round 2/30 | 33 evals | |step| 0.0894 | logpost -248.177 | elapsed 0s | 0s/eval
+#> [outer placement] round 3/30 | 42 evals | Newton step 0.0407 sd | logpost -248.177 | elapsed 0s | 0s/eval
+#> [outer placement] mode-find done | 42 evals | logpost -248.177 | elapsed 0s | 0s/eval
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/25 cells (4%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 24/24 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/10 cells (10%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 7/7 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/5 cells (20%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 4/4 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/5 cells (20%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/14 cells (7%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 10/10 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/14 cells (7%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 9/9 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/14 cells (7%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 8/8 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/14 cells (7%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/6 cells (17%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
 round(exp(coef(summary(fit_bym2_79))["x", c(1, 3, 4)]), 3)
 #>   estimate 2.5 % 97.5 %
-#> x     1.07 1.003  1.143
+#> x    1.071 1.003  1.143
 ```
 
 The later period gives a weaker association: a relative risk of 1.07 per
 10 percentage points, with an interval from 1.003 to 1.143. That
-interval ends where the 1974-78 interval (1.142 to 1.298) begins, so the
+interval ends where the 1974-78 interval (1.142 to 1.299) begins, so the
 two periods agree that the association is positive and differ on its
 size.
 
@@ -715,13 +830,13 @@ not a causal effect of the share.
 
 One hundred counties set the precision of everything above. The BYM2
 split between structured and independent county effects is left almost
-entirely open ($`\rho`$ between 0.01 and 0.97), the predictive gain of
-the spatial models is 4.4 to 5.5 against a standard error of about 4.0,
+entirely open ($`\rho`$ between 0.02 and 0.96), the predictive gain of
+the spatial models is 5.0 to 6.1 against a standard error of about 3.9,
 and the second period puts the association at 1.07 instead of 1.22. A
 single county’s risk rests on its own few deaths plus what its
-neighbours and covariate lend it; the exceedance map separates 17
+neighbours and covariate lend it; the exceedance map separates 18
 counties above the state average and 26 below it with probability 0.95,
-and leaves the remaining 57 undecided.
+and leaves the remaining 56 undecided.
 
 ## See also
 

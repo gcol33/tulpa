@@ -230,7 +230,7 @@ slopes](https://gillescolling.com/tulpa/articles/random-slopes.md)
 article covers it). The posterior medians of the two SDs equal the
 restricted estimates to two decimals, and the median of the correlation
 is 0.52 against the restricted 0.57, inside an interval from 0.25 to
-0.73.
+0.72.
 
 ``` r
 
@@ -238,9 +238,9 @@ s_n <- tulpa(y ~ x + (1 + x | g), data = d2, family = "poisson",
              mode = "laplace", control = list(n_threads = 2))
 summary(s_n)$hyperparameters[1:3, c("parameter", "median", "ci_lo", "ci_hi")]
 #>   parameter    median     ci_lo     ci_hi
-#> 1   sigma_1 0.6618372 0.5385379 0.8241984
-#> 2   sigma_2 0.5730461 0.4599580 0.7214724
-#> 3    rho_12 0.5227020 0.2459051 0.7251218
+#> 1   sigma_1 0.6617786 0.5398565 0.8224172
+#> 2   sigma_2 0.5731264 0.4613602 0.7200434
+#> 3    rho_12 0.5222770 0.2465071 0.7231546
 ```
 
 ## Areal BYM2 model: tulpa and INLA
@@ -249,8 +249,9 @@ The BYM2 model splits a region’s effect into a scaled ICAR part and an
 independent part, with a total SD `sigma` and a mixing weight for the
 structured share. INLA calls the weight `phi` and parameterises the
 scale as a precision; tulpa calls the weight `rho` and reports `sigma`
-directly. Both scale the ICAR part so that its marginal variances have
-geometric mean one (Riebler et al. 2016), which
+directly, as `b1.rho` and `b1.sigma` in its hyperparameter table. Both
+scale the ICAR part so that its marginal variances have geometric mean
+one (Riebler et al. 2016), which
 [`spatial_bym2()`](https://gillescolling.com/tulpa/reference/spatial_bym2.md)
 does and INLA’s `scale.model = TRUE` does.
 
@@ -302,16 +303,44 @@ tm$tulpa_bym2 <- system.time(
                spatial = spatial_bym2(W, level = "group", group_var = "region"),
                mode = "nested_laplace", control = list(n_threads = 2))
 )[["elapsed"]]
-#> [nested-laplace] preparing joint Hessian sparsity pattern
-#> [nested-laplace] 1/30 cells (3%) | elapsed 0s | ETA >=0s | 0.00s/cells
-#> [nested-laplace] 7/7 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
-#> [nested-laplace] preparing joint Hessian sparsity pattern
-#> [nested-laplace] 1/25 cells (4%) | elapsed 0s | ETA >=0s | 0.00s/cells
-#> [nested-laplace] 22/22 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/30 cells (3%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 7/7 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [outer placement] round 1/30 | 17 evals | |step| 0.787 | logpost -396.2981 | elapsed 0s | 0s/eval
+#> [outer placement] round 2/30 | 33 evals | |step| 0.207 | logpost -396.2357 | elapsed 0s | 0s/eval
+#> [outer placement] round 3/30 | 42 evals | Newton step 0.033 sd | logpost -396.2357 | elapsed 0s | 0s/eval
+#> [outer placement] mode-find done | 42 evals | logpost -396.2357 | elapsed 0s | 0s/eval
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/30 cells (3%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 22/22 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/10 cells (10%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 4/4 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/5 cells (20%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/24 cells (4%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 22/22 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/4 cells (25%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/18 cells (6%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 10/10 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/3 cells (33%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/12 cells (8%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 3/3 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/8 cells (13%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
 summary(a_t)$hyperparameters[, c("parameter", "mean", "sd")]
 #>   parameter      mean         sd
-#> 1     sigma 0.5149011 0.04965631
-#> 2       rho 0.7223863 0.13517381
+#> 1  b1.sigma 0.5166368 0.04921108
+#> 2    b1.rho 0.7312695 0.13565145
 ```
 
 ``` r
@@ -340,17 +369,17 @@ tab_bym2 <- agree(
   c(a_i$summary.fixed$sd, sd_inla[["sd"]], a_i$summary.hyperpar$sd[2]))
 round(tab_bym2, 4)
 #>               tulpa tulpa_se   other other_se    diff diff_in_se
-#> (Intercept) -0.2244   0.0354 -0.2425   0.0360  0.0181     0.5025
-#> x            0.4416   0.0571  0.4468   0.0572 -0.0052    -0.0906
-#> sigma        0.5149   0.0497  0.5083   0.0495  0.0066     0.1326
-#> mixing       0.7224   0.1352  0.7083   0.1251  0.0141     0.1125
+#> (Intercept) -0.2424   0.0354 -0.2425   0.0360  0.0001     0.0027
+#> x            0.4457   0.0571  0.4468   0.0572 -0.0011    -0.0192
+#> sigma        0.5166   0.0492  0.5083   0.0495  0.0083     0.1677
+#> mixing       0.7313   0.1357  0.7083   0.1251  0.0230     0.1835
 ```
 
 The slope and the total SD agree to within 0.2 posterior SD, and the
-mixing weight’s mean differs by 0.014, and tulpa’s posterior SD for it
-is 0.14 against INLA’s 0.13. The intercept differs by half a posterior
-SD, and the next section traces that gap to the method rather than the
-model.
+mixing weight’s mean differs by 0.023, and tulpa’s posterior SD for it
+is 0.14 against INLA’s 0.13. The intercept differs by 0.0001, under 0.01
+posterior SD. The next section checks that the two packages build the
+same model.
 
 ### The same model at fixed hyperparameters
 
@@ -374,9 +403,9 @@ pr$sigma_grid <- 1 / sqrt(5); pr$rho_grid <- 0.8
 c_t <- tulpa_nested_laplace(d3$y, rep(1L, K), cbind(1, d3$x), prior = pr,
                             family = "poisson", offset = log(d3$E),
                             control = list(n_threads = 2, axis_refine = "none"))
-#> [nested-laplace] preparing joint Hessian sparsity pattern
-#> [nested-laplace] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
-#> [nested-laplace] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
 eta_t <- as.numeric(c_t$fitted_eta[1, ]) - log(d3$E)
 c_t$modes[1, 1:2]
 #> [1] -0.2155708  0.4366814
@@ -412,11 +441,11 @@ With the correction off, INLA’s fixed effects equal tulpa’s to within
 2e-4 and the linear predictors of the 100 regions agree to within 2e-4,
 so the two packages build the same model, the same scaling and the same
 constraint, and the fixed-effect priors make no visible difference. With
-the correction on, the intercept moves by 0.016, close to the 0.018 gap
-of the full fits above. tulpa’s inner solve reports the Laplace mode;
-INLA’s default reports a mean corrected towards the skew of the Poisson
-posterior. The [Differences](#inlas-default-mean-correction) section
-shows the full fit with the correction switched off.
+the correction on, the intercept moves by 0.016, close to the 0.018 it
+moves by in the full INLA fit. tulpa’s inner solve reports the Laplace
+mode; INLA’s default reports a mean corrected towards the skew of the
+Poisson posterior. The [Differences](#inlas-default-mean-correction)
+section shows the full fit with the correction switched off.
 
 ## A brms fit of the GLMM
 
@@ -470,14 +499,14 @@ tab_brms <- agree(
   c(fb[, "Est.Error"], sb[, "Est.Error"]))
 round(tab_brms, 4)
 #>               tulpa tulpa_se   other other_se    diff diff_in_se
-#> (Intercept) -0.4853   0.1910 -0.4992   0.1888  0.0138     0.0732
-#> x            0.9350   0.1562  0.9419   0.1724 -0.0069    -0.0398
-#> sigma        0.8308   0.2302  0.8387   0.2370 -0.0079    -0.0334
+#> (Intercept) -0.4852   0.1909 -0.4992   0.1888  0.0140     0.0740
+#> x            0.9348   0.1562  0.9419   0.1724 -0.0071    -0.0410
+#> sigma        0.8280   0.2331  0.8387   0.2370 -0.0107    -0.0453
 ```
 
 The posterior means of the fixed effects agree to within 0.08 posterior
-SD and the mean of the SD to within 0.04. The brms posterior SDs of the
-slope and of the random-intercept SD are 0.016 and 0.007 larger than
+SD and the mean of the SD to within 0.05. The brms posterior SDs of the
+slope and of the random-intercept SD are 0.016 and 0.004 larger than
 tulpa’s. The effective sample sizes of the brms draws set the Monte
 Carlo error of its means:
 
@@ -492,7 +521,7 @@ cbind(fx[, c("Est.Error", "Bulk_ESS")],
 ```
 
 A brms mean carries a Monte Carlo error of about 0.03 posterior SD here,
-so the difference in the slope’s mean is 1.5 Monte Carlo standard errors
+so the difference in the slope’s mean is 1.6 Monte Carlo standard errors
 and the difference in the intercept’s 2.3.
 
 ## Measured agreement
@@ -512,8 +541,8 @@ data.frame(
 #>                              comparison max_abs_diff_in_se
 #> 1           binomial GLMM, ML (glmmTMB)              0.000
 #> 2            Poisson random slope, REML              0.008
-#> 3 Poisson BYM2 (INLA, defaults matched)              0.502
-#> 4                  binomial GLMM (brms)              0.073
+#> 3 Poisson BYM2 (INLA, defaults matched)              0.183
+#> 4                  binomial GLMM (brms)              0.074
 ```
 
 ## Syntax map
@@ -675,9 +704,12 @@ c(tulpa_size = f_nb$phi, glmmTMB_size = glmmTMB::sigma(g_nb))
 
 INLA applies a variational-Bayes correction to the posterior mean of the
 latent field by default, which the conditional check above isolated.
-tulpa’s nested Laplace reports the mixture of the per-cell Laplace
-modes. Switching INLA’s correction off brings the full fit to tulpa’s
-numbers.
+tulpa’s nested Laplace corrects the mean too: with
+`control$skew_correct` (on by default) it reports the mixture of each
+cell’s leading-order posterior mean, the Laplace mode shifted by the
+skew term. On this data set the full tulpa fit matches INLA’s corrected
+mean, and switching INLA’s correction off moves its intercept 0.018 away
+from tulpa’s.
 
 ``` r
 
@@ -690,15 +722,15 @@ a_i0 <- INLA::inla(
 rbind(tulpa = coef(a_t), inla_vb_on = a_i$summary.fixed$mean,
       inla_vb_off = a_i0$summary.fixed$mean)
 #>             (Intercept)         x
-#> tulpa        -0.2244064 0.4416127
-#> inla_vb_on   -0.2424738 0.4467937
-#> inla_vb_off  -0.2244228 0.4423572
+#> tulpa        -0.2423781 0.4456956
+#> inla_vb_on   -0.2424738 0.4467936
+#> inla_vb_off  -0.2244227 0.4423571
 ```
 
-The two choices answer different questions about a skewed posterior:
-INLA’s corrected mean moves the estimate towards the posterior mean,
-tulpa keeps the Laplace centre and leaves the skew to its diagnostics
-and to an exact sampler.
+Both corrections move the estimate from the Laplace centre towards the
+posterior mean of a skewed posterior, INLA’s by a variational step and
+tulpa’s by the leading-order expansion in each cell; here they agree to
+0.0001 on the intercept and 0.001 on the slope.
 
 ### Incomplete rows are refused
 
@@ -761,19 +793,19 @@ tm$brms <- tm_brms
 data.frame(fit = names(tm), seconds = round(unlist(tm), 2), row.names = NULL)
 #>            fit seconds
 #> 1    tulpa_agq    0.05
-#> 2        glmer    0.09
-#> 3      glmmTMB    0.07
-#> 4     tulpa_eb    0.13
-#> 5 glmmTMB_reml    0.08
-#> 6   tulpa_bym2    0.31
-#> 7    inla_bym2    0.91
-#> 8   tulpa_aghq    3.72
-#> 9         brms   36.05
+#> 2        glmer    0.11
+#> 3      glmmTMB    0.06
+#> 4     tulpa_eb    0.22
+#> 5 glmmTMB_reml    0.10
+#> 6   tulpa_bym2    0.64
+#> 7    inla_bym2    0.89
+#> 8   tulpa_aghq    6.22
+#> 9         brms   34.19
 ```
 
 The three maximum-likelihood fits of the random-intercept model take the
-same time to the precision of one run. The BYM2 fit took 0.31 seconds in
-tulpa and 0.91 seconds in INLA. The brms time includes compiling the
+same time to the precision of one run. The BYM2 fit took 0.64 seconds in
+tulpa and 0.89 seconds in INLA. The brms time includes compiling the
 Stan model, which a cached model skips on the next run, and the tulpa
 AGQ integration of the same model spends its time on nine-node
 quadrature inside each group at every grid cell.

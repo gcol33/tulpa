@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="../apple-touch-icon.png">
 <link rel="icon" sizes="any" href="../favicon.ico">
 <link rel="manifest" href="../site.webmanifest">
-<script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+<script src="../lightswitch.js"></script><script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
 <link href="../deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet">
 <script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
@@ -20,6 +20,14 @@
 <meta name="description" content="The same models fitted in tulpa and in lme4, glmmTMB, brms and INLA with matched settings and priors: measured agreement, a syntax map, the documented differences, timings, and when the other package fits the task better.">
 <meta property="og:description" content="The same models fitted in tulpa and in lme4, glmmTMB, brms and INLA with matched settings and priors: measured agreement, a syntax map, the documented differences, timings, and when the other package fits the task better.">
 <meta property="og:image" content="https://gillescolling.com/tulpa/logo.svg">
+<style>
+p:has(> math[display="block"]) {
+  overflow-x: auto;
+}
+math[display="block"] {
+  min-width: max-content;
+}
+</style>
 <script>
 (function () {
   var D = String.fromCharCode(36);
@@ -39,7 +47,7 @@
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
-    <nav class="navbar navbar-expand-lg fixed-top bg-light" data-bs-theme="light" aria-label="Site navigation"><div class="container">
+    <nav class="navbar navbar-expand-lg fixed-top " aria-label="Site navigation"><div class="container">
 
     <a class="navbar-brand me-2" href="../index.html">tulpa</a>
 
@@ -54,7 +62,7 @@
       <ul class="navbar-nav me-auto">
 <li class="nav-item"><a class="nav-link" href="../articles/tulpa.html">Get started</a></li>
 <li class="nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
-<li class="active nav-item dropdown">
+<li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
 <li><hr class="dropdown-divider"></li>
@@ -105,6 +113,14 @@
  <input class="form-control" type="search" name="search-input" id="search-input" autocomplete="off" aria-label="Search site" placeholder="Search for" data-search-index="../search.json">
 </form></li>
 <li class="nav-item"><a class="external-link nav-link" href="https://github.com/gcol33/tulpa/" aria-label="GitHub"><span class="fa fab fa-github fa-lg"></span></a></li>
+<li class="nav-item dropdown">
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-lightswitch" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true" aria-label="Light switch"><span class="fa fa-sun"></span></button>
+  <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="dropdown-lightswitch">
+<li><button class="dropdown-item" data-bs-theme-value="light"><span class="fa fa-sun"></span> Light</button></li>
+    <li><button class="dropdown-item" data-bs-theme-value="dark"><span class="fa fa-moon"></span> Dark</button></li>
+    <li><button class="dropdown-item" data-bs-theme-value="auto"><span class="fa fa-adjust"></span> Auto</button></li>
+  </ul>
+</li>
       </ul>
 </div>
 
@@ -318,15 +334,15 @@ term routes to that integration (the <a href="random-slopes.html">Random
 slopes</a> article covers it). The posterior medians of the two SDs
 equal the restricted estimates to two decimals, and the median of the
 correlation is 0.52 against the restricted 0.57, inside an interval from
-0.25 to 0.73.</p>
+0.25 to 0.72.</p>
 <div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">s_n</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/tulpa.html">tulpa</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="va">x</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">+</span> <span class="va">x</span> <span class="op">|</span> <span class="va">g</span><span class="op">)</span>, data <span class="op">=</span> <span class="va">d2</span>, family <span class="op">=</span> <span class="st">"poisson"</span>,</span>
 <span>             mode <span class="op">=</span> <span class="st">"laplace"</span>, control <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>n_threads <span class="op">=</span> <span class="fl">2</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">s_n</span><span class="op">)</span><span class="op">$</span><span class="va">hyperparameters</span><span class="op">[</span><span class="fl">1</span><span class="op">:</span><span class="fl">3</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"parameter"</span>, <span class="st">"median"</span>, <span class="st">"ci_lo"</span>, <span class="st">"ci_hi"</span><span class="op">)</span><span class="op">]</span></span>
 <span><span class="co">#&gt;   parameter    median     ci_lo     ci_hi</span></span>
-<span><span class="co">#&gt; 1   sigma_1 0.6618372 0.5385379 0.8241984</span></span>
-<span><span class="co">#&gt; 2   sigma_2 0.5730461 0.4599580 0.7214724</span></span>
-<span><span class="co">#&gt; 3    rho_12 0.5227020 0.2459051 0.7251218</span></span></code></pre></div>
+<span><span class="co">#&gt; 1   sigma_1 0.6617786 0.5398565 0.8224172</span></span>
+<span><span class="co">#&gt; 2   sigma_2 0.5731264 0.4613602 0.7200434</span></span>
+<span><span class="co">#&gt; 3    rho_12 0.5222770 0.2465071 0.7231546</span></span></code></pre></div>
 </div>
 <div class="section level2">
 <h2 id="areal-bym2-model-tulpa-and-inla">Areal BYM2 model: tulpa and INLA<a class="anchor" aria-label="anchor" href="#areal-bym2-model-tulpa-and-inla"></a>
@@ -335,9 +351,11 @@ correlation is 0.52 against the restricted 0.57, inside an interval from
 an independent part, with a total SD <code>sigma</code> and a mixing
 weight for the structured share. INLA calls the weight <code>phi</code>
 and parameterises the scale as a precision; tulpa calls the weight
-<code>rho</code> and reports <code>sigma</code> directly. Both scale the
-ICAR part so that its marginal variances have geometric mean one
-(Riebler et al. 2016), which <code><a href="../reference/spatial_bym2.html">spatial_bym2()</a></code> does and INLA’s
+<code>rho</code> and reports <code>sigma</code> directly, as
+<code>b1.rho</code> and <code>b1.sigma</code> in its hyperparameter
+table. Both scale the ICAR part so that its marginal variances have
+geometric mean one (Riebler et al. 2016), which
+<code><a href="../reference/spatial_bym2.html">spatial_bym2()</a></code> does and INLA’s
 <code>scale.model = TRUE</code> does.</p>
 <p>Simulate Poisson counts on a 10 by 10 lattice of regions with rook
 adjacency, expected counts between 10 and 60, a slope of 0.4 and a field
@@ -421,16 +439,44 @@ conditional check below measures how much that matters here.</p>
 <span>               spatial <span class="op">=</span> <span class="fu"><a href="../reference/spatial_bym2.html">spatial_bym2</a></span><span class="op">(</span><span class="va">W</span>, level <span class="op">=</span> <span class="st">"group"</span>, group_var <span class="op">=</span> <span class="st">"region"</span><span class="op">)</span>,</span>
 <span>               mode <span class="op">=</span> <span class="st">"nested_laplace"</span>, control <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>n_threads <span class="op">=</span> <span class="fl">2</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="op">)</span><span class="op">[[</span><span class="st">"elapsed"</span><span class="op">]</span><span class="op">]</span></span>
-<span><span class="co">#&gt; [nested-laplace] preparing joint Hessian sparsity pattern</span></span>
-<span><span class="co">#&gt; [nested-laplace] 1/30 cells (3%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] 7/7 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] preparing joint Hessian sparsity pattern</span></span>
-<span><span class="co">#&gt; [nested-laplace] 1/25 cells (4%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] 22/22 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/30 cells (3%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 7/7 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [outer placement] round 1/30 | 17 evals | |step| 0.787 | logpost -396.2981 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] round 2/30 | 33 evals | |step| 0.207 | logpost -396.2357 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] round 3/30 | 42 evals | Newton step 0.033 sd | logpost -396.2357 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [outer placement] mode-find done | 42 evals | logpost -396.2357 | elapsed 0s | 0s/eval</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/30 cells (3%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 22/22 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/10 cells (10%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 4/4 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/5 cells (20%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/24 cells (4%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 22/22 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/4 cells (25%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/18 cells (6%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 10/10 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/3 cells (33%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/12 cells (8%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 3/3 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/8 cells (13%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">a_t</span><span class="op">)</span><span class="op">$</span><span class="va">hyperparameters</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"parameter"</span>, <span class="st">"mean"</span>, <span class="st">"sd"</span><span class="op">)</span><span class="op">]</span></span>
 <span><span class="co">#&gt;   parameter      mean         sd</span></span>
-<span><span class="co">#&gt; 1     sigma 0.5149011 0.04965631</span></span>
-<span><span class="co">#&gt; 2       rho 0.7223863 0.13517381</span></span></code></pre></div>
+<span><span class="co">#&gt; 1  b1.sigma 0.5166368 0.04921108</span></span>
+<span><span class="co">#&gt; 2    b1.rho 0.7312695 0.13565145</span></span></code></pre></div>
 <div class="sourceCode" id="cb13"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">hyp</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>prec <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>prior <span class="op">=</span> <span class="st">"pc.prec"</span>, param <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">3</span>, <span class="fl">0.01</span><span class="op">)</span><span class="op">)</span>,</span>
 <span>            phi  <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>prior <span class="op">=</span> <span class="st">"logitbeta"</span>, param <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">1</span>, <span class="fl">1</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
@@ -453,15 +499,15 @@ conditional check below measures how much that matters here.</p>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="va">a_i</span><span class="op">$</span><span class="va">summary.fixed</span><span class="op">$</span><span class="va">sd</span>, <span class="va">sd_inla</span><span class="op">[[</span><span class="st">"sd"</span><span class="op">]</span><span class="op">]</span>, <span class="va">a_i</span><span class="op">$</span><span class="va">summary.hyperpar</span><span class="op">$</span><span class="va">sd</span><span class="op">[</span><span class="fl">2</span><span class="op">]</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">tab_bym2</span>, <span class="fl">4</span><span class="op">)</span></span>
 <span><span class="co">#&gt;               tulpa tulpa_se   other other_se    diff diff_in_se</span></span>
-<span><span class="co">#&gt; (Intercept) -0.2244   0.0354 -0.2425   0.0360  0.0181     0.5025</span></span>
-<span><span class="co">#&gt; x            0.4416   0.0571  0.4468   0.0572 -0.0052    -0.0906</span></span>
-<span><span class="co">#&gt; sigma        0.5149   0.0497  0.5083   0.0495  0.0066     0.1326</span></span>
-<span><span class="co">#&gt; mixing       0.7224   0.1352  0.7083   0.1251  0.0141     0.1125</span></span></code></pre></div>
+<span><span class="co">#&gt; (Intercept) -0.2424   0.0354 -0.2425   0.0360  0.0001     0.0027</span></span>
+<span><span class="co">#&gt; x            0.4457   0.0571  0.4468   0.0572 -0.0011    -0.0192</span></span>
+<span><span class="co">#&gt; sigma        0.5166   0.0492  0.5083   0.0495  0.0083     0.1677</span></span>
+<span><span class="co">#&gt; mixing       0.7313   0.1357  0.7083   0.1251  0.0230     0.1835</span></span></code></pre></div>
 <p>The slope and the total SD agree to within 0.2 posterior SD, and the
-mixing weight’s mean differs by 0.014, and tulpa’s posterior SD for it
-is 0.14 against INLA’s 0.13. The intercept differs by half a posterior
-SD, and the next section traces that gap to the method rather than the
-model.</p>
+mixing weight’s mean differs by 0.023, and tulpa’s posterior SD for it
+is 0.14 against INLA’s 0.13. The intercept differs by 0.0001, under 0.01
+posterior SD. The next section checks that the two packages build the
+same model.</p>
 </div>
 <div class="section level3">
 <h3 id="the-same-model-at-fixed-hyperparameters">The same model at fixed hyperparameters<a class="anchor" aria-label="anchor" href="#the-same-model-at-fixed-hyperparameters"></a>
@@ -481,9 +527,9 @@ mixing weight 0.8.</p>
 <span><span class="va">c_t</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/tulpa_nested_laplace.html">tulpa_nested_laplace</a></span><span class="op">(</span><span class="va">d3</span><span class="op">$</span><span class="va">y</span>, <span class="fu"><a href="https://rdrr.io/r/base/rep.html" class="external-link">rep</a></span><span class="op">(</span><span class="fl">1L</span>, <span class="va">K</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">cbind</a></span><span class="op">(</span><span class="fl">1</span>, <span class="va">d3</span><span class="op">$</span><span class="va">x</span><span class="op">)</span>, prior <span class="op">=</span> <span class="va">pr</span>,</span>
 <span>                            family <span class="op">=</span> <span class="st">"poisson"</span>, offset <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">log</a></span><span class="op">(</span><span class="va">d3</span><span class="op">$</span><span class="va">E</span><span class="op">)</span>,</span>
 <span>                            control <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>n_threads <span class="op">=</span> <span class="fl">2</span>, axis_refine <span class="op">=</span> <span class="st">"none"</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="co">#&gt; [nested-laplace] preparing joint Hessian sparsity pattern</span></span>
-<span><span class="co">#&gt; [nested-laplace] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] preparing joint Hessian sparsity pattern</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
 <span><span class="va">eta_t</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/numeric.html" class="external-link">as.numeric</a></span><span class="op">(</span><span class="va">c_t</span><span class="op">$</span><span class="va">fitted_eta</span><span class="op">[</span><span class="fl">1</span>, <span class="op">]</span><span class="op">)</span> <span class="op">-</span> <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">log</a></span><span class="op">(</span><span class="va">d3</span><span class="op">$</span><span class="va">E</span><span class="op">)</span></span>
 <span><span class="va">c_t</span><span class="op">$</span><span class="va">modes</span><span class="op">[</span><span class="fl">1</span>, <span class="fl">1</span><span class="op">:</span><span class="fl">2</span><span class="op">]</span></span>
 <span><span class="co">#&gt; [1] -0.2155708  0.4366814</span></span></code></pre></div>
@@ -513,11 +559,11 @@ here and kept on below.</p>
 2e-4 and the linear predictors of the 100 regions agree to within 2e-4,
 so the two packages build the same model, the same scaling and the same
 constraint, and the fixed-effect priors make no visible difference. With
-the correction on, the intercept moves by 0.016, close to the 0.018 gap
-of the full fits above. tulpa’s inner solve reports the Laplace mode;
-INLA’s default reports a mean corrected towards the skew of the Poisson
-posterior. The <a href="#inlas-default-mean-correction">Differences</a>
-section shows the full fit with the correction switched off.</p>
+the correction on, the intercept moves by 0.016, close to the 0.018 it
+moves by in the full INLA fit. tulpa’s inner solve reports the Laplace
+mode; INLA’s default reports a mean corrected towards the skew of the
+Poisson posterior. The <a href="#inlas-default-mean-correction">Differences</a> section shows the
+full fit with the correction switched off.</p>
 </div>
 </div>
 <div class="section level2">
@@ -566,12 +612,12 @@ chains of 1000 iterations, half of them warmup.</p>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="va">fb</span><span class="op">[</span>, <span class="st">"Est.Error"</span><span class="op">]</span>, <span class="va">sb</span><span class="op">[</span>, <span class="st">"Est.Error"</span><span class="op">]</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">tab_brms</span>, <span class="fl">4</span><span class="op">)</span></span>
 <span><span class="co">#&gt;               tulpa tulpa_se   other other_se    diff diff_in_se</span></span>
-<span><span class="co">#&gt; (Intercept) -0.4853   0.1910 -0.4992   0.1888  0.0138     0.0732</span></span>
-<span><span class="co">#&gt; x            0.9350   0.1562  0.9419   0.1724 -0.0069    -0.0398</span></span>
-<span><span class="co">#&gt; sigma        0.8308   0.2302  0.8387   0.2370 -0.0079    -0.0334</span></span></code></pre></div>
+<span><span class="co">#&gt; (Intercept) -0.4852   0.1909 -0.4992   0.1888  0.0140     0.0740</span></span>
+<span><span class="co">#&gt; x            0.9348   0.1562  0.9419   0.1724 -0.0071    -0.0410</span></span>
+<span><span class="co">#&gt; sigma        0.8280   0.2331  0.8387   0.2370 -0.0107    -0.0453</span></span></code></pre></div>
 <p>The posterior means of the fixed effects agree to within 0.08
-posterior SD and the mean of the SD to within 0.04. The brms posterior
-SDs of the slope and of the random-intercept SD are 0.016 and 0.007
+posterior SD and the mean of the SD to within 0.05. The brms posterior
+SDs of the slope and of the random-intercept SD are 0.016 and 0.004
 larger than tulpa’s. The effective sample sizes of the brms draws set
 the Monte Carlo error of its means:</p>
 <div class="sourceCode" id="cb20"><pre class="downlit sourceCode r">
@@ -582,7 +628,7 @@ the Monte Carlo error of its means:</p>
 <span><span class="co">#&gt; Intercept 0.1887669  987.2551 0.03182624</span></span>
 <span><span class="co">#&gt; x         0.1724471 1488.0502 0.02592336</span></span></code></pre></div>
 <p>A brms mean carries a Monte Carlo error of about 0.03 posterior SD
-here, so the difference in the slope’s mean is 1.5 Monte Carlo standard
+here, so the difference in the slope’s mean is 1.6 Monte Carlo standard
 errors and the difference in the intercept’s 2.3.</p>
 </div>
 <div class="section level2">
@@ -601,8 +647,8 @@ comparison that carry one.</p>
 <span><span class="co">#&gt;                              comparison max_abs_diff_in_se</span></span>
 <span><span class="co">#&gt; 1           binomial GLMM, ML (glmmTMB)              0.000</span></span>
 <span><span class="co">#&gt; 2            Poisson random slope, REML              0.008</span></span>
-<span><span class="co">#&gt; 3 Poisson BYM2 (INLA, defaults matched)              0.502</span></span>
-<span><span class="co">#&gt; 4                  binomial GLMM (brms)              0.073</span></span></code></pre></div>
+<span><span class="co">#&gt; 3 Poisson BYM2 (INLA, defaults matched)              0.183</span></span>
+<span><span class="co">#&gt; 4                  binomial GLMM (brms)              0.074</span></span></code></pre></div>
 </div>
 <div class="section level2">
 <h2 id="syntax-map">Syntax map<a class="anchor" aria-label="anchor" href="#syntax-map"></a>
@@ -1076,9 +1122,12 @@ estimates it, again as a restricted estimate.</p>
 </h3>
 <p>INLA applies a variational-Bayes correction to the posterior mean of
 the latent field by default, which the conditional check above isolated.
-tulpa’s nested Laplace reports the mixture of the per-cell Laplace
-modes. Switching INLA’s correction off brings the full fit to tulpa’s
-numbers.</p>
+tulpa’s nested Laplace corrects the mean too: with
+<code>control$skew_correct</code> (on by default) it reports the mixture
+of each cell’s leading-order posterior mean, the Laplace mode shifted by
+the skew term. On this data set the full tulpa fit matches INLA’s
+corrected mean, and switching INLA’s correction off moves its intercept
+0.018 away from tulpa’s.</p>
 <div class="sourceCode" id="cb25"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">a_i0</span> <span class="op">&lt;-</span> <span class="fu">INLA</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/INLA/man/inla.html" class="external-link">inla</a></span><span class="op">(</span></span>
 <span>  <span class="va">y</span> <span class="op">~</span> <span class="va">x</span> <span class="op">+</span> <span class="fu">f</span><span class="op">(</span><span class="va">id</span>, model <span class="op">=</span> <span class="st">"bym2"</span>, graph <span class="op">=</span> <span class="va">W</span>, scale.model <span class="op">=</span> <span class="cn">TRUE</span>,</span>
@@ -1089,13 +1138,13 @@ numbers.</p>
 <span><span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span>tulpa <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">a_t</span><span class="op">)</span>, inla_vb_on <span class="op">=</span> <span class="va">a_i</span><span class="op">$</span><span class="va">summary.fixed</span><span class="op">$</span><span class="va">mean</span>,</span>
 <span>      inla_vb_off <span class="op">=</span> <span class="va">a_i0</span><span class="op">$</span><span class="va">summary.fixed</span><span class="op">$</span><span class="va">mean</span><span class="op">)</span></span>
 <span><span class="co">#&gt;             (Intercept)         x</span></span>
-<span><span class="co">#&gt; tulpa        -0.2244064 0.4416127</span></span>
-<span><span class="co">#&gt; inla_vb_on   -0.2424738 0.4467937</span></span>
-<span><span class="co">#&gt; inla_vb_off  -0.2244228 0.4423572</span></span></code></pre></div>
-<p>The two choices answer different questions about a skewed posterior:
-INLA’s corrected mean moves the estimate towards the posterior mean,
-tulpa keeps the Laplace centre and leaves the skew to its diagnostics
-and to an exact sampler.</p>
+<span><span class="co">#&gt; tulpa        -0.2423781 0.4456956</span></span>
+<span><span class="co">#&gt; inla_vb_on   -0.2424738 0.4467936</span></span>
+<span><span class="co">#&gt; inla_vb_off  -0.2244227 0.4423571</span></span></code></pre></div>
+<p>Both corrections move the estimate from the Laplace centre towards
+the posterior mean of a skewed posterior, INLA’s by a variational step
+and tulpa’s by the leading-order expansion in each cell; here they agree
+to 0.0001 on the intercept and 0.001 on the slope.</p>
 </div>
 <div class="section level3">
 <h3 id="incomplete-rows-are-refused">Incomplete rows are refused<a class="anchor" aria-label="anchor" href="#incomplete-rows-are-refused"></a>
@@ -1153,17 +1202,17 @@ packages scale to larger data.</p>
 <span><span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>fit <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">tm</span><span class="op">)</span>, seconds <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/unlist.html" class="external-link">unlist</a></span><span class="op">(</span><span class="va">tm</span><span class="op">)</span>, <span class="fl">2</span><span class="op">)</span>, row.names <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span>
 <span><span class="co">#&gt;            fit seconds</span></span>
 <span><span class="co">#&gt; 1    tulpa_agq    0.05</span></span>
-<span><span class="co">#&gt; 2        glmer    0.09</span></span>
-<span><span class="co">#&gt; 3      glmmTMB    0.07</span></span>
-<span><span class="co">#&gt; 4     tulpa_eb    0.13</span></span>
-<span><span class="co">#&gt; 5 glmmTMB_reml    0.08</span></span>
-<span><span class="co">#&gt; 6   tulpa_bym2    0.31</span></span>
-<span><span class="co">#&gt; 7    inla_bym2    0.91</span></span>
-<span><span class="co">#&gt; 8   tulpa_aghq    3.72</span></span>
-<span><span class="co">#&gt; 9         brms   36.05</span></span></code></pre></div>
+<span><span class="co">#&gt; 2        glmer    0.11</span></span>
+<span><span class="co">#&gt; 3      glmmTMB    0.06</span></span>
+<span><span class="co">#&gt; 4     tulpa_eb    0.22</span></span>
+<span><span class="co">#&gt; 5 glmmTMB_reml    0.10</span></span>
+<span><span class="co">#&gt; 6   tulpa_bym2    0.64</span></span>
+<span><span class="co">#&gt; 7    inla_bym2    0.89</span></span>
+<span><span class="co">#&gt; 8   tulpa_aghq    6.22</span></span>
+<span><span class="co">#&gt; 9         brms   34.19</span></span></code></pre></div>
 <p>The three maximum-likelihood fits of the random-intercept model take
-the same time to the precision of one run. The BYM2 fit took 0.31
-seconds in tulpa and 0.91 seconds in INLA. The brms time includes
+the same time to the precision of one run. The BYM2 fit took 0.64
+seconds in tulpa and 0.89 seconds in INLA. The brms time includes
 compiling the Stan model, which a cached model skips on the next run,
 and the tulpa AGQ integration of the same model spends its time on
 nine-node quadrature inside each group at every grid cell.</p>

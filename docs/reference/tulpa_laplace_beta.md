@@ -58,8 +58,9 @@ tulpa_laplace_beta(
 
 - phi_init:
 
-  Optional starting value for the precision. If `NULL`, a
-  method-of-moments warm start is used.
+  Precision evaluated before the bounded Brent search and retained if
+  its log marginal is higher. Defaults to a moment estimate within the
+  bounds, or their geometric midpoint for a single response.
 
 - phi_bounds:
 

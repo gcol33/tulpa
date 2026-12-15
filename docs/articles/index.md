@@ -186,8 +186,8 @@
 - [Reliability
   diagnostics](https://gillescolling.com/tulpa/articles/reliability-pareto-k.md):
 
-  Read the Pareto k-hat that scores whether a deterministic
-  approximation can be trusted, and what to do when it is high.
+  Read the Pareto k-hat for the hyperparameter proposal and decide what
+  to check when it is high.
 
 - [Simulation-based
   calibration](https://gillescolling.com/tulpa/articles/sbc.md):

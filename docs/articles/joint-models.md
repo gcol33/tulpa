@@ -155,16 +155,16 @@ fit <- tulpa_nested_laplace_joint(
   responses = list(counts = counts, detect = detect),
   prior = icar, control = ctl)
 fit
-#> tulpa joint nested-Laplace fit 
-#>   hyperparameters: sigma, alpha  (grid: 103 cells)
-#>   outer pareto-k: -0.78 (reliable)
-#>   fit in 1.4s (grid 0.1s)
-#> Device: inference=cpu, laplace_dense=cpu, sparse_inverse_host_factor=cpu
+#> tulpa joint nested-Laplace fit (multi-block) 
+#>   hyperparameters: b1.sigma, b1.alpha  (grid: 61 cells)
+#>   outer pareto-k: -0.87 (reliable)
+#>   fit in 1.8s (grid 0.2s)
+#> Device: inference=cpu, laplace_dense=cpu, sparse_inverse_host_factor=cpu, sparse_selected_inverse=cpu
 #>   n_obs: 352 
 #> 
 #> Coefficients:
 #> counts.beta1     counts.x detect.beta1     detect.x 
-#>       0.5674       0.3954      -0.3906       0.7593 
+#>       0.5348       0.3965      -0.3948       0.7653 
 #> 
 #> Use summary() for intervals, variance components, hyperparameters and reliability.
 ```
@@ -182,20 +182,20 @@ summary(fit)
 #> 
 #> Fixed effects:
 #>              estimate std.error   2.5 %  97.5 %
-#> counts.beta1   0.5674   0.06118  0.4265  0.6663
-#> counts.x       0.3954   0.05680  0.2852  0.5079
-#> detect.beta1  -0.3906   0.05896 -0.5093 -0.2782
-#> detect.x       0.7593   0.06098  0.6468  0.8858
+#> counts.beta1   0.5348   0.06283  0.4112  0.6575
+#> counts.x       0.3965   0.05678  0.2855  0.5081
+#> detect.beta1  -0.3948   0.05913 -0.5108 -0.2790
+#> detect.x       0.7653   0.06107  0.6468  0.8862
 #>   interval read: skew_map_cell 
 #>   interval declined: skew_correct: gamma_3 is retained at the MAP cell only, so the mixture components carry no per-cell skew to compose; the coefficients it declines keep the read they would have had 
 #> 
 #> Hyperparameters:
 #>  parameter   mean      sd median  ci_lo  ci_hi
-#>      sigma 0.6083 0.08570 0.6002 0.4513 0.8034
-#>      alpha 0.6534 0.09597 0.6536 0.4751 0.8601
+#>   b1.sigma 0.6067 0.08786 0.6000 0.4511 0.8015
+#>   b1.alpha 0.6541 0.09640 0.6541 0.4751 0.8606
 #> 
 #> Reliability (iid draws):
-#>   outer pareto_k -0.7798 (good); grid ESS 10.21 of 103 cells; inner skew 0.04099 (good)
+#>   outer pareto_k -0.8729 (good); grid ESS 7.596 of 61 cells; inner skew 0.0408 (good)
 #>   verdict: reliable (both layers good)
 ```
 
@@ -216,7 +216,8 @@ fit$copy_atom
 #> [1] 0.5
 #> 
 #> $posterior_mass
-#> [1] 1.193137e-19
+#>     b1.alpha 
+#> 2.317173e-20
 ```
 
 ## Checking the fit
@@ -228,18 +229,18 @@ $`(\sigma, \alpha)`$ and the inner Gaussian approximation at each cell.
 ``` r
 
 diagnostics(fit)
-#> Device: inference=cpu, laplace_dense=cpu, sparse_inverse_host_factor=cpu
+#> Device: inference=cpu, laplace_dense=cpu, sparse_inverse_host_factor=cpu, sparse_selected_inverse=cpu
 #> Nested-Laplace WHOLE-FIT reliability (i.i.d. draws)
 #>   two layers: the outer hyperparameter-grid integration, and the inner
 #>     Gaussian Laplace on the latent field
-#>   outer PSIS pareto_k = -0.780 (good); IS-ESS = 126.6
+#>   outer PSIS pareto_k = -0.873 (good); IS-ESS = 290.2
 #>     proposal: grid_mixture
-#>   outer grid quadrature ESS = 10.21 of 103 cells (max weight 0.169)
-#>   hyperparameter integration contributes 0.2-10.7% of the fixed-effect marginal variance
-#>   note: outer grid re-centred on alpha: the default span did not contain that axis's posterior mode, so the reported grid is not the default one
-#>   note: outer grid coarser than its own posterior on alpha (cell width / posterior SD = 1.26, both in that axis's own coordinate): the reported interval's endpoints are resolved to within one cell, so part of their width and their realized coverage are properties of where the grid fell rather than of the posterior -- add nodes on that axis to reduce it
+#>   outer grid quadrature ESS = 7.60 of 61 cells (max weight 0.258)
+#>   hyperparameter integration contributes 0.1-15.4% of the fixed-effect marginal variance
+#>   note: outer grid re-centred on b1.sigma, b1.alpha: the default span did not contain that axis's posterior mode, so the reported grid is not the default one
+#>   note: outer grid coarser than its own posterior on b1.sigma (cell width / posterior SD = 1.25, both in that axis's own coordinate): the reported interval's endpoints are resolved to within one cell, so part of their width and their realized coverage are properties of where the grid fell rather than of the posterior -- add nodes on that axis to reduce it
 #>   inner Laplace max |gamma_3| = 0.041 (good), scored 4/4 latents
-#>   inner Laplace importance pareto_k = 0.484 (good), min IS efficiency 0.9995, scored 4/4 latents
+#>   inner Laplace importance pareto_k = 0.465 (good), min IS efficiency 0.9995, scored 4/4 latents
 #>     the importance weights are uniform on every probed index: the inner
 #>     Gaussian reproduces the conditional posterior over the sampled region,
 #>     so the shape above describes no correction and is not banded
@@ -248,8 +249,8 @@ diagnostics(fit)
 #>     the fit carries no posterior draws, so the per-parameter mean / sd / per-parameter columns are empty; tulpa_posterior_draws(fit) samples the retained outer-grid mixture if a sample is wanted
 ```
 
-Both layers grade as good. The note on $`\alpha`$ says the grid cells on
-that axis are 1.26 posterior standard deviations wide, so the endpoints
+Both layers grade as good. The note on $`\sigma`$ says the grid cells on
+that axis are 1.25 posterior standard deviations wide, so the endpoints
 of its interval are resolved to within one cell.
 
 A posterior predictive check compares the count arm with counts
@@ -266,8 +267,8 @@ set.seed(2)
 d  <- tulpa_posterior_draws(fit, n = 1000)
 th <- attr(d, "theta")
 zc <- fit$arm_layout$phi_start + seq_len(S)
-f1 <- th[, "sigma"] * d[, zc]
-f2 <- th[, "alpha"] * f1
+f1 <- th[, "b1.sigma"] * d[, zc]
+f2 <- th[, "b1.alpha"] * f1
 ```
 
 `f1` holds the field contribution $`\sigma z_s`$ in the count arm and
@@ -291,7 +292,7 @@ the bulk of the histogram](joint-models_files/figure-html/ppc-1.png)
 ``` r
 
 mean(v_rep >= var(y1))
-#> [1] 0.571
+#> [1] 0.502
 ```
 
 The observed variance falls inside the replicated distribution, and the
@@ -320,7 +321,7 @@ line](joint-models_files/figure-html/field-plot-1.png)
 
 c(correlation = cor(q1[2, ], w), sd_estimate = sd(q1[2, ]))
 #> correlation sd_estimate 
-#>   0.9729460   0.6857779
+#>   0.9735817   0.6937080
 ```
 
 The estimates lie along the identity line with a correlation of 0.97.
@@ -338,19 +339,19 @@ cells at each $`\alpha`$ level gives that axis’s marginal.
 
 g <- tulpa_outer_grid(fit)
 dim(g$nodes)
-#> [1] 103   2
-p_alpha <- tapply(g$weights, g$nodes[, "alpha"], sum)
+#> [1] 61  2
+p_alpha <- tapply(g$weights, g$nodes[, "b1.alpha"], sum)
 round(p_alpha, 3)
-#>                 0 0.350129713240221 0.404160319007211 0.466528710026792 
+#>                 0 0.350091975904754 0.404118358777582 0.466482122245262 
 #>             0.000             0.000             0.004             0.039 
-#> 0.558192831358511 0.667867229354735 0.799090584808113 0.956096862764039 
-#>             0.279             0.497             0.173             0.008 
-#>  1.10363787603308 
+#> 0.558139853211789 0.667807148200825 0.799022654665899 0.956020318724333 
+#>             0.277             0.496             0.176             0.009 
+#>  1.10355389083813 
 #>             0.000
 ```
 
 The $`\alpha`$ levels differ from the default axis, because the fit
-re-centred that axis on its posterior mode, as the first note in
+re-centred both axes on the posterior mode, as the first note in
 [`diagnostics()`](https://gillescolling.com/tulpa/reference/diagnostics.md)
 says. Its levels above zero run from 0.35 to 1.10, where the posterior
 sits. The point mass at zero carries no weight.
@@ -370,8 +371,9 @@ about 0.45 and 0.85](joint-models_files/figure-html/alpha-plot-1.png)
 ## What the shared field buys
 
 The same detection data, fitted alone, carries its own field with its
-own amplitude and no information from the counts. A joint fit with one
-arm is that model.
+own precision and no information from the counts. Without a copy scale
+the field block takes a precision axis, and its latent block is the
+field itself. A joint fit with one arm is that model.
 
 ``` r
 
@@ -382,8 +384,8 @@ fit_d <- tulpa_nested_laplace_joint(
 rbind(joint = confint(fit)["detect.x", ],
       separate = confint(fit_d)["detect.x", ])
 #>              2.5 %    97.5 %
-#> joint    0.6467663 0.8858062
-#> separate 0.6258923 0.8726283
+#> joint    0.6467514 0.8861544
+#> separate 0.6252778 0.8723928
 ```
 
 The slope intervals are nearly the same width. The difference is in the
@@ -395,7 +397,7 @@ also reads the counts taken there.
 
 set.seed(3)
 dd <- tulpa_posterior_draws(fit_d, n = 1000)
-fd <- attr(dd, "theta")[, "sigma"] * dd[, fit_d$arm_layout$phi_start + seq_len(S)]
+fd <- dd[, fit_d$arm_layout$phi_start + seq_len(S)]
 unvisited <- setdiff(seq_len(S), visited)
 err <- function(f) sqrt(mean((colMeans(f[, unvisited]) -
                                alpha_true * w[unvisited])^2))
@@ -404,13 +406,13 @@ wid <- function(f) mean(apply(f[, unvisited], 2, function(v)
 rbind(joint = c(rmse = err(f2), interval_width = wid(f2)),
       separate = c(rmse = err(fd), interval_width = wid(fd)))
 #>               rmse interval_width
-#> joint    0.1125888      0.7297093
-#> separate 0.2417778      0.7822557
+#> joint    0.1073099      0.7355128
+#> separate 0.1251258      1.3240292
 ```
 
 On these 24 units the root mean squared error of the detection-arm field
-is 0.11 for the joint fit and 0.24 for the separate fit, with intervals
-of similar width.
+is 0.11 for the joint fit and 0.13 for the separate fit, and the joint
+intervals are 0.73 wide on average against 1.28.
 
 ## Prediction
 
@@ -472,9 +474,9 @@ fit_1 <- tulpa_nested_laplace_joint(list(counts = counts, detect = detect_1),
 compare_models(copy = fit, no_field = fit_0, alpha_one = fit_1,
                criterion = "loglik")
 #>       model n_params    logLik     quantity conditioned_on
-#> 1      copy        4 -643.9354 log_evidence               
-#> 2  no_field        4 -681.1538 log_evidence               
-#> 3 alpha_one        4 -645.2078 log_evidence
+#> 1      copy        4 -643.9640 log_evidence               
+#> 2  no_field        4 -681.1687 log_evidence               
+#> 3 alpha_one        4 -645.2275 log_evidence
 ```
 
 The model with no field in the detection arm sits 37.2 log units below
@@ -502,23 +504,33 @@ fit_z$copy_atom
 #> [1] 0.5
 #> 
 #> $posterior_mass
-#> [1] 0.8233213
+#>  b1.alpha 
+#> 0.8251839
 ```
 
-The point mass now holds 0.82 of the posterior weight on $`\alpha`$. The
-continuum part of the axis carries the rest, and its own weight piles up
-at its smallest node, 0.1, as the per-level weights show.
+The point mass now holds 0.83 of the posterior weight on $`\alpha`$. The
+continuum part of the axis carries the rest. The axis now also has
+levels below 0.1, and the continuum’s weight peaks at 0.1 and falls off
+on both sides, as the per-level weights show.
 
 ``` r
 
 gz <- tulpa_outer_grid(fit_z)
-round(tapply(gz$weights, gz$nodes[, "alpha"], sum), 3)
-#>                 0               0.1   0.1529819374737 0.234034731932072 
-#>             0.823             0.135             0.034             0.007 
-#> 0.358030867271064 0.547722557505166 0.837916580451906   1.2818610191887 
-#>             0.000             0.000             0.000             0.000 
-#>    1.961015822875                 3 
-#>             0.000             0.000
+round(tapply(gz$weights, gz$nodes[, "b1.alpha"], sum), 3)
+#>                    0 5.50253913108111e-05 0.000166288916132837 
+#>                0.825                0.000                0.000 
+#> 0.000574860115619517  0.00105060883248224  0.00277934216962834 
+#>                0.000                0.001                0.002 
+#>  0.00780115773106906   0.0182662745229675   0.0427287006396234 
+#>                0.007                0.016                0.043 
+#>                  0.1      0.1529819374737    0.191845174086031 
+#>                0.066                0.026                0.009 
+#>    0.234034731932072    0.293488464266603    0.358030867271064 
+#>                0.004                0.001                0.000 
+#>    0.547722557505166    0.837916580451906      1.2818610191887 
+#>                0.000                0.000                0.000 
+#>       1.961015822875                    3 
+#>                0.000                0.000
 ```
 
 Because the prior odds are one, the posterior odds on the point mass are
@@ -528,8 +540,8 @@ the Bayes factor for the model with no shared field:
 
 pm <- fit_z$copy_atom$posterior_mass
 c(posterior_mass = pm, bayes_factor_uncoupled = pm / (1 - pm))
-#>         posterior_mass bayes_factor_uncoupled 
-#>              0.8233213              4.6599929
+#>         posterior_mass.b1.alpha bayes_factor_uncoupled.b1.alpha 
+#>                       0.8251839                       4.7202966
 ```
 
 The data favour the uncoupled model by a factor of about 4.7.
@@ -553,16 +565,17 @@ fit_w$copy_atom
 #> [1] 0.5
 #> 
 #> $posterior_mass
-#> [1] 0.006289655
-fit_w$theta_ci_lo["alpha"]; fit_w$theta_ci_hi["alpha"]
-#>     alpha 
-#> 0.3020082
-#>    alpha 
-#> 1.490457
+#>   b1.alpha 
+#> 0.00661188
+fit_w$theta_ci_lo["b1.alpha"]; fit_w$theta_ci_hi["b1.alpha"]
+#>  b1.alpha 
+#> 0.2966751
+#> b1.alpha 
+#> 1.370218
 ```
 
 With 160 binary detections the 95% interval for $`\alpha`$ runs from
-0.30 to 1.49, against 0.48 to 0.86 with ten trials per detection, and
+0.30 to 1.37, against 0.48 to 0.86 with ten trials per detection, and
 the point mass still holds almost no weight. The weaker arm leaves the
 coupling detected but its strength poorly resolved.
 
@@ -571,24 +584,24 @@ coupling detected but its strength poorly resolved.
 - **Read `copy_atom` with its prior.** The point at $`\alpha = 0`$
   starts with probability 1/2, so the posterior mass on it reads
   directly as a posterior probability, and its odds as a Bayes factor.
-  Here it was 0 at $`\alpha = 0.6`$ and 0.82 at $`\alpha = 0`$.
+  Here it was 0 at $`\alpha = 0.6`$ and 0.83 at $`\alpha = 0`$.
 - **The arm with less information decides how well $`\alpha`$ is
   resolved.** With 160 detections of ten trials each the 95% interval
-  for $`\alpha`$ was 0.39 wide; with 160 single trials it was 1.19 wide.
+  for $`\alpha`$ was 0.39 wide; with 160 single trials it was 1.07 wide.
   A large `posterior_mass` is evidence for “no shared field” only if the
   weaker arm could have shown one; simulating from the fitted model at a
   plausible $`\alpha`$ checks that.
-- **Beside a heavy point mass, the continuum’s weight sits at its low
-  end.** When most of the weight sits at $`\alpha = 0`$, the remainder
-  piles up at the smallest continuum node. `copy_atom` and the per-level
-  weights from
+- **Beside a heavy point mass, the continuum’s weight sits at small
+  values.** When most of the weight sits at $`\alpha = 0`$, the
+  remainder concentrates on the small continuum levels, here around 0.1.
+  `copy_atom` and the per-level weights from
   [`tulpa_outer_grid()`](https://gillescolling.com/tulpa/reference/tulpa_outer_grid.md)
   show how the mass is split.
 - **The gain from sharing is largest where one arm has no data.** On the
-  24 units without detections the field error fell from 0.24 to 0.11;
-  the slope interval of the detection arm barely changed. A joint model
-  pays off for mapping and prediction across the gaps of the sparser
-  survey.
+  24 units without detections the field error fell from 0.13 to 0.11 and
+  the interval width from 1.28 to 0.73; the slope interval of the
+  detection arm barely changed. A joint model pays off for mapping and
+  prediction across the gaps of the sparser survey.
 - **$`\alpha`$ is non-negative.** The copy scale scales the donor field
   and cannot flip its sign, so a driver that raises one response and
   lowers the other is not represented. Fixed multipliers are set with a

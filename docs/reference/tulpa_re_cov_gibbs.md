@@ -59,15 +59,17 @@ tulpa_re_cov_gibbs(
 
 - prior_scale:
 
-  Inverse-Wishart prior scale matrix. Used for a block when its
-  dimension matches (default `diag(n_coefs)`); otherwise the per-block
-  default is used.
+  Inverse-Wishart prior scale matrix, symmetric positive definite. Used
+  for a block when its dimension matches (default `diag(n_coefs)`);
+  otherwise the per-block default is used.
 
 - beta_prior:
 
   Gaussian fixed-effect prior as `list(mean, sd)` (default the engine
   default, `prior_normal(0, 2.5)`). Scalar `mean` / `sd` are recycled to
-  `ncol(X)`; a length-`ncol(X)` vector sets a per-coefficient prior.
+  `ncol(X)`; a length-`ncol(X)` vector sets a per-coefficient prior. An
+  `sd` of `Inf` is a flat prior on that coefficient; `log_prob` then
+  carries no term for it.
 
 - control:
 
@@ -114,8 +116,11 @@ A list with:
   [`posterior_predict()`](https://gillescolling.com/tulpa/reference/posterior_predict.md)
   adds to the linear predictor.
 
-- `accept`: list with `beta` and `b` acceptance rates over recorded
-  sweeps.
+- `log_prob`: `log p(y, beta, b, Sigma)` at each recorded sweep, with
+  `Sigma` on its natural scale, row-aligned with `beta_draws`.
+
+- `accept`: list with `beta`, `beta_newton` and `b` acceptance rates
+  over recorded sweeps.
 
 - `n_kept`, `n_coefs` (vector of per-block `c`), `prior`: bookkeeping.
 

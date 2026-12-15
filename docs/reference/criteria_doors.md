@@ -40,7 +40,7 @@ cpo(object, ...)
 waic(x, ...)
 
 # S3 method for class 'tulpa_fit'
-loo(x, ...)
+loo(x, ..., r_eff = NULL)
 ```
 
 ## Arguments
@@ -70,6 +70,12 @@ loo(x, ...)
   Length-`n_obs` vector of pointwise log-likelihoods at the posterior
   mean of the parameters. Required for DIC's plug-in deviance; without
   it the DIC fields are `NA`.
+
+- r_eff:
+
+  Optional relative effective sample sizes for
+  [`loo::loo()`](https://mc-stan.org/loo/reference/loo.html). Defaults
+  to a per-observation estimate on chains and 1 on independent draws.
 
 ## Value
 
@@ -102,14 +108,19 @@ posterior draws of the in-sample linear predictor (sampler draws, the
 outer-grid mixture of a nested-Laplace fit, or Gaussian draws at the
 fixed-effect mode and covariance). The draws are pinned to a fixed
 internal seed, so repeated calls return the same numbers and leave the
-session RNG untouched. `dic()` plugs in the posterior mean of the linear
-predictor, so its `p_dic` counts effective parameters in the linear
-predictor's parameterization; where the fit stored its `log_lik` and
-carries no linear predictor draws, the DIC fields are `NA` and `dbar` is
-still reported. A fit with no pointwise log-likelihood (no stored
-response, a family that is not one built-in family name, or a linear
-predictor the fit cannot reproduce) is refused with an error naming the
-fit's class and the reason.
+session RNG untouched. For observation weights, each column is the row's
+log density multiplied by its weight. Leaving out a row removes its
+entire weighted contribution. A grouped beta arm contributes one column
+per group, summing the log densities of its individual responses at
+their shared predictor. Rows masked during fitting contribute zero log
+likelihood. `dic()` evaluates the density at the posterior means of the
+linear predictor and the dispersion on the family's response-parameter
+scale. Where the fit stored its `log_lik` and carries no linear
+predictor draws, the DIC fields are `NA` and `dbar` is still reported. A
+fit with no pointwise log-likelihood (no stored response, a family that
+is not one built-in family name, or a linear predictor the fit cannot
+reproduce) is refused with an error naming the fit's class and the
+reason.
 
 [`loo::waic()`](https://mc-stan.org/loo/reference/waic.html) and
 [`loo::loo()`](https://mc-stan.org/loo/reference/loo.html) dispatch to

@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="../apple-touch-icon.png">
 <link rel="icon" sizes="any" href="../favicon.ico">
 <link rel="manifest" href="../site.webmanifest">
-<script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+<script src="../lightswitch.js"></script><script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
 <link href="../deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet">
 <script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
@@ -20,6 +20,14 @@
 <meta name="description" content="Check that an inference algorithm is calibrated across the generative model with simulation-based calibration.">
 <meta property="og:description" content="Check that an inference algorithm is calibrated across the generative model with simulation-based calibration.">
 <meta property="og:image" content="https://gillescolling.com/tulpa/logo.svg">
+<style>
+p:has(> math[display="block"]) {
+  overflow-x: auto;
+}
+math[display="block"] {
+  min-width: max-content;
+}
+</style>
 <script>
 (function () {
   var D = String.fromCharCode(36);
@@ -39,7 +47,7 @@
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
-    <nav class="navbar navbar-expand-lg fixed-top bg-light" data-bs-theme="light" aria-label="Site navigation"><div class="container">
+    <nav class="navbar navbar-expand-lg fixed-top " aria-label="Site navigation"><div class="container">
 
     <a class="navbar-brand me-2" href="../index.html">tulpa</a>
 
@@ -54,7 +62,7 @@
       <ul class="navbar-nav me-auto">
 <li class="nav-item"><a class="nav-link" href="../articles/tulpa.html">Get started</a></li>
 <li class="nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
-<li class="active nav-item dropdown">
+<li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
 <li><hr class="dropdown-divider"></li>
@@ -105,6 +113,14 @@
  <input class="form-control" type="search" name="search-input" id="search-input" autocomplete="off" aria-label="Search site" placeholder="Search for" data-search-index="../search.json">
 </form></li>
 <li class="nav-item"><a class="external-link nav-link" href="https://github.com/gcol33/tulpa/" aria-label="GitHub"><span class="fa fab fa-github fa-lg"></span></a></li>
+<li class="nav-item dropdown">
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-lightswitch" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true" aria-label="Light switch"><span class="fa fa-sun"></span></button>
+  <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="dropdown-lightswitch">
+<li><button class="dropdown-item" data-bs-theme-value="light"><span class="fa fa-sun"></span> Light</button></li>
+    <li><button class="dropdown-item" data-bs-theme-value="dark"><span class="fa fa-moon"></span> Dark</button></li>
+    <li><button class="dropdown-item" data-bs-theme-value="auto"><span class="fa fa-adjust"></span> Auto</button></li>
+  </ul>
+</li>
       </ul>
 </div>
 
@@ -495,11 +511,13 @@ result.</p>
 <span><span class="co">#&gt; List of 2</span></span>
 <span><span class="co">#&gt;  $ pooling     : chr "verified"</span></span>
 <span><span class="co">#&gt;  $ fresh_groups: chr "verified (disjoint group labels)"</span></span></code></pre></div>
-<p><strong>The augmented posterior conditions on both data
-sets.</strong> Fitting the replicate alone is ordinary SBC under a
-hand-made prior. <code><a href="../reference/sbc.html">sbc()</a></code> refuses a <code>pool()</code>
-returning no more than the replicate, or no more than the observed
-data.</p>
+<p>The augmented posterior conditions on both data sets. For each
+replicate, <code><a href="../reference/sbc.html">sbc()</a></code> repeats the pooling operation with signed
+row indices in <code>model$row_field</code>, which defaults to
+<code>"y"</code>. Observed indices are negative and simulated indices
+are positive. Each index must occur once, even when several responses
+have the same value. Use a deterministic pooling operation whose row
+selection is independent of the responses.</p>
 <p><strong>The replicate is conditionally independent of
 <code>y_obs</code> given theta.</strong> The nested tier integrates the
 random effects out, so <code>theta</code> carries no per-group value,
@@ -550,14 +568,14 @@ calibration result.</p>
 <div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu">fit_one</span><span class="op">(</span><span class="va">d_obs</span>, diagnose <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
 <span><span class="fu"><a href="../reference/diagnostics.html">diagnostics</a></span><span class="op">(</span><span class="va">fit</span>, sbc <span class="op">=</span> <span class="va">res</span><span class="op">)</span></span>
-<span><span class="co">#&gt; Device: inference=cpu, laplace_dense=cpu, sparse_cholesky=cpu, sparse_selected_inverse=cpu</span></span>
 <span><span class="co">#&gt; Nested-Laplace WHOLE-FIT reliability (i.i.d. draws)</span></span>
 <span><span class="co">#&gt;   two layers: the outer hyperparameter-grid integration, and the inner</span></span>
 <span><span class="co">#&gt;     Gaussian Laplace on the latent field</span></span>
 <span><span class="co">#&gt;   outer PSIS pareto_k = 0.526 (ok); IS-ESS = 267.4</span></span>
-<span><span class="co">#&gt;     proposal: grid_moment; as the backend placed it, 0.526 (ok)</span></span>
+<span><span class="co">#&gt;     proposal: grid_moment</span></span>
 <span><span class="co">#&gt;   outer grid quadrature ESS = 4.72 of 7 cells (max weight 0.257)</span></span>
 <span><span class="co">#&gt;   hyperparameter integration contributes 0.1-7.6% of the fixed-effect marginal variance</span></span>
+<span><span class="co">#&gt;   outer hyperparameter marginal max |skewness| = 0.26</span></span>
 <span><span class="co">#&gt;   note: outer grid holds material weight on a boundary node of b1.sigma (lower): that axis truncates its own marginal there, whether or not its mode sits on the node -- widen it and refit to see what is outside</span></span>
 <span><span class="co">#&gt;   inner Laplace max |gamma_3| = 0.000 (good), scored 2/2 latents</span></span>
 <span><span class="co">#&gt;   inner Laplace importance pareto_k = 0.276 (good), min IS efficiency 1.0000, scored 2/2 latents</span></span>
@@ -596,7 +614,7 @@ Pareto-smoothing core the k-hat uses.</li>
 calibration. arXiv:1804.06788.</p>
 <p>Sailynoja, T., Schmitt, M., Buerkner, P.-C. and Vehtari, A. (2026).
 Posterior SBC: simulation-based calibration checking conditional on
-data. <em>Statistics and Computing</em> <strong>36</strong>, 78. <a href="doi:10.1007/s11222-026-10825-9" class="uri">doi:10.1007/s11222-026-10825-9</a>.</p>
+data. <em>Statistics and Computing</em> <strong>36</strong>, 78. <a href="https://doi.org/10.1007/s11222-026-10825-9" class="external-link uri">https://doi.org/10.1007/s11222-026-10825-9</a>.</p>
 <p>Gneiting, T. and Raftery, A. E. (2007). Strictly proper scoring
 rules, prediction, and estimation. <em>Journal of the American
 Statistical Association</em> <strong>102</strong>, 359-378.</p>

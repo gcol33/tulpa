@@ -76,14 +76,14 @@ diagonal block $`c`$.
 
 The integration has two layers. At a fixed $`\theta`$, a Laplace
 approximation integrates out $`\beta`$ and every $`b_j`$ and returns the
-marginal likelihood of $`\theta`$. Over $`\theta`$, a central composite
-design (CCD) places nodes around the mode of that marginal likelihood,
-rotated by its curvature, and weights each node by marginal likelihood
-times hyperprior. The default hyperprior is a penalized-complexity (PC)
-prior on each $`\sigma_i`$ and an LKJ prior on the correlation,
-described under [Priors on the covariance](#priors-on-the-covariance). A
-reported $`\sigma_1`$, $`\sigma_2`$ or $`\rho`$ is a weighted quantile
-over the nodes, so a skewed posterior keeps its skew.
+marginal likelihood of $`\theta`$. Over $`\theta`$, a grid of nodes is
+placed around the mode of that marginal likelihood, spaced by its
+curvature, and each node is weighted by marginal likelihood times
+hyperprior. The default hyperprior is a penalized-complexity (PC) prior
+on each $`\sigma_i`$ and an LKJ prior on the correlation, described
+under [Priors on the covariance](#priors-on-the-covariance). A reported
+$`\sigma_1`$, $`\sigma_2`$ or $`\rho`$ is a weighted quantile over the
+nodes, so a skewed posterior keeps its skew.
 
 ## Simulating data
 
@@ -132,7 +132,7 @@ fit <- tulpa(y ~ x + (1 + x | g), data = d, family = "poisson",
              mode = "laplace", control = list(n_threads = 2))
 fit
 #> tulpa fit  (re_cov_nested, tier 2) 
-#> Device: inference=cpu, sparse_cholesky=cpu
+#> Device: inference=cpu, sparse_cholesky=cpu, sparse_inverse_host_factor=cpu, sparse_selected_inverse=cpu
 #> Call: tulpa(formula = y ~ x + (1 + x | g), data = d, family = "poisson", mode = "laplace", control = list(n_threads = 2))
 #>   n_obs: 720 
 #> 
@@ -152,11 +152,11 @@ the population intercept and slope, and
 
 fixef(fit)
 #> (Intercept)           x 
-#>   0.1558283   0.4995184
+#>   0.1558383   0.4995156
 summary(fit)$coefficients
 #>              estimate  std.error       2.5 %    97.5 %
-#> (Intercept) 0.1558283 0.09675611 -0.04133764 0.3397208
-#> x           0.4995184 0.08116211  0.34390156 0.6626894
+#> (Intercept) 0.1558383 0.09666014 -0.04680702 0.3406334
+#> x           0.4995156 0.08108544  0.34625288 0.6615765
 ```
 
 [`VarCorr()`](https://gillescolling.com/tulpa/reference/VarCorr.md)
@@ -169,16 +169,16 @@ correlation matrix attached.
 vc <- VarCorr(fit)
 vc
 #>   term        coef        sd    source
-#> 1    g (Intercept) 0.6790617 estimated
-#> 2    g           x 0.5498792 estimated
+#> 1    g (Intercept) 0.6785301 estimated
+#> 2    g           x 0.5494016 estimated
 attr(vc, "cov")$g
 #>             (Intercept)          x
-#> (Intercept)  0.46112476 0.09294939
-#> x            0.09294939 0.30236712
+#> (Intercept)  0.46040315 0.09270283
+#> x            0.09270283 0.30184212
 #> attr(,"correlation")
-#>             (Intercept)         x
-#> (Intercept)   1.0000000 0.2489259
-#> x             0.2489259 1.0000000
+#>             (Intercept)        x
+#> (Intercept)    1.000000 0.248676
+#> x              0.248676 1.000000
 ```
 
 The full posterior summary of the covariance is the `hyperparameters`
@@ -190,12 +190,12 @@ $`\Sigma`$, each with a 95% interval.
 
 summary(fit)$hyperparameters[, c("parameter", "median", "ci_lo", "ci_hi")]
 #>   parameter     median       ci_lo     ci_hi
-#> 1   sigma_1 0.66910023  0.53930147 0.8410680
-#> 2   sigma_2 0.54153967  0.43160669 0.6866828
-#> 3    rho_12 0.25813411 -0.05405206 0.5306970
-#> 4  Sigma_11 0.44769511  0.29084608 0.7073954
-#> 5  Sigma_12 0.09138158 -0.02076807 0.2156442
-#> 6  Sigma_22 0.29326521  0.18628434 0.4715332
+#> 1   sigma_1 0.66918310  0.54047064 0.8394858
+#> 2   sigma_2 0.54119565  0.43227492 0.6852905
+#> 3    rho_12 0.25816398 -0.04991292 0.5274285
+#> 4  Sigma_11 0.44780602  0.29210851 0.7047365
+#> 5  Sigma_12 0.09152058 -0.01831396 0.2148326
+#> 6  Sigma_22 0.29289273  0.18686160 0.4696231
 ```
 
 The intervals contain the true $`\sigma_1 = 0.7`$, $`\sigma_2 = 0.5`$
@@ -213,11 +213,11 @@ $`\Sigma`$.
 
 re <- as.data.frame(ranef(fit))
 head(re, 4)
-#>     term   estimate        sd   conf.low  conf.high  source
-#> 1   g[1]  1.0500600 0.1800964  0.6987102  1.4049765 mixture
-#> 2 g.x[1]  1.0986018 0.1215947  0.8609155  1.3379796 mixture
-#> 3   g[2] -1.1001988 0.3758995 -1.8542529 -0.3783968 mixture
-#> 4 g.x[2] -0.0520496 0.3794415 -0.7865480  0.7041457 mixture
+#>     term    estimate        sd   conf.low  conf.high  source
+#> 1   g[1]  1.05001918 0.1800188  0.6987799  1.4047342 mixture
+#> 2 g.x[1]  1.09862529 0.1215347  0.8610384  1.3378564 mixture
+#> 3   g[2] -1.10002321 0.3755181 -1.8528749 -0.3785439 mixture
+#> 4 g.x[2] -0.05211636 0.3791135 -0.7862543  0.7030705 mixture
 ```
 
 ## Interpreting the per-group effects
@@ -234,7 +234,7 @@ c(intercept = mean(re_int$conf.low <= u[, 1] & u[, 1] <= re_int$conf.high),
 #> intercept     slope 
 #> 0.9500000 0.9833333
 range(re_slp$conf.high - re_slp$conf.low)   # slope interval widths
-#> [1] 0.4342901 1.4906937
+#> [1] 0.4339396 1.4893248
 ```
 
 The figure orders the groups by their estimated slope deviation and
@@ -281,7 +281,7 @@ so the plot is cut at 15 to show the bulk.
 
 pp_check(fit) + ggplot2::coord_cartesian(xlim = c(0, 15))
 #> Coordinate system already present.
-#> ℹ Adding new coordinate system, which will replace the existing one.
+#> i Adding new coordinate system, which will replace the existing one.
 ```
 
 ![Densities of 50 posterior predictive replicate count data sets
@@ -315,12 +315,12 @@ sets](random-slopes_files/figure-html/checkmodel-1.png)
 
 unlist(cm)
 #>       ks_p disp_ratio 
-#>  0.2869773  0.9989860
+#>  0.2277354  1.0081006
 ```
 
-`ks_p` is 0.29 and `disp_ratio` is 1: the PIT residuals are consistent
-with uniformity and the replicates reproduce the spread of the counts.
-The middle panel reads
+`ks_p` is 0.23 and `disp_ratio` is 1.01: the PIT residuals are
+consistent with uniformity and the replicates reproduce the spread of
+the counts. The middle panel reads
 [`fitted()`](https://rdrr.io/r/stats/fitted.values.html), which returns
 the conditional mean with each group’s own effect;
 `fitted(fit, effects = "population")` holds the group effects at zero.
@@ -338,9 +338,9 @@ fit_gibbs <- tulpa(y ~ x + (1 + x | g), data = d, family = "poisson",
 summary(fit_gibbs)$hyperparameters[1:3, c("parameter", "median",
                                           "ci_lo", "ci_hi")]
 #>   parameter    median       ci_lo     ci_hi
-#> 1   sigma_1 0.6681900  0.54127640 0.8407927
-#> 2   sigma_2 0.5382695  0.43772302 0.6841904
-#> 3    rho_12 0.2784001 -0.04806068 0.5514856
+#> 1   sigma_1 0.6623363  0.53392833 0.8378306
+#> 2   sigma_2 0.5433384  0.44330776 0.6880114
+#> 3    rho_12 0.2753735 -0.06687318 0.5492016
 ```
 
 The sampler and the nested integration agree on all three covariance
@@ -358,9 +358,9 @@ nd  <- data.frame(x = seq(-2, 2, length.out = 41))
 pop <- predict(fit, newdata = nd, type = "link", se.fit = TRUE, re_form = NA)
 head(pop, 3)
 #>          fit    se.fit     lower      upper
-#> 1 -0.8432084 0.1793983 -1.194823 -0.4915942
-#> 2 -0.7932566 0.1725761 -1.131499 -0.4550137
-#> 3 -0.7433047 0.1658745 -1.068413 -0.4181968
+#> 1 -0.8431930 0.1798383 -1.195670 -0.4907164
+#> 2 -0.7932414 0.1730395 -1.132393 -0.4540903
+#> 3 -0.7432899 0.1663581 -1.069346 -0.4172340
 ```
 
 A new group draws its own $`b = (b_0, b_1)^\top`$ from
@@ -378,7 +378,7 @@ new <- predict(fit, newdata = data.frame(nd, g = "new"), type = "link",
 round(c(pop_width = pop$upper[21] - pop$lower[21],
         new_width = new$upper[21] - new$lower[21]), 2)
 #> pop_width new_width 
-#>      0.38      2.67
+#>      0.38      2.62
 ```
 
 At $`x = 0`$ the link-scale interval for a new group is about seven
@@ -426,10 +426,11 @@ and compare model evidence. Two settings matter. Under
 `mode = "laplace"` a plain `(1 | g)` term conditions on a supplied
 `sigma_re`; `control$re_cov = "nested"` integrates its scale like any
 other covariance block. And
-[`logLik()`](https://rdrr.io/r/stats/logLik.html) on a CCD design
-declines to report an evidence, so both fits use the tensor-product grid
-(`integration = "grid"`), on which the evidence is read under the
-hyperprior.
+[`logLik()`](https://rdrr.io/r/stats/logLik.html) declines to report an
+evidence on a central composite design, which the default can choose
+once a model has four or more covariance coordinates, so both fits ask
+for the tensor-product grid (`integration = "grid"`), on which the
+evidence is read under the hyperprior.
 
 ``` r
 
@@ -440,8 +441,8 @@ fit_int <- tulpa(y ~ x + (1 | g), data = d, family = "poisson",
                  mode = "laplace", control = c(ctl, list(re_cov = "nested")))
 compare_models(intercept = fit_int, slopes = fit_slp, criterion = "loglik")
 #>       model n_params    logLik     quantity conditioned_on
-#> 1 intercept        2 -1307.619 log_evidence               
-#> 2    slopes        2 -1147.858 log_evidence
+#> 1 intercept        2 -1307.622 log_evidence               
+#> 2    slopes        2 -1147.872 log_evidence
 ```
 
 The log evidence of the random-slope model is higher by 159.8 nats. The
@@ -474,8 +475,8 @@ fit_diag <- tulpa(y ~ x + (1 + x || g), data = d, family = "poisson",
                   mode = "laplace", control = list(n_threads = 2))
 VarCorr(fit_diag)
 #>   term        coef        sd    source
-#> 1    g (Intercept) 0.6935839 estimated
-#> 2    g           x 0.5591409 estimated
+#> 1    g (Intercept) 0.6933338 estimated
+#> 2    g           x 0.5589284 estimated
 ```
 
 The two standard deviations are close to those of the correlated fit.
@@ -500,8 +501,8 @@ fit_crossed <- tulpa(y ~ x + (1 | g) + (1 | h), data = dc,
                      control = list(re_cov = "nested", n_threads = 2))
 VarCorr(fit_crossed)
 #>   term        coef        sd    source
-#> 1    g (Intercept) 0.7756095 estimated
-#> 2    h (Intercept) 0.4165296 estimated
+#> 1    g (Intercept) 0.7753620 estimated
+#> 2    h (Intercept) 0.4157755 estimated
 ```
 
 The true intercept SDs are 0.7 for `g` (the same `u[, 1]` as above) and
@@ -528,8 +529,8 @@ fit_nested <- tulpa(y ~ x + (1 | site/plot), data = dn,
                     control = list(re_cov = "nested", n_threads = 2))
 VarCorr(fit_nested)
 #>        term        coef        sd    source
-#> 1      site (Intercept) 0.6001453 estimated
-#> 2 site:plot (Intercept) 0.3272891 estimated
+#> 1      site (Intercept) 0.5992424 estimated
+#> 2 site:plot (Intercept) 0.3271166 estimated
 ```
 
 ## Priors on the covariance
@@ -578,15 +579,15 @@ sens <- do.call(rbind, lapply(names(priors), function(p) {
 }))
 sens
 #>     prior parameter median  ci_lo ci_hi
-#> 1 default   sigma_1  0.669  0.539 0.841
-#> 2 default   sigma_2  0.542  0.432 0.687
-#> 3 default    rho_12  0.258 -0.054 0.531
-#> 4   tight   sigma_1  0.652  0.528 0.814
-#> 5   tight   sigma_2  0.529  0.423 0.666
-#> 6   tight    rho_12  0.238 -0.052 0.498
-#> 7 uniform   sigma_1  0.669  0.539 0.841
-#> 8 uniform   sigma_2  0.542  0.432 0.687
-#> 9 uniform    rho_12  0.272 -0.048 0.548
+#> 1 default   sigma_1  0.669  0.540 0.839
+#> 2 default   sigma_2  0.541  0.432 0.685
+#> 3 default    rho_12  0.258 -0.050 0.527
+#> 4   tight   sigma_1  0.652  0.528 0.813
+#> 5   tight   sigma_2  0.528  0.424 0.665
+#> 6   tight    rho_12  0.238 -0.049 0.495
+#> 7 uniform   sigma_1  0.669  0.540 0.840
+#> 8 uniform   sigma_2  0.541  0.432 0.685
+#> 9 uniform    rho_12  0.272 -0.044 0.544
 ```
 
 With 60 groups the medians move by a few hundredths across the three
@@ -641,8 +642,8 @@ data.frame(truth     = c(1, 0.7),
            gibbs     = round(rowMeans(reps[4:5, ]), 3),
            row.names = c("sigma_1", "sigma_2"))
 #>         truth nested gibbs
-#> sigma_1   1.0  0.769 0.897
-#> sigma_2   0.7  0.520 0.759
+#> sigma_1   1.0  0.768 0.885
+#> sigma_2   0.7  0.516 0.762
 c(nested = sum(reps[2, ] < 0.05), gibbs = sum(reps[5, ] < 0.05))
 #> nested  gibbs 
 #>      0      0
@@ -655,7 +656,7 @@ could not be formed. On a single analysis they are worth reading.
 Averaged over the replicates, the nested Laplace estimates both standard
 deviations below their true values (0.77 against 1 and 0.52 against
 0.7), and it places the slope SD at zero in none of the 20 replicates.
-The Gibbs averages are within about 0.1 of the truth, and none of its
+The Gibbs averages are within about 0.12 of the truth, and none of its
 fits collapses.
 
 ### Adaptive Gauss-Hermite quadrature
@@ -678,18 +679,18 @@ fit_aghq <- tulpa(y ~ x + (1 + x | g), data = db1, family = "binomial",
 summary(fit_aghq)$hyperparameters[1:3, c("parameter", "median",
                                          "ci_lo", "ci_hi")]
 #>   parameter     median       ci_lo     ci_hi
-#> 1   sigma_1 0.51111913  0.03512889 1.0417341
-#> 2   sigma_2 0.90974587  0.20144000 1.5745693
-#> 3    rho_12 0.08522013 -0.67092129 0.7677516
+#> 1   sigma_1 0.51012129  0.03204482 1.0415891
+#> 2   sigma_2 0.91233077  0.18464532 1.6097421
+#> 3    rho_12 0.08494073 -0.67398482 0.7715398
 round(reps[, 1], 3)   # nested Laplace, then Gibbs, on the same data set
-#> [1] 0.428 0.787 0.086 0.614 0.870 0.150
+#> [1]  0.428  0.790  0.085  0.592  0.804 -0.035
 ```
 
 `reps[, 1]` holds the nested and Gibbs medians of $`\sigma_1`$,
 $`\sigma_2`$ and $`\rho`$ for the same data set. Quadrature of order 3
 raises both standard deviations above the Laplace values: $`\sigma_1`$
-from 0.43 to 0.51, against 0.61 from the Gibbs sampler, and $`\sigma_2`$
-from 0.79 to 0.91, against 0.87.
+from 0.43 to 0.51, against 0.59 from the Gibbs sampler, and $`\sigma_2`$
+from 0.79 to 0.91, against 0.80.
 
 ## How many groups a covariance needs
 
@@ -724,10 +725,17 @@ sweep <- do.call(rbind, lapply(c(10L, 20L, 40L, 80L), function(G) {
              width_sigma_2 = round(median(w[2, ]), 2),
              width_rho = round(median(w[3, ], na.rm = TRUE), 2))
 }))
+#> Warning: tulpa_re_cov_nested(): the random-effect covariance of block 'g' is
+#> singular (a boundary fit): the Cholesky diagonal of coefficient 2 hit the lower
+#> end of the search bracket, so its effect is a linear function of the
+#> coefficients before it. Its standard deviation is 0.0001 and its multiple
+#> correlation with them 0.000348. The supremum of the marginal likelihood lies on
+#> the boundary of the covariance; treat this as a boundary estimate, not a fitted
+#> value.
 sweep
 #>   groups collapsed width_sigma_2 width_rho
-#> 1     10         0          0.55      1.42
-#> 2     20         0          0.44      0.91
+#> 1     10         0          0.54      1.40
+#> 2     20         0          0.43      0.89
 #> 3     40         0          0.30      0.76
 #> 4     80         0          0.21      0.46
 ```
@@ -739,8 +747,8 @@ with 12 observations per group, and binary responses with 6.
 
 | Situation | Measured here | Choice |
 |----|----|----|
-| 10 groups, full 2 x 2 block | $`\rho`$ interval width 1.42 of 2; 0 of 3 fits collapsed the slope SD | read $`\rho`$ as unidentified; drop the correlation or the slope |
-| 20 to 40 groups | $`\rho`$ width 0.91 to 0.76 | $`\rho`$ gives its sign at best |
+| 10 groups, full 2 x 2 block | $`\rho`$ interval width 1.40 of 2; 0 of 3 fits collapsed the slope SD | read $`\rho`$ as unidentified; drop the correlation or the slope |
+| 20 to 40 groups | $`\rho`$ width 0.89 to 0.76 | $`\rho`$ gives its sign at best |
 | 80 groups | $`\rho`$ width 0.46, $`\sigma_2`$ width 0.21 | the full block is informed |
 | 6 binary observations per group | nested $`\sigma_2`$ 0.52 against 0.7; 0 of 20 fits collapsed | `control$re_cov = "gibbs"` |
 | 12 Poisson observations per group | nested and Gibbs medians within 0.02 on every parameter | nested Laplace |

@@ -186,11 +186,11 @@ fit_ts <- tulpa(y ~ x, data = d2_na, family = "poisson",
                 mode = "auto", control = list(progress = FALSE))
 summary(fit_ts)$hyperparameters[, c("parameter", "median", "ci_lo", "ci_hi")]
 #>   parameter    median     ci_lo      ci_hi
-#> 1       tau 8.7624673 4.1072177 23.5457521
-#> 2       rho 0.7270145 0.4602468  0.9007093
+#> 1    b1.tau 8.9140594 4.0432920 24.2817282
+#> 2    b1.rho 0.7315818 0.4536399  0.9028076
 ```
 
-The autocorrelation `rho` has median 0.73, with an interval from 0.46 to
+The autocorrelation `rho` has median 0.73, with an interval from 0.45 to
 0.90 around the simulated 0.8. `posterior_linpred(summary = TRUE)`
 returns the posterior of the log mean for every row, the masked ones
 included, and
@@ -205,11 +205,11 @@ lp_held <- data.frame(lower = lp_ts$conf.low, upper = lp_ts$conf.high)[held, ]
 round(c(log_mean_95 = covers(lp_held, d2$eta[held]),
         counts_90   = covers(pi90(yrep_ts[, held]), d2$y[held])), 2)
 #> log_mean_95   counts_90 
-#>           1           1
+#>        1.00        0.98
 ```
 
 The 95% intervals of the log mean contain 42 of the 42 true values, and
-the 90% predictive intervals 42 of the held-out counts. The figure shows
+the 90% predictive intervals 41 of the held-out counts. The figure shows
 two sites: the observed counts, the posterior mean count, and the 90%
 predictive interval at each held-out year.
 
@@ -296,8 +296,8 @@ fit_sp <- tulpa(y ~ elev, data = obs, family = "poisson", spatial = mesh,
                 control = ctl)
 spatial_range(fit_sp)
 #>            mean        sd      q2.5     q97.5
-#> range 0.2828414       Inf 0.1397424 0.5611945
-#> sigma 0.6189089 0.1184173 0.4352965 0.8876350
+#> range 0.2819113       Inf 0.1417765 0.5523521
+#> sigma 0.6180728 0.1164289 0.4352303 0.8915698
 ```
 
 `out` carries the coordinate columns the mesh was built from and `elev`.
@@ -315,12 +315,12 @@ data.frame(
                        sqrt(mean((p_fix$fit - out$eta)^2))), 2),
   coverage   = round(c(covers(p_sp, out$eta), covers(p_fix, out$eta)), 2))
 #>           prediction rmse coverage
-#> 1         with field 0.39     0.92
+#> 1         with field 0.39     0.90
 #> 2 fixed effects only 0.61     0.47
 ```
 
 Adding the field lowers the error of the predicted log mean at the
-held-out points from 0.61 to 0.39. Its 95% intervals contain 55 of the
+held-out points from 0.61 to 0.39. Its 95% intervals contain 54 of the
 60 true values. The interval is read from the fit’s posterior of the
 coefficients and the field, a mixture over the cells of the
 hyperparameter grid
@@ -350,13 +350,13 @@ tab_gp <- t(sapply(p_gp, function(p) c(
   width = mean(p$upper - p$lower))))
 round(tab_gp, 2)
 #>      rmse coverage width
-#> spde 0.39     0.92  1.37
-#> nngp 0.40     0.95  1.73
-#> hsgp 0.40     0.95  1.57
+#> spde 0.39     0.90  1.37
+#> nngp 0.40     0.97  1.73
+#> hsgp 0.40     0.95  1.58
 ```
 
 The three point predictions have errors between 0.39 and 0.4. The SPDE,
-NNGP and HSGP intervals contain 55, 57, 57 of the 60 held-out values.
+NNGP and HSGP intervals contain 54, 58, 57 of the 60 held-out values.
 
 ### Mapping the prediction
 

@@ -8,9 +8,12 @@ formula random effects and any spatial, temporal or varying-coefficient
 field – read from the same source
 [`posterior_predict()`](https://gillescolling.com/tulpa/reference/posterior_predict.md)
 and [`simulate()`](https://rdrr.io/r/stats/simulate.html) draw their
-replicates from. With `effects = "population"` the random effects and
-latent fields are held at their prior mean of zero and
-`eta = X beta + offset` at
+replicates from. A `factors =` fit evaluates the score-loading products
+at the joint mode. Use
+[`posterior_linpred()`](https://gillescolling.com/tulpa/reference/posterior_linpred.md)
+to average those products over draws. With `effects = "population"` the
+random effects and latent fields are held at their prior mean of zero
+and `eta = X beta + offset` at
 [`coef()`](https://rdrr.io/r/stats/coef.html); group-level effects are
 in [`ranef()`](https://gillescolling.com/tulpa/reference/ranef.md).
 `y - fitted(object)` equals `residuals(object, type = "response")` at

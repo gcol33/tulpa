@@ -48,8 +48,8 @@ fit_spde(
 - family:
 
   Distribution family: `"binomial"`, `"poisson"`, `"neg_binomial_2"`, or
-  `"gaussian"` (continuous-field geostatistics, with `phi` the
-  observation-noise standard deviation).
+  `"gaussian"` (continuous-field geostatistics, with `phi` the residual
+  variance on the Laplace path).
 
 - n_trials:
 
@@ -123,9 +123,10 @@ fit_spde(
   `(range, sigma)` documented here; `"nuts"` delegates to
   [`tulpa_nuts_spde()`](https://gillescolling.com/tulpa/reference/tulpa_nuts_spde.md)
   for exact HMC over the field (and, unless both `range` and `sigma` are
-  fixed, the Matern hyperparameters). `mode = "nuts"` does not support
-  an `offset` or a random-effect term, and its sampler knobs pass via
-  `control` (see
+  fixed, the Matern hyperparameters). NUTS estimates dispersion for
+  families that use it. Omit `phi` on this path. `mode = "nuts"` does
+  not support an `offset` or a random-effect term, and its sampler knobs
+  pass via `control` (see
   [`tulpa_nuts_spde()`](https://gillescolling.com/tulpa/reference/tulpa_nuts_spde.md));
   it returns that sampler's draws object.
 
@@ -143,75 +144,19 @@ fit_spde(
 - control:
 
   A named list of numerical / tuning knobs (statistical arguments stay
-  in the signature above). Recognized entries:
-
-  - `method`: hyperparameter integration backend when nested Laplace is
-    active. `"auto"` (default) finds the joint posterior mode of
-    `(log range, log sigma)` and lays the aligned tensor there: 21 x 21
-    nodes over +/- 6 SDs of the whitened coordinates, oriented by the
-    Cholesky factor of the inverse mode Hessian so the nodes follow the
-    posterior's correlation, with the PC priors from
-    `spatial$prior_range` / `spatial$prior_sigma` folded into the
-    integrated marginal. `"ccd"` lays the 9-point central composite
-    design in the same orientation instead: 9 inner solves against 441,
-    and a 95\\ ridge falls well short of the upper tail. Either falls
-    back to `"grid"` if the surface is too flat for a Hessian-based
-    design. `"grid"` uses a rectangular grid in
-    `log(range) x log(sigma)` around the prior modes.
-
-  - `n_grid`: grid points per hyperparameter dimension for
-    `method = "grid"` (ignored under `"ccd"`). Default 5.
-
-  - `diagnose_k`: if TRUE (default), compute the outer
-    Pareto-\\\hat{k}\\ accuracy diagnostic (`$pareto_k`) by importance
-    sampling the joint `(range, sigma)` posterior on the log scale
-    against the Gaussian proposal that orients the integration. See
-    [`tulpa_psis()`](https://gillescolling.com/tulpa/reference/tulpa_psis.md).
-
-  - `k_samples`: importance draws for `diagnose_k`. Default 500, each
-    one extra batched SPDE marginal evaluation. It is a precision knob:
-    the GPD tail size is held at the fraction the default budget
-    implies, so a larger budget sharpens the same k-hat rather than
-    moving it to a deeper quantile of the weight distribution
-    (gcol33/tulpa#631).
-
-  - `k_tail_points`: expert override for that tail size, in upper-tail
-    order statistics. Silently capped at 20% of the draws, beyond which
-    body ratios enter the tail and bias the shape.
-
-  - `mode_find`: tuning for the outer `(range, sigma)` mode-find under
-    `method = "auto"` or `"ccd"`, as `list(factr =, ndeps =, maxit =)`;
-    supply any subset. `ndeps` is the central-difference step for
-    [`optim()`](https://rdrr.io/r/stats/optim.html)'s numerical gradient
-    on the log scale (default 1e-2): it must clear the inner solver's
-    convergence tolerance, and a step wide enough that its truncation
-    error exceeds the reduction the line search chases near a flat
-    optimum leaves L-BFGS-B aborting at the mode it just reached, in
-    which case the CCD design declines to the rectangular grid. `factr`
-    is the relative-reduction stop in units of `.Machine$double.eps`
-    (default 1e5); `maxit` the iteration cap (default 300).
-
-  - `max_iter`: maximum Newton iterations. Default 100.
-
-  - `tol`: Newton convergence tolerance. Default 1e-6.
-
-  - `n_threads`: OpenMP threads. Default 1.
-
-  - `n_threads_outer`: concurrent outer-grid cells. Default 1.
-
-  - `checkpoint`: grid-cell checkpoint/resume spec
-    `list(path =, resume =)`. Each solved `(range, sigma)` cell is
-    appended to `path`; a `resume = TRUE` run loads the finished cells
-    and re-solves only the rest, so a killed or rebooted fit resumes
-    instead of restarting. `resume = FALSE` starts a fresh file. Default
-    `NULL` (off).
-
-  - `progress`, `progress.every`, `progress.file`, `progress.throttle`:
-    the integration grid's progress reporter, as on
-    [`tulpa_nested_laplace()`](https://gillescolling.com/tulpa/reference/tulpa_nested_laplace.md):
-    whether to print (default `TRUE`), every how many cells, a heartbeat
-    file to overwrite, and the minimum seconds between lines. The
-    mode-find and Pareto-k solves do not report.
+  in the signature above). When `(range, sigma)` is integrated, an
+  integer-nu field is fitted as an `spde` block of
+  [`tulpa_nested_laplace_joint()`](https://gillescolling.com/tulpa/reference/tulpa_nested_laplace_joint.md)
+  and `control` is that door's control: its outer grid is placed at the
+  outer mode of `(log range, log sigma)`, refined, screened and scored
+  by the outer Pareto-\\\hat{k}\\ as on every joint fit (`diagnose_k`,
+  `k_samples`, `k_tail_points`, `prune`, `checkpoint`, `progress`, ...).
+  The inner-solve knobs `max_iter` (default 100), `tol` (default 1e-6)
+  and `n_threads` (default 1) also apply at fixed hyperparameters. A
+  fractional-nu field integrates through
+  [`tulpa_hyper_grid()`](https://gillescolling.com/tulpa/reference/tulpa_hyper_grid.md)
+  on a mode-centred CCD, or on the tensor of its axes with
+  `integration = "grid"`.
 
 ## Value
 
@@ -234,7 +179,9 @@ A list with:
   as placed, before refinement. A large gap says the placement is poor
   even where the verdict is fine.
 
-- `nested`: nested Laplace results (if used)
+- `nested`: the outer-grid fit (if used), with the `(range, sigma)`
+  summaries `range_mean`, `sigma_mean` and the cell of highest posterior
+  density (`range_best`, `sigma_best`), whose inner mode is `mode`
 
 ## References
 
@@ -264,9 +211,36 @@ if (requireNamespace("fmesher", quietly = TRUE)) {
   fit <- fit_spde(y = y, X = cbind(1, x), spatial = spec, family = "poisson")
   fit$nested$range_mean
 }
-#> [nested-laplace] preparing joint Hessian sparsity pattern
-#> [nested-laplace] 1/441 cells (0%) | elapsed 0s | ETA >=2s | 0.00s/cells
-#> [nested-laplace] 441/441 cells (100%) | elapsed 1s | ETA done | 0.00s/cells
-#> [1] 0.07330069
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/25 cells (4%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 5/5 cells (100%) | elapsed 0s | ETA done | 0.01s/cells
+#> [outer placement] round 1/30 | 17 evals | |step| 0.782 | logpost -601.4483 | elapsed 0s | 0s/eval
+#> [outer placement] round 2/30 | 33 evals | |step| 0.343 | logpost -594.9137 | elapsed 0s | 0s/eval
+#> [outer placement] round 3/30 | 49 evals | |step| 0.247 | logpost -594.1578 | elapsed 0s | 0s/eval
+#> [outer placement] round 4/30 | 65 evals | |step| 0.036 | logpost -594.1086 | elapsed 0s | 0s/eval
+#> [outer placement] round 5/30 | 74 evals | Newton step 0.0182 sd | logpost -594.1086 | elapsed 0s | 0s/eval
+#> [outer placement] mode-find done | 74 evals | logpost -594.1086 | elapsed 0s | 0s/eval
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/25 cells (4%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 19/19 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/10 cells (10%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 4/4 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/10 cells (10%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 3/3 cells (100%) | elapsed 0s | ETA done | 0.01s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/6 cells (17%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/6 cells (17%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] preparing joint Hessian sparsity pattern
+#> [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.01s/cells
+#> [1] 0.07328644
 # }
 ```

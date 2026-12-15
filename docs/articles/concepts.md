@@ -193,32 +193,34 @@ the fit integrates over it.
 fit_t <- tulpa(y ~ x, data = dt, family = "poisson",
                temporal = temporal_rw1("time"),
                control = list(n_threads = 2))
-#> [nested-laplace] 1/9 cells (11%) | elapsed 0s | ETA >=0s | 0.02s/cells
-#> [nested-laplace] 6/6 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/9 cells (11%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 6/6 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/3 cells (33%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 3/3 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
 fit_t
 #> tulpa nested-Laplace fit 
-#>   hyperparameters: tau  (grid: 12 cells)
+#>   hyperparameters: b1.tau  (grid: 12 cells)
 #>   outer pareto-k: -1.44 (reliable)
-#>   fit in 0.4s (grid 0.0s)
-#> Device: inference=cpu, laplace_dense=cpu, sparse_cholesky=cpu
+#>   fit in 0.6s (grid 0.0s)
+#> Device: inference=cpu, laplace_dense=cpu, sparse_inverse_host_factor=cpu, sparse_selected_inverse=cpu, sparse_cholesky=cpu
 #> Call: tulpa(formula = y ~ x, data = dt, family = "poisson", temporal = temporal_rw1("time"), control = list(n_threads = 2))
 #>   n_obs: 300 
 #> 
 #> Coefficients:
 #> (Intercept)           x 
-#>      0.2637      0.5215 
+#>      0.2459      0.5216 
 #> 
 #> Use summary() for intervals, variance components, hyperparameters and reliability.
 ```
 
 The printed header names the method: nested Laplace over a grid of cells
-for `tau`. The computation has two layers. For each fixed value of
-`tau`, the inner Laplace approximation finds the mode of the fixed
-effects and the field and the curvature there, and with them an
-approximate log marginal likelihood of that `tau`. The outer layer lays
-a grid of `tau` values, the outer grid, whose points are its cells, and
-turns those log marginal likelihoods (plus the hyperprior) into one
-weight per cell.
+for `b1.tau`, the precision `tau` of the random walk. The computation
+has two layers. For each fixed value of `tau`, the inner Laplace
+approximation finds the mode of the fixed effects and the field and the
+curvature there, and with them an approximate log marginal likelihood of
+that `tau`. The outer layer lays a grid of `tau` values, the outer grid,
+whose points are its cells, and turns those log marginal likelihoods
+(plus the hyperprior) into one weight per cell.
 [`tulpa_outer_grid()`](https://gillescolling.com/tulpa/reference/tulpa_outer_grid.md)
 returns the grid.
 
@@ -360,14 +362,14 @@ explains each line.
 ``` r
 
 diagnostics(fit_t)
-#> Device: inference=cpu, laplace_dense=cpu, sparse_cholesky=cpu
+#> Device: inference=cpu, laplace_dense=cpu, sparse_inverse_host_factor=cpu, sparse_selected_inverse=cpu, sparse_cholesky=cpu
 #> Nested-Laplace WHOLE-FIT reliability (i.i.d. draws)
 #>   two layers: the outer hyperparameter-grid integration, and the inner
 #>     Gaussian Laplace on the latent field
 #>   outer PSIS pareto_k = -1.441 (good); IS-ESS = 473.3
-#>     proposal: grid_mixture; as the backend placed it, 0.727 (unreliable)
+#>     proposal: grid_mixture
 #>   outer grid quadrature ESS = 5.57 of 12 cells (max weight 0.252)
-#>   hyperparameter integration contributes 0.4-3.2% of the fixed-effect marginal variance
+#>   hyperparameter integration contributes 0.5-4.8% of the fixed-effect marginal variance
 #>   inner Laplace max |gamma_3| = 0.014 (good), scored 2/2 latents
 #>   inner Laplace importance pareto_k = 0.465 (good), min IS efficiency 0.9999, scored 2/2 latents
 #>     the importance weights are uniform on every probed index: the inner

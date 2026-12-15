@@ -56,7 +56,7 @@ sn_quantile(p, sn, tol = 1e-10, max_iter = 60L)
 
 - tol:
 
-  Absolute tolerance on the CDF residual (default `1e-10`).
+  Relative tolerance on the smaller tail probability (default `1e-10`).
 
 - max_iter:
 

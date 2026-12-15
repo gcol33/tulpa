@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="../apple-touch-icon.png">
 <link rel="icon" sizes="any" href="../favicon.ico">
 <link rel="manifest" href="../site.webmanifest">
-<script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+<script src="../lightswitch.js"></script><script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
 <link href="../deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet">
 <script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
@@ -20,6 +20,14 @@
 <meta name="description" content="Write a latent block in R or C++ and fit it at every inference tier.">
 <meta property="og:description" content="Write a latent block in R or C++ and fit it at every inference tier.">
 <meta property="og:image" content="https://gillescolling.com/tulpa/logo.svg">
+<style>
+p:has(> math[display="block"]) {
+  overflow-x: auto;
+}
+math[display="block"] {
+  min-width: max-content;
+}
+</style>
 <script>
 (function () {
   var D = String.fromCharCode(36);
@@ -39,7 +47,7 @@
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
-    <nav class="navbar navbar-expand-lg fixed-top bg-light" data-bs-theme="light" aria-label="Site navigation"><div class="container">
+    <nav class="navbar navbar-expand-lg fixed-top " aria-label="Site navigation"><div class="container">
 
     <a class="navbar-brand me-2" href="../index.html">tulpa</a>
 
@@ -54,7 +62,7 @@
       <ul class="navbar-nav me-auto">
 <li class="nav-item"><a class="nav-link" href="../articles/tulpa.html">Get started</a></li>
 <li class="nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
-<li class="active nav-item dropdown">
+<li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
 <li><hr class="dropdown-divider"></li>
@@ -105,6 +113,14 @@
  <input class="form-control" type="search" name="search-input" id="search-input" autocomplete="off" aria-label="Search site" placeholder="Search for" data-search-index="../search.json">
 </form></li>
 <li class="nav-item"><a class="external-link nav-link" href="https://github.com/gcol33/tulpa/" aria-label="GitHub"><span class="fa fab fa-github fa-lg"></span></a></li>
+<li class="nav-item dropdown">
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-lightswitch" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true" aria-label="Light switch"><span class="fa fa-sun"></span></button>
+  <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="dropdown-lightswitch">
+<li><button class="dropdown-item" data-bs-theme-value="light"><span class="fa fa-sun"></span> Light</button></li>
+    <li><button class="dropdown-item" data-bs-theme-value="dark"><span class="fa fa-moon"></span> Dark</button></li>
+    <li><button class="dropdown-item" data-bs-theme-value="auto"><span class="fa fa-adjust"></span> Auto</button></li>
+  </ul>
+</li>
       </ul>
 </div>
 
@@ -140,11 +156,12 @@ dual of <code>LikelihoodSpec</code>: that interface lets a downstream
 package own the observation model; <code><a href="../reference/tgmrf.html">tgmrf()</a></code> lets a single R
 script own one latent block.</p>
 <p>The contract is two closures and an init vector:</p>
-<div class="sourceCode" id="cb2"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" tabindex="-1"></a>my_block <span class="ot">&lt;-</span> <span class="fu">tgmrf</span>(</span>
-<span id="cb2-2"><a href="#cb2-2" tabindex="-1"></a>  <span class="at">Q     =</span> <span class="cf">function</span>(theta) { ... returns dgCMatrix ... },</span>
-<span id="cb2-3"><a href="#cb2-3" tabindex="-1"></a>  <span class="at">prior =</span> <span class="cf">function</span>(theta) { ... returns scalar log<span class="sc">-</span>density ... },</span>
-<span id="cb2-4"><a href="#cb2-4" tabindex="-1"></a>  <span class="at">init  =</span> <span class="fu">c</span>(...)</span>
-<span id="cb2-5"><a href="#cb2-5" tabindex="-1"></a>)</span></code></pre></div>
+<div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">my_block</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/tgmrf.html">tgmrf</a></span><span class="op">(</span></span>
+<span>  Q     <span class="op">=</span> <span class="kw">function</span><span class="op">(</span><span class="va">theta</span><span class="op">)</span> <span class="fu">precision_at</span><span class="op">(</span><span class="va">theta</span><span class="op">)</span>,  <span class="co"># a dgCMatrix</span></span>
+<span>  prior <span class="op">=</span> <span class="kw">function</span><span class="op">(</span><span class="va">theta</span><span class="op">)</span> <span class="fu">log_prior_at</span><span class="op">(</span><span class="va">theta</span><span class="op">)</span>,  <span class="co"># a scalar log-density</span></span>
+<span>  init  <span class="op">=</span> <span class="va">theta_start</span>                           <span class="co"># a named numeric vector</span></span>
+<span><span class="op">)</span></span></code></pre></div>
 <p>The closures are called numerically: no autodiff, no DSL, no codegen.
 For a Gaussian latent block</p>
 <p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi mathvariant="normal">log</mi><mo>⁡</mo></mrow><mi>p</mi><mo stretchy="false" form="prefix">(</mo><mi>z</mi><mo>∣</mo><mi>θ</mi><mo stretchy="false" form="postfix">)</mo><mspace width="0.278em"></mspace><mo>=</mo><mspace width="0.278em"></mspace><mstyle displaystyle="false"><mfrac><mn>1</mn><mn>2</mn></mfrac></mstyle><mspace width="0.167em"></mspace><mrow><mi mathvariant="normal">log</mi><mo>⁡</mo></mrow><mrow><mi mathvariant="normal">det</mi><mo>⁡</mo></mrow><mi>Q</mi><mo stretchy="false" form="prefix">(</mo><mi>θ</mi><mo stretchy="false" form="postfix">)</mo><mo>−</mo><mstyle displaystyle="false"><mfrac><mn>1</mn><mn>2</mn></mfrac></mstyle><mo stretchy="false" form="prefix">(</mo><mi>z</mi><mo>−</mo><mi>μ</mi><msup><mo stretchy="false" form="postfix">)</mo><mi>⊤</mi></msup><mi>Q</mi><mo stretchy="false" form="prefix">(</mo><mi>θ</mi><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="prefix">(</mo><mi>z</mi><mo>−</mo><mi>μ</mi><mo stretchy="false" form="postfix">)</mo><mo>+</mo><mtext mathvariant="normal">const</mtext></mrow><annotation encoding="application/x-tex">
@@ -187,7 +204,7 @@ Cholesky factorisation is computed once, not per grid point.</p>
 from <code>init</code> (named elements become the canonical
 hyperparameter names; unnamed ones get <code>theta_1</code>,
 <code>theta_2</code>, …), validates the optional <code>mu</code>,
-<code>graph</code>, <code>bounds</code>, and <code>obs_idx</code>
+<code>graph</code>, <code>grid_span</code>, and <code>obs_idx</code>
 arguments against the inferred shape, and stores the two closures by
 reference. Nothing is differentiated, compiled, or parsed. The returned
 object has class <code>c("tgmrf", "tulpa_latent_block")</code> and a
@@ -200,10 +217,11 @@ machinery and differ only in how they explore <code>theta</code>.</p>
 <ol style="list-style-type: decimal">
 <li>
 <strong>Build the outer grid over <code>theta</code>.</strong> If
-you supplied <code>bounds</code>, the driver lays a per-axis grid
+you supplied <code>grid_span</code>, the driver lays a per-axis grid
 between <code>lower</code> and <code>upper</code>. The default
-resolution is 5 points per axis; the IMH, VI, and NUTS adapters expose
-this as <code>pilot_axis_points</code>. With
+resolution is 5 points per axis; the block’s <code>n_grid</code> sets
+it, and the IMH, VI, and NUTS adapters override it with
+<code>pilot_axis_points</code>. With
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>d</mi><annotation encoding="application/x-tex">d</annotation></semantics></math>
 hyperparameters the default grid is
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mn>5</mn><mi>d</mi></msup><annotation encoding="application/x-tex">5^d</annotation></semantics></math>
@@ -237,8 +255,8 @@ means and SDs (<code>$theta_mean</code>, <code>$theta_sd</code>) plus
 weighted quantiles.</li>
 <li>
 <strong>Diagnose the outer approximation.</strong> With the grid
-integrated, the driver fits a Gaussian proposal to the hyperparameter
-posterior and importance-samples it to compute the outer
+integrated, the driver builds a proposal from the weighted grid cells
+and importance-samples it to compute the outer
 Pareto-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mover><mi>k</mi><mo accent="true">̂</mo></mover><annotation encoding="application/x-tex">\hat{k}</annotation></semantics></math>
 (<code>$pareto_k</code>); see the convergence section.</li>
 </ol>
@@ -289,17 +307,17 @@ Q_{ij} \;=\; -\,\tfrac{\rho}{\sigma^2}\;\text{ for } |i-j| = 1 \;(\mathrm{mod}\,
 <span>      <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">dnorm</a></span><span class="op">(</span><span class="va">theta</span><span class="op">[</span><span class="fl">2</span><span class="op">]</span>, <span class="fl">0</span>, <span class="fl">1</span>, log <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span>       <span class="co"># weak on atanh_rho</span></span>
 <span>    <span class="op">}</span>,</span>
 <span>    init   <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>log_sigma <span class="op">=</span> <span class="fl">0</span>, atanh_rho <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Hyperbolic.html" class="external-link">atanh</a></span><span class="op">(</span><span class="fl">0.3</span><span class="op">)</span><span class="op">)</span>,</span>
-<span>    bounds <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>lower <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">log</a></span><span class="op">(</span><span class="fl">0.3</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/base/Hyperbolic.html" class="external-link">atanh</a></span><span class="op">(</span><span class="fl">0.0</span><span class="op">)</span><span class="op">)</span>,</span>
-<span>                  upper <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">log</a></span><span class="op">(</span><span class="fl">3.0</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/base/Hyperbolic.html" class="external-link">atanh</a></span><span class="op">(</span><span class="fl">0.9</span><span class="op">)</span><span class="op">)</span><span class="op">)</span>,</span>
+<span>    grid_span <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>lower <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">log</a></span><span class="op">(</span><span class="fl">0.3</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/base/Hyperbolic.html" class="external-link">atanh</a></span><span class="op">(</span><span class="fl">0.0</span><span class="op">)</span><span class="op">)</span>,</span>
+<span>                     upper <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">log</a></span><span class="op">(</span><span class="fl">3.0</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/base/Hyperbolic.html" class="external-link">atanh</a></span><span class="op">(</span><span class="fl">0.9</span><span class="op">)</span><span class="op">)</span><span class="op">)</span>,</span>
 <span>    name   <span class="op">=</span> <span class="st">"periodic_ar1"</span></span>
 <span>  <span class="op">)</span></span>
 <span><span class="op">}</span></span></code></pre></div>
-<p>The optional <code>bounds</code> argument places the outer grid and
-sampler pilot. IMH and NUTS explore the support of
-<code>prior(theta)</code>. The <code>prior</code> closure is a
-log-density on theta; a proper prior such as the one above makes the
-scale posterior well defined even with sparse observations per latent
-node.</p>
+<p>The optional <code>grid_span</code> argument places the outer grid
+and sampler pilot; it does not restrict <code>theta</code>. Every fit
+explores the support of <code>prior(theta)</code>. The
+<code>prior</code> closure is a log-density on theta; a proper prior
+such as the one above makes the scale posterior well defined even with
+sparse observations per latent node.</p>
 <p>The closure shape is the contract. <code>Q</code> takes one numeric
 vector <code>theta</code> and returns a square symmetric sparse matrix;
 <code>prior</code> takes the same <code>theta</code> and returns one
@@ -311,7 +329,7 @@ and
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">|</mo><mi>ρ</mi><mo stretchy="false" form="prefix">|</mo><mo>&lt;</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">|\rho| &lt; 1</annotation></semantics></math>
 to the whole real line, so the outer grid, the L-BFGS search, and the
 leapfrog steps all operate on unconstrained coordinates and never
-propose an invalid precision. The <code>bounds</code> you give are in
+propose an invalid precision. The <code>grid_span</code> you give is in
 those unconstrained units too. Use names on <code>init</code> and they
 propagate through every fit as the reported parameter names.</p>
 <div class="section level3">
@@ -341,8 +359,12 @@ propagate through every fit as the reported parameter names.</p>
 <span>  prior  <span class="op">=</span> <span class="va">blk</span>,</span>
 <span>  family <span class="op">=</span> <span class="st">"poisson"</span></span>
 <span><span class="op">)</span></span>
-<span><span class="co">#&gt; [nested-laplace] 1/25 cells (4%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
-<span><span class="co">#&gt; [nested-laplace] 19/19 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/25 cells (4%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 19/19 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/10 cells (10%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 10/10 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 1/10 cells (10%) | elapsed 0s | ETA &gt;=0s | 0.00s/cells</span></span>
+<span><span class="co">#&gt; [nested-laplace-joint] 6/6 cells (100%) | elapsed 0s | ETA done | 0.00s/cells</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">fit_lap</span><span class="op">)</span><span class="op">$</span><span class="va">hyperparameters</span>   <span class="co"># posterior over the outer grid</span></span>
 <span><span class="co">#&gt;                 parameter       mean        sd     median      ci_lo     ci_hi</span></span>
 <span><span class="co">#&gt; 1 log_sigma[periodic_ar1] -0.2638947 0.2558262 -0.2557200 -0.7856376 0.2150724</span></span>
@@ -699,7 +721,7 @@ cell hits <code>max_iter</code> without converging, or if
 <code>log_marginal</code> is non-finite at any cell, the fit is
 unreliable at that
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>θ</mi><annotation encoding="application/x-tex">\theta</annotation></semantics></math>:
-tighten <code>bounds</code> so the grid stays where
+narrow <code>grid_span</code> so the grid stays where
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>Q</mi><mo stretchy="false" form="prefix">(</mo><mi>θ</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">Q(\theta)</annotation></semantics></math>
 is well-conditioned, or raise <code>max_iter</code>. The IMH and NUTS
 adapters add an eager check: they evaluate the inner solve at the pilot
@@ -743,10 +765,10 @@ particles; a failed calibration stops the fit. The joint proposal is a
 multivariate t with 7 degrees of freedom and the inner Laplace
 precision. This pilot cost is paid once. The budget is then fixed for
 the sampler or correction pass.</p>
-<p>The block’s bounds place the grid and pilot. IMH and NUTS use the
-support specified by the theta prior. VI uses the bounds as an
-optimisation wall. An explicit prior support restriction belongs in
-<code>prior(theta)</code>.</p>
+<p>The block’s <code>grid_span</code> places the grid and pilot. Every
+adapter uses the support specified by the theta prior; a support
+restriction belongs in <code>prior(theta)</code>, which returns
+<code>-Inf</code> outside it.</p>
 </div>
 <div class="section level2">
 <h2 id="which-tier-when">Which tier when<a class="anchor" aria-label="anchor" href="#which-tier-when"></a>

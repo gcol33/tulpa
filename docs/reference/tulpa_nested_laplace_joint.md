@@ -1,22 +1,16 @@
 # Joint multi-likelihood nested Laplace approximation
 
-Outer-grid nested Laplace driver for *joint* models – multiple response
-arms sharing one latent prior block, parameterized as a per-arm field
-amplitude (sigma) on a unit-precision latent.
+Outer-grid nested Laplace driver for *joint* models – one or more
+response arms sharing a list of latent blocks, each block's
+hyperparameters an axis of the outer grid, named `b<k>.<hyper>` for
+block `k` (`b1.tau`, `b2.sigma`, ...) and `phi_<arm>` for an arm's
+dispersion.
 
-Supported priors:
-
-- `"bym2"` – outer grid over `(sigma, rho [, alpha])`. Latent:
-  `phi (n_s) | theta (n_s)` with unit-precision ICAR + iid components.
-
-- `"icar"` – outer grid over `(sigma [, alpha])`. Latent: `phi (n_s)`
-  with unit-precision ICAR.
-
-- `"car_proper"` – outer grid over `(sigma, rho_car [, alpha])`. Latent:
-  `phi (n_s)` with `Q = D - rho_car * W`.
-
-Other backends (NNGP, HSGP, RW1/2, AR1) follow the same interface and
-land under Phase 3.
+`prior` is a list of block specs. A single areal block (`"icar"`,
+`"bym2"`, `"car_proper"`) may also be passed unwrapped, with each arm's
+observation map on the arm's `spatial_idx` and a copy coefficient
+declared on an arm's `field_coef`; it is fitted as the one-block list it
+spells, so its axes carry the same `b1.` names (see `prior`).
 
 ## Usage
 
@@ -62,7 +56,9 @@ tulpa_nested_laplace_joint(
 
   - `X` – numeric matrix `[N_arm x p_arm]` fixed-effects design.
 
-  - `spatial_idx` – integer `[N_arm]`, 1-based map obs -\> spatial unit.
+  - `spatial_idx` – integer `[N_arm]`, 1-based map obs -\> spatial unit,
+    read only with an unwrapped single-block `prior` (a block list
+    carries each arm's map on the block).
 
   - `re_idx` – optional numeric `[N_arm]` 1-based RE group index;
     defaults to `rep(0, N_arm)` (no RE).
@@ -106,37 +102,45 @@ tulpa_nested_laplace_joint(
     arm's multiplier on the shared latent field's amplitude. One of: \*
     numeric scalar (default `1`) – constant multiplier. `0` means the
     arm carries NO field at all (the per-row scatter
-    `eta += field_coef * sigma * z` is skipped for that arm). \*
-    character of length 1 – names an outer-grid hyperparam axis
-    (currently `"alpha"`); the coefficient varies across the grid. \*
-    `list(name = , grid = )` – embedded axis declaration, equivalent to
-    declaring the axis and naming it on this arm. At most one arm may
-    declare a hyperparam-driven axis (the cover hurdle and occu_cover
-    both need only one). Shared axes across multiple arms are deferred.
-    A single-block copy coefficient is declared here, on the arm – not
-    through a separate `copy` argument.
+    `eta += field_coef * sigma * z` is skipped for that arm). \* with an
+    unwrapped single-block `prior` only: a character of length 1, or
+    `list(name = , grid = , n = )`, declaring this arm the copy arm of
+    the block. It is the copy spec
+    `list(arm = <this arm>, block = 1, alpha_grid = grid, alpha_n = n)`
+    (see `copy`), and the fit names the axis `b1.alpha`. At most one arm
+    may declare one.
 
 - prior:
 
-  A list describing the shared latent prior block. Required field
-  `type`. Backend-specific fields:
+  A list of block specs, each with a `type` field, or one unwrapped
+  areal block spec. The areal blocks' fields:
 
   - **bym2**: `n_spatial_units`, `adj_row_ptr`, `adj_col_idx`,
     `n_neighbors`, `scale_factor` (default `1`); optional `sigma_grid`
-    (donor-arm field amplitude, default 5 log-spaced values in
-    `[0.1, 3]`), `rho_grid` (default
-    `c(0.2, 0.5, 0.8, 0.95, 0.99, 0.999)`).
+    (field SD) and `rho_grid` (mixing weight).
 
   - **icar**: `n_spatial_units`, `adj_row_ptr`, `adj_col_idx`,
-    `n_neighbors`; optional `sigma_grid` (default 5 log-spaced values in
-    `[0.1, 3]`).
+    `n_neighbors`; optional `tau_grid` (precision), or `sigma_grid` on a
+    copy block (donor amplitude).
 
-  - **car_proper**: same as icar plus `rho_car_grid` (default
-    `c(0.5, 0.8, 0.95, 0.99)`).
+  - **car_proper**: same as icar plus `rho_grid` / `rho_car_grid`
+    (correlation). Within a block list each block also carries its
+    per-arm observation map (`spatial_idx`, a list of `n_arms` integer
+    vectors). A non-copy block's grid fields are paired cells (the i-th
+    entries of each form one cell); a copy block's are axes the driver
+    crosses.
 
-  `sigma_grid`'s default is a starting axis, not a hard ceiling: when
-  the fitted field-SD posterior mode rails the top node (the axis's own
-  marginal is maximal there, or the whole grid collapsed onto it:
+  An unwrapped single block reads its fields in the field-SD spelling:
+  `sigma_grid` is the field SD and is crossed with `rho_grid` (bym2) or
+  `rho_car_grid` (car_proper). It is translated once into the block it
+  spells – a non-copy icar / car_proper SD to the precision
+  `tau_grid = 1 / sigma_grid^2`, crossed axes to paired cells – so the
+  fit integrates the same nodes and reports them as `b1.tau` (or
+  `b1.sigma`).
+
+  A default axis is a starting axis, not a hard ceiling: when the fitted
+  posterior mode rails an end node (the axis's own marginal is maximal
+  there, or the whole grid collapsed onto it:
   `pareto_k_regime = "collapsed_edge"`, see below), the driver finds the
   outer posterior mode – a damped Newton search over every outer axis,
   started at the grid's heaviest cell and read through full inner
@@ -153,15 +157,15 @@ tulpa_nested_laplace_joint(
   placement was laid around is on the fit as `outer_mode_u` /
   `outer_mode_cov_u` (in each axis's `outer_mode_axis_tags` coordinate),
   with `outer_mode_status`, `outer_mode_rounds` and `outer_mode_evals`.
-  A `sigma_grid` the caller PINNED always wins: auto-recenter engages
-  when the field is left `NULL`, when it is marked with
+  A grid the caller PINNED always wins: auto-recenter engages when the
+  field is left `NULL`, when it is marked with
   [`auto_grid()`](https://gillescolling.com/tulpa/reference/auto_grid.md)
   (how a wrapper package declares an axis it defaulted rather than one
   the user chose), or when its nodes are exactly the engine's own
   default axis. Declines gracefully (keeps the fixed-grid fit) when
-  another axis in the same grid has unguessable support (car_proper's
-  `rho_car`); whichever way it declines, `outer_grid_recenter_declined`
-  says which (see below).
+  another axis in the same grid has unguessable support (a multi-output
+  HSGP's cross-output `rho`); whichever way it declines,
+  `outer_grid_recenter_declined` says which (see below).
 
   On the list-of-blocks path an `icar`, `bym2`, `car_proper` or `nngp`
   block may carry `projector` in place of `spatial_idx`: a list of
@@ -265,6 +269,15 @@ tulpa_nested_laplace_joint(
     integrated as given, and is refined by added levels only when it is
     a tensor in the log-Cholesky columns.
 
+  - `logchol_prior` – optional hyperprior of the block: a
+    `function(theta)` returning the joint log density of \\\Sigma\\ at
+    one vector of the block's log-Cholesky coordinates, in the
+    `logchol_grid` column order and on those coordinates (so it includes
+    the Jacobian from whatever scale it was stated on, as
+    [`re_cov_pc_lkj_prior()`](https://gillescolling.com/tulpa/reference/re_cov_pc_lkj_prior.md)
+    does). It replaces the default PC + LKJ density, and is kept under
+    `hyperprior = "flat"`.
+
   - `field_beta_offset` (`mcar`, optional) – integer `n_fields`: the
     0-based fixed-effect column field `a`'s level is aliased with (`0`,
     the intercept, for an all-ones field), `-1` for none.
@@ -279,11 +292,10 @@ tulpa_nested_laplace_joint(
   and summarized over the cell weights, in the hyperparameter table of
   [`summary()`](https://rdrr.io/r/base/summary.html).
 
-  A block type the single-block path does not list above (`iid`, `mcar`,
-  `miid`, `lf`, `hsgp`, ...) is read on the list-of-blocks path only, so
-  a single such block is passed as a one-block list,
+  Any other block type (`iid`, `mcar`, `miid`, `lf`, `hsgp`, ...) is
+  passed in a list, a single one as a one-block list,
   `prior = list(list(type = "iid", n_units = , obs_idx = ))`; passed
-  unwrapped it is read as a single-block prior and refused.
+  unwrapped it is refused.
 
   An empty `prior = list()` is a list of zero blocks: the model carries
   no latent field, each arm's predictor is its fixed effects, and the
@@ -292,18 +304,16 @@ tulpa_nested_laplace_joint(
 
 - copy:
 
-  Multi-block copy specification (multi-block `prior` only). For a
-  single-block fit there is no `copy` argument: declare the copy
-  coefficient on the arm via
-  `responses[[X]]$field_coef = list(name = "alpha", grid = G)`. On the
-  multi-block path `copy` is an unnamed list of specs –
+  Copy specification for a list-of-blocks `prior`: one spec
+  `list(arm, block, alpha_grid)` or an unnamed list of specs –
   `list(list(arm, block, alpha_grid),...)` – coupling N distinct shared
   latent fields, each onto its own arm with its own \\\alpha\\ axis,
   integrated over the product outer grid. Each spec must name a distinct
-  block.
+  block. With an unwrapped single-block `prior` the copy is declared on
+  the arm instead (`field_coef`, see `responses`).
 
   The \\\alpha\\ axis takes EITHER `alpha_grid`, which states its nodes,
-  OR `alpha_n` (`field_coef$n` on the single-block path), which re-reads
+  OR `alpha_n` (`field_coef$n` on an unwrapped prior), which re-reads
   the engine's own axis at a higher RESOLUTION – more nodes between the
   same bounds, keeping the atom at 0 that gives the "no copy" base model
   posterior mass. They are different requests and supplying both is an
@@ -314,9 +324,8 @@ tulpa_nested_laplace_joint(
   `car_proper` / `rw1` / `rw2` / `ar1` / `iid`; blocks with their own
   per-arm scaling (`lf`, `hsgp_mo`) or a precomputed precision (`tgmrf`)
   do not take a copy. A copy block's own `sigma_grid` (the donor field
-  amplitude, same default ceiling as the single-block `prior$sigma_grid`
-  above) auto-recenters on `collapsed_edge` the same way, one block per
-  attempt.
+  amplitude) auto-recenters on `collapsed_edge` the same way, one block
+  per attempt.
 
 - phi_grid:
 
@@ -406,7 +415,9 @@ tulpa_nested_laplace_joint(
     regularized posterior. When the data identifies the parameter (e.g.
     `n_pos >= ~200`) the prior is essentially harmless – the lever is
     tail-shrinkage at small `n_pos`. `prior_alpha` only applies when
-    `copy` is active; `prior_sigma` applies on any `sigma`-named axis.
+    `copy` is active; `prior_sigma` applies on every block's field-scale
+    axis, a field SD `b<k>.sigma` or a precision `b<k>.tau`, carried to
+    the precision by the change of variables `tau = sigma^-2`.
 
   WHICH AXES ONE SPEC REACHES. A list-of-blocks `prior` can carry the
   same axis on several blocks at once – two copied fields carry
@@ -425,18 +436,21 @@ tulpa_nested_laplace_joint(
 
   A block the list does not name carries no prior on that axis. An entry
   naming a block that carries no such axis is an error, and the message
-  names the blocks that do. The per-block shape is a multi-block one: on
-  a single-block `prior`, where the axis is unique, pass the spec
-  itself. A fit reports what it applied in `hyperprior_axes`: one record
-  per role with the scope the caller stated it at (`"every_block"` /
-  `"per_block"`), the block indices reached, and the grid columns those
-  are.
+  names the blocks that do; an unwrapped single-block `prior` is
+  block 1. A fit reports what it applied in `hyperprior_axes`: one
+  record per role with the scope the caller stated it at
+  (`"every_block"` / `"per_block"`), the block indices reached, and the
+  grid columns those are.
 
   `prior_sigma` also interacts with the auto-recenter above: its second
   attempt engages the engine's own weakly-informative PC(U = 3, alpha =
-  0.01) prior, and a `prior_sigma` the caller PINNED suppresses that
-  (the caller's prior stands). Pinning is decided by provenance, not
-  presence: a spec marked with
+  0.01) prior on the copy block whose field SD it re-placed, and a
+  `prior_sigma` the caller PINNED on that block suppresses it (the
+  caller's prior stands), whether it was stated here or as the block's
+  own `prior_sigma` anchor. Every other block keeps its own density: a
+  prior stated on another block neither pins the escalation nor is
+  replaced by it. Pinning is decided by provenance, not presence: a spec
+  marked with
   [`auto_grid()`](https://gillescolling.com/tulpa/reference/auto_grid.md),
   or one equal by value to the engine's own default, is a default and
   does not suppress the escalation. When it does, the fit carries
@@ -487,9 +501,13 @@ tulpa_nested_laplace_joint(
   Character scalar naming a per-cell coupled likelihood registered
   against tulpa's process-global registry (see
   `src/cell_coupling_registry.h`). Defaults to `"separable"`, the arm-
-  separable per-obs sum every existing joint fit uses. Consumer packages
-  (e.g. tulpaObs) compile a `tulpa::CellCouplingSpec` subclass in their
-  own `src/` and register it from `R_init_<pkg>` via the
+  separable per-obs sum every existing joint fit uses. `"zero_inflated"`
+  is built in: arm 1 carries a discrete count response and arm 2 the
+  logit of its structural-zero probability, both `coupled = TRUE` with
+  one cell per row, and each cell reads the zero-inflated mixture of arm
+  1's family (how `tulpa(ziformula =)` reaches this door). Consumer
+  packages (e.g. tulpaObs) compile a `tulpa::CellCouplingSpec` subclass
+  in their own `src/` and register it from `R_init_<pkg>` via the
   `tulpa_register_cell_coupling` C callable; the R driver validates the
   name against the registry and the inner Newton routes the per-cell
   contribution through `evaluate_cell()` when the spec couples at least
@@ -606,15 +624,10 @@ tulpa_nested_laplace_joint(
     the solves it avoids. Must be a single integer `>= 1`.
 
   - `fitted_var` (`TRUE`) – also fill `fitted_eta_var`, the per-cell,
-    per-observation predictive variance of the linear predictor. It is
-    the WITHIN-cell spread a grid-mixture replicate is drawn with
-    ([`posterior_predict()`](https://gillescolling.com/tulpa/reference/posterior_predict.md));
-    the per-cell predictor `fitted_eta` itself is stored either way.
-    Computed by a per-cell solve sweep on top of the inner Newton, so a
-    fit that will not be predicted from can decline it; the replicates
-    of a fit run without it then carry the across-cell spread only. Read
-    on a single-arm fit, which is the one that carries a single linear
-    predictor to report.
+    per-observation variance of the linear predictor on a single arm.
+    Computing it requires an extra solve sweep. The fit keeps
+    `fitted_eta` either way. Joint predictive draws use the latent
+    precision independently of this setting.
 
   - `x_init` (`NULL`) – warm-start for the first grid point's inner
     solve.
@@ -627,9 +640,9 @@ tulpa_nested_laplace_joint(
     random intercepts, else `FALSE`) – also return the per-grid joint
     precision Q (lower triangle, CSC) as `Q_csc_p_per_grid`,
     `Q_csc_i_per_grid`, `Q_csc_x_per_grid`, `Q_csc_n`.
-    [`predict()`](https://rdrr.io/r/stats/predict.html) reads it for the
-    uncertainty of a new row's linear predictor, and callers can compute
-    INLA-style total-variance posterior moments
+    [`stats::predict()`](https://rdrr.io/r/stats/predict.html) reads it
+    for the uncertainty of a new row's linear predictor, and callers can
+    compute INLA-style total-variance posterior moments
     (`Var-of-means + Mean-of-Var`) on inner latent coordinates such as
     fixed-effect betas. `FALSE` keeps the fit smaller and leaves
     predict() the point prediction only (or the fixed-effect and
@@ -658,10 +671,9 @@ tulpa_nested_laplace_joint(
     catching both boundary pile-up and integrand truncation; `0.02` is
     ~4 log units of decay. `adaptive_grid_max_passes` caps the passes
     (one usually suffices). Fixes posterior CI under-coverage when truth
-    sits near a grid edge. Both the single-block and the multi-block
-    driver run the passes on a tensor grid; a CCD design, the adaptive
-    lattice and a locally CCD-refined grid keep the nodes they were laid
-    on.
+    sits near a grid edge. The passes run on a tensor grid; a CCD
+    design, the adaptive lattice and a locally CCD-refined grid keep the
+    nodes they were laid on.
 
     How far a given axis may be moved depends on where its nodes came
     from. An axis whose nodes the CALLER wrote down – a block's
@@ -713,42 +725,55 @@ tulpa_nested_laplace_joint(
 
   - `integration` (`"auto"`) – outer-grid node layout for a multi-block
     prior. A central composite design (CCD) integrates the
-    hyperparameter posterior on `1 + 2d + 2^d` nodes oriented by the
-    Cholesky of the posterior covariance at the joint hyperparameter
-    mode – far fewer inner solves than the `d`-dimensional tensor
-    product (`25` vs `81` at `d = 4`). `"auto"` (the default) keeps the
-    tensor grid – placed from the outer mode and refined by the passes
-    that add levels – at `<= 3` transformable axes, and at `>= 4` while
-    the declared tensor stays within 2048 cells; past that, where the
-    tensor product's `k^d` blow-up bites, it uses the CCD. On a
-    four-axis BYM2-copy + IID fit the CCD read the BYM2 mixing weight's
-    97.5\\ tensor within 8\\ product. `"grid_adaptive"` is the
-    low-dimensional companion to the CCD: it seeds a coarse subsample of
-    the SAME tensor lattice (latent block axes and phi axes together),
-    floods outward from the posterior mode on the fine lattice, and
-    evaluates only the cells within a log-density cutoff of the peak – a
-    strict, uniform-weight subset of the dense tensor, so its posterior
-    matches the dense grid to that cutoff at fewer inner solves when the
-    hyperparameter posterior concentrates (a sharply-identified field SD
-    / precision). It declines back to the dense tensor on a diffuse
-    posterior (kept region would rival the tensor) or a degenerate
-    lattice, so it never costs accuracy; tune it with
-    `adaptive_grid_cutoff` / `adaptive_grid_stride` /
-    `adaptive_grid_max_frac`. The CCD auto-falls back to the tensor grid
-    for an axis whose support is not safely transformable (a CAR_proper
-    `rho_car` or a non-BYM2 `rho`), or a flat / ridged / degenerate
-    outer mode-find or Hessian; an active `phi_grid` rides as a tensor
-    axis crossed on top of the CCD. Single-block joint priors always use
-    the tensor grid. The CCD mode-find runs cheap warm-started inner
-    solves and does not write to the checkpoint file. Under
-    `verbose = TRUE` the engaged integrator is announced in one line at
-    selection time (e.g.
+    hyperparameter posterior on a centre, axial points and factorial
+    points oriented by the posterior covariance at the joint
+    hyperparameter mode. Higher dimensions use a fractional factorial
+    design (see
+    [`ccd_grid()`](https://gillescolling.com/tulpa/reference/ccd_grid.md)).
+    `"auto"` (the default) keeps the tensor grid – placed from the outer
+    mode and refined by the passes that add levels – at `<= 3`
+    transformable axes, and at `>= 4` while the declared tensor stays
+    within 2048 cells; past that, where the tensor product's `k^d`
+    blow-up bites, it uses the CCD. On a four-axis BYM2-copy + IID fit
+    the CCD read the BYM2 mixing weight's 97.5\\ tensor within 8\\
+    product. The planner estimates storage from the axis lengths, row
+    count and latent dimension before crossing blocks. For oversized
+    grids with at least three axes it uses a CCD. When curvature cannot
+    orient this design, its axial pairs span the declared ranges.
+    `"grid_adaptive"` is the low-dimensional companion to the CCD: it
+    seeds a coarse subsample of the SAME tensor lattice (latent block
+    axes and phi axes together), floods outward from the posterior mode
+    on the fine lattice, and evaluates only the cells within a
+    log-density cutoff of the peak – a strict, uniform-weight subset of
+    the dense tensor, so its posterior matches the dense grid to that
+    cutoff at fewer inner solves when the hyperparameter posterior
+    concentrates (a sharply-identified field SD / precision). It
+    declines back to the dense tensor on a diffuse posterior (kept
+    region would rival the tensor) or a degenerate lattice, so it never
+    costs accuracy; tune it with `adaptive_grid_cutoff` /
+    `adaptive_grid_stride` / `adaptive_grid_max_frac`. The CCD
+    auto-falls back to the tensor grid for an axis whose support is not
+    safely transformable (a multi-output HSGP's cross-output `rho`), or
+    a flat / ridged / degenerate outer mode-find or Hessian; an active
+    `phi_grid` rides as a tensor axis crossed on top of the CCD. A
+    single covariance block can also use a CCD. The CCD mode-find runs
+    cheap warm-started inner solves and does not write to the checkpoint
+    file. Under `verbose = TRUE` the engaged integrator is announced in
+    one line at selection time (e.g.
     `outer integration: CCD (4 latent axes, 25 nodes)` or
     `tensor grid (72 cells)`, or `CCD declined -> tensor grid`), so the
     auto switch to the CCD is never silent. The resolved integrator is
     also returned on the joint result as `$integration`, alongside
     `$integration_requested` and `$integration_declined` (see Value), so
     a fallback is on the fit itself and not only in a verbose message.
+    `"qmc"`, `"user"` and `"aghq"` integrate a multi-block prior without
+    `copy` or a `phi_grid` axis on an outer design, as in
+    [`tulpa_nested_laplace()`](https://gillescolling.com/tulpa/reference/tulpa_nested_laplace.md)
+    (see its `integration`, `qmc_nodes`, `qmc_tol`, `outer_design` and
+    `quad_*` entries): the grid is placed as a tensor first, and the
+    design is laid over the placed grid. Supplying `outer_design`
+    selects `"user"`. `k_quality = "ok"` or `"good"`, which refines a
+    tensor grid, is refused with a design.
 
   - `ccd_budget` (`1`) – ceiling on what PLACING a CCD may spend, as a
     multiple of the tensor grid the design replaces. Every mode-find
@@ -905,15 +930,15 @@ tulpa_nested_laplace_joint(
     to hold the fraction and get a strictly sharper estimate of the same
     number; the `k_quality` escalation's draw rung does exactly that.
     The draws are RNG-restored so the fit's modes / draws are unchanged.
-    A fit carrying an axis whose support is not safely known
-    (CAR_proper's `rho_car`) declines to the quadrature-ESS fallback
+    A fit carrying an axis whose support is not safely known (an hsgp_mo
+    cross-output `rho`) declines to the quadrature-ESS fallback
     (`pareto_k = NA`). `FALSE` skips the diagnostic. `"by_arm"`
     additionally computes a k-hat restricted to each arm's
     hyperparameter axes (the other arms held at their posterior mean),
     reported in `pareto_k_by_arm`, to localise which arm drives a
     tail-heavy joint k; the joint k itself is unchanged. Per-arm k is
-    defined for the multi-block layout with two or more arms and
-    declines for the single-block shared-field layout.
+    defined with two or more arms and declines when fewer than two arms
+    carry an axis.
 
   - `k_threads` (`NULL`) – outer-thread width for the diagnostic's
     importance batch. The `k_samples` re-solves are independent and run
@@ -967,7 +992,7 @@ tulpa_nested_laplace_joint(
     extra Newton solve via the same `kernel_fn` the outer diagnostic
     reuses, scoring every arm's fixed-effects coefficients by default
     (pass `skew_idx`, 1-based indices in the joint
-    `[arm1_beta | arm1_re | arm2_beta | ... | blocks]` latent layout –
+    `[all arm betas | all arm random effects | blocks]` latent layout –
     see `$arm_layout` – to probe additional indices). This is the
     complementary layer to `diagnose_k`: that scores the outer
     hyperparameter-grid integration around a FIXED inner Laplace, this
@@ -983,9 +1008,7 @@ tulpa_nested_laplace_joint(
     was simply switched off – while `$inner_skew_arms_declined` names
     the arms with no oracle, including on a partially scored fit. See
     [`diagnostics()`](https://gillescolling.com/tulpa/reference/diagnostics.md)
-    for the combined verdict. Wired for both the single-block backends
-    (icar/bym2/car_proper) and the multi-block path (a per-group RE, a
-    trend field, or an arm-specific field block).
+    for the combined verdict.
 
   - `within_cell` (`"log_quadratic"`) – the WITHIN-CELL construction the
     reported per-axis hyperparameter intervals are read with. The outer
@@ -1014,23 +1037,34 @@ tulpa_nested_laplace_joint(
     weights are untouched.
 
   - `skew_correct` (`TRUE`) – consume the inner-Laplace expansion
-    instead of only grading it: report Cornish-Fisher marginal quantiles
-    at each coefficient's own `gamma_3`, about the centre
-    `gamma_1 + gamma_3 / 2`, from
+    instead of only grading it: report each admitted coefficient at its
+    posterior mean and its Cornish-Fisher marginal quantiles at its own
+    `gamma_3`, from [`coef()`](https://rdrr.io/r/stats/coef.html) /
     [`summary()`](https://rdrr.io/r/base/summary.html) /
-    [`confint()`](https://rdrr.io/r/stats/confint.html) wherever the
-    combined inner band (`gamma_3` and the inner importance k-hat) says
-    the leading-order expansion is in its regime, and the Gaussian
-    quantiles everywhere else. It is post-processing on the reported
-    quantiles: draws, modes and weights are untouched, so a fit run with
-    it off is bit for bit the fit it was before. The band that bounded
-    the relocation itself (`centre_unreliable`) is off (`Inf`): every
-    finite cutoff was measured to decline the coefficients the
-    correction helps most. `$skew_correction` records the
-    per-coefficient `gamma_3`, `gamma_1` and the centre they form, the
-    band, the k-hat, the combined band, the eligibility and the reason
-    behind it; the `skew_applied` attribute on
-    [`summary()`](https://rdrr.io/r/base/summary.html) /
+    [`confint()`](https://rdrr.io/r/stats/confint.html) and the
+    fixed-effect draws, wherever the combined inner band (`gamma_3` and
+    the inner importance k-hat) says the leading-order expansion is in
+    its regime, and the mode mixture with its quantiles everywhere else.
+    The mean is the mixture over outer cells of each cell's
+    leading-order posterior mean, mode + (1/2) Sigma A' (l”' \* s) (the
+    centre `gamma_1 + gamma_3 / 2` in posterior SDs, the shift
+    [`tulpa_re_cov_nested()`](https://gillescolling.com/tulpa/reference/tulpa_re_cov_nested.md)
+    centres its nodes with), formed in each cell's own solve;
+    `$grid_mean_shift` holds each weighted cell's shift for the whole
+    latent vector and `$grid_mean_shift_declined` why none was formed.
+    The latent draws
+    ([`tulpa_posterior_draws()`](https://gillescolling.com/tulpa/reference/tulpa_posterior_draws.md)),
+    the random effects
+    ([`ranef()`](https://gillescolling.com/tulpa/reference/ranef.md))
+    and the predictions centre each cell at the same shifted mode. Modes
+    and weights are untouched, so a fit run with it off reports the mode
+    mixture it reported before. The band that bounded the relocation
+    itself (`centre_unreliable`) is off (`Inf`): every finite cutoff was
+    measured to decline the coefficients the correction helps most.
+    `$skew_correction` records the per-coefficient `gamma_3`, `gamma_1`
+    and the centre they form, the band, the k-hat, the combined band,
+    the eligibility and the reason behind it; the `skew_applied`
+    attribute on [`summary()`](https://rdrr.io/r/base/summary.html) /
     [`confint()`](https://rdrr.io/r/stats/confint.html) records what was
     actually used at the requested level. A FULLY COUPLED fit declines
     it: the location term's contraction against a covariance block is
@@ -1040,6 +1074,20 @@ tulpa_nested_laplace_joint(
     coefficient keeps the grid-mixture read. See
     [`tulpa_nested_laplace()`](https://gillescolling.com/tulpa/reference/tulpa_nested_laplace.md)
     for the measurement behind the default.
+
+  - `n_quad` (`1`) – the inner marginal. `1` is the Laplace
+    approximation at the joint mode. Above 1, for a single arm whose
+    latent blocks are random effects (`iid`, `miid`) over one grouping
+    factor, each group's random effects are integrated by `n_quad`-point
+    adaptive Gauss-Hermite quadrature and the fixed effects by a Laplace
+    step over the result, the inner marginal of
+    [`tulpa_re_aghq()`](https://gillescolling.com/tulpa/reference/tulpa_re_aghq.md)
+    and of `tulpa_re_cov_nested(n_quad = )`. It reduces the
+    small-cluster variance attenuation of binary and low-count data. The
+    groups are integrated out, so such a fit keeps no latent precision,
+    runs no cheap-pass screen, skew probe or skew correction, refuses
+    `subspace_debias` / `cila`, and reports `ranef_unavailable` in place
+    of per-group effects.
 
   - `subspace_debias` (`FALSE`) – the same `method = "fast"` or
     `method = "exact"` composition and controls as
@@ -1081,11 +1129,14 @@ tulpa_nested_laplace_joint(
 
   - `auto_recenter` (`TRUE`) – re-centre a default outer grid axis on
     its posterior mode and refit when the fit rails against a boundary
-    node. `FALSE` integrates over the grid exactly as given, whatever it
-    is, and records
-    `outer_grid_recenter_declined = "auto_recenter_disabled"`. The joint
-    FIELD rescues trigger on the whole grid's collapsed-edge regime
-    rather than on a per-axis rail, so the per-axis policy names
+    node. `FALSE` places no axis, whatever its grid is, and records
+    `outer_grid_recenter_declined = "auto_recenter_disabled"`. It
+    governs placement only: the refinement passes still add levels to
+    each axis as `axis_refine` allows, and the at-mode pass can add them
+    beyond the declared span; `axis_refine = "none"` together with
+    `FALSE` integrates the grid exactly as given. The joint FIELD
+    rescues trigger on the whole grid's collapsed-edge regime rather
+    than on a per-axis rail, so the per-axis policy names
     [`tulpa_nested_laplace()`](https://gillescolling.com/tulpa/reference/tulpa_nested_laplace.md)
     takes (`"rail"`, `"resolve"`, `"always"`) are refused here with an
     error rather than accepted and ignored. A per-arm dispersion axis
@@ -1137,8 +1188,8 @@ tulpa_nested_laplace_joint(
     solves, so it includes an active `phi_grid`: 2500 latent cells
     crossed with 4 dispersion values are 10000 cells. It bounds the
     dense tensor, including the one a declined `"grid_adaptive"` falls
-    back to. Unset, a tensor of any size is solved, and one past 2048
-    cells is announced with a warning first.
+    back to. The storage planner also applies when this ceiling is
+    unset.
 
   - `checkpoint` (`NULL`) – grid-cell checkpoint/resume. Set
     `list(path = "fit.ckpt", resume = TRUE)` to make a killed or
@@ -1160,15 +1211,15 @@ A list of class
 `c("tulpa_nested_laplace_joint", "tulpa_nested_laplace", "list")` with:
 
 - `theta_grid`, `theta_names` – outer-grid hyperparameter values
-  (includes the `alpha` axis when `copy` is set).
+  (includes a copy block's `b<k>.alpha` axis when `copy` is set).
 
 - `log_marginal`, `weights` – per-grid-point log-marginal and
   integration weights (sum to 1).
 
 - `theta_mean`, `theta_sd` – posterior moments per hyperparameter,
-  including `alpha` when `copy` is set. Divergent range and precision
-  moments are `Inf`; `moment_existence` records the prior tail,
-  likelihood boundary decay and the reason. `theta_log_mean` and
+  including `b<k>.alpha` when `copy` is set. Divergent range and
+  precision moments are `Inf`; `moment_existence` records the prior
+  tail, likelihood boundary decay and the reason. `theta_log_mean` and
   `theta_log_sd` retain finite log-range moments.
 
 - `theta_median`, `theta_ci_lo`, `theta_ci_hi` – weighted-quantile
@@ -1192,10 +1243,8 @@ A list of class
   single-arm fit, which is the one that has a single linear predictor to
   report; a cell that was pruned or whose block preparation failed reads
   `NA`. `fitted_eta_var` is its per-cell within-cell variance, present
-  under `control$fitted_var` (the default). Together these are the
-  per-cell Gaussian
-  [`posterior_predict()`](https://gillescolling.com/tulpa/reference/posterior_predict.md)
-  draws a replicate from.
+  under `control$fitted_var` (the default). These marginal variances
+  describe each row separately.
 
 - `n_iter` – inner Newton iterations per grid point.
 
@@ -1222,12 +1271,13 @@ A list of class
 - `pareto_k_declined` – when `pareto_k` is `NA`, WHY: `"not_requested"`
   (`control$diagnose_k = FALSE`; nothing is wrong),
   `"unguessable_axis: <axis>"` (a support the engine will not guess,
-  e.g. car_proper's `rho_car` – a PERMANENT limitation of that family,
-  so read the quadrature ESS instead), `"draws_too_few"`,
-  `"grid_too_small"`, `"no_varying_axis"`, `"degenerate_proposal"` (the
-  outer mode curvature came back non-finite – a signal about the fit),
-  `"not_applicable"`, or `"internal_inconsistency"` (an engine bug worth
-  reporting). `NA` on a fit whose \\\hat{k}\\ WAS computed.
+  e.g. a multi-output HSGP's cross-output `rho` – a PERMANENT limitation
+  of that family, so read the quadrature ESS instead),
+  `"draws_too_few"`, `"grid_too_small"`, `"no_varying_axis"`,
+  `"degenerate_proposal"` (the outer mode curvature came back non-finite
+  – a signal about the fit), `"not_applicable"`, or
+  `"internal_inconsistency"` (an engine bug worth reporting). `NA` on a
+  fit whose \\\hat{k}\\ WAS computed.
 
 - `pareto_k_proposal_source` – how the outer importance proposal the
   \\\hat{k}\\ scores was built: `"mode_hessian"` from the Laplace
@@ -1268,19 +1318,20 @@ A list of class
   mode refinement ran under: `"none"` / `"densify"` / `"extend"`) and
   `n_nodes` (initial and final continuum node counts).
 
-- `outer_grid_placement` – `"fixed"` (the default `sigma_grid` axis was
-  used as-is) or `"auto_recentered"` when a railed `sigma` axis
-  triggered the mode-Hessian recenter-and-refit (see the `prior`
-  argument above). `outer_grid_recenter_attempts` (integer) and
-  `outer_grid_prior_added` (logical: whether the light default PC(U=3,
-  alpha=0.01) sigma prior was applied) are set alongside it, plus
+- `outer_grid_placement` – `"fixed"` (the default axes were used as-is)
+  or `"auto_recentered"` when a railed or unresolved axis triggered the
+  mode-Hessian recenter-and-refit (see the `prior` argument above).
+  `outer_grid_recenter_attempts` (integer) and `outer_grid_prior_added`
+  (logical: whether the light default PC(U=3, alpha=0.01) sigma prior
+  was applied) are set alongside it, plus
   `outer_grid_prior_declined = "prior_pinned"` when a second attempt ran
-  but the caller's pinned `prior_sigma` held that prior back.
+  but a pinned `prior_sigma`, at the door or on a block, held that prior
+  back.
 
 - `outer_grid_recenter_declined` – on a `"fixed"` placement, why the
   recenter did not run: `"grid_not_collapsed"` (the grid already
   brackets the mode – the common case, no refit needed), `"axis_pinned"`
-  (the caller pinned `sigma_grid`; mark it with
+  (the caller pinned the axis's grid; mark it with
   [`auto_grid()`](https://gillescolling.com/tulpa/reference/auto_grid.md)
   if it is a default rather than a choice), `"default_axis_pinned"` (a
   wrapper package declared the nodes with `auto_grid(place = FALSE)` and
@@ -1299,12 +1350,12 @@ A list of class
   and is written only while the fit is unplaced, so on a fit where one
   axis moved and another did not it says `auto_recentered` and nothing
   about the axis that stayed – which is the axis `grid_coarsest_axis`
-  then names. Written by the field-SD passes for `sigma` (`b<k>.sigma`
-  on a copy block) and by the per-arm dispersion pass for `phi_<arm>`,
-  and carried across a later pass placing a different axis; absent on a
-  fit no pass declined an axis of. An axis a pass DID move that still
-  rails reads `"attempts_exhausted"` (or the reason its last attempt
-  could not be laid), and is the axis the railed-mode warning names.
+  then names. Written for every block axis the pass walks (`b<k>.sigma`,
+  `b<k>.tau`, ...) and for each per-arm dispersion `phi_<arm>`, and
+  carried across a later pass placing a different axis; absent on a fit
+  no pass declined an axis of. An axis a pass DID move that still rails
+  reads `"attempts_exhausted"` (or the reason its last attempt could not
+  be laid), and is the axis the railed-mode warning names.
 
 - `outer_grid_pilot` – present only when `control$recenter_pilot` ran:
   the pilot's resolution (`n_pilot`), its cell count (`cells`), the axes
@@ -1422,8 +1473,8 @@ A list of class
   `mode_gain`), and refining it can still move how much mass it competes
   for against its unrefined neighbours (`log_mass_ratio`, the
   embedded-rule local error indicator of adaptive cubature). NULL when
-  local CCD was off or declined (single-block, `< 4` axes, an active
-  `phi_grid`, or no peaked interior cell).
+  local CCD was off or declined (`< 4` axes, an active `phi_grid`, or no
+  peaked interior cell).
 
 - `integration_requested`, `integration_declined` – what `integration`
   asked for, and why the requested CCD or adaptive lattice did not run.
@@ -1433,24 +1484,26 @@ A list of class
   than inferring it. `integration_declined` is `NA_character_` when
   nothing was declined, and otherwise one of `"axis_count"` (fewer
   transformable latent axes than the requested mode's threshold),
-  `"unguessable_axis"` (a CAR_proper `rho_car` or a non-BYM2 `rho`),
-  `"degenerate_axis"` (a single-valued axis), `"modefind_ridge"` /
-  `"modefind_boundary"` / `"modefind_degenerate"` / `"modefind_failed"`,
-  `"hessian_singular"`, `"hessian_not_pd"`, `"copy_atom_components"`
-  (more copy atoms than the design splits into, see `copy_atom_mass`),
-  `"copy_atom_mass"` (a declared atom mass outside `[0, 1)`) or
-  `"placement_budget"` (placing the design would cost more inner solves
-  than integrating the tensor grid it replaces; see the `ccd_budget`
-  control knob). Under `integration = "grid_adaptive"` it is one of
-  `"adaptive_small_grid"` (fewer outer cells than
-  `adaptive_grid_min_cells`), `"adaptive_degenerate_lattice"`,
-  `"adaptive_seed_failed"` (no finite marginal in the coarse seed),
-  `"adaptive_diffuse_seed"` / `"adaptive_flood_cap"` /
-  `"adaptive_kept_cap"` (the posterior mass spreads over more than
-  `adaptive_grid_max_frac` of the dense grid, read at the seed, during
-  the flood, or on the closed kept region), or `"adaptive_error"` (the
-  flood raised an error, reported as a warning carrying its message);
-  the fit then integrates the dense tensor. Multi-block fits only.
+  `"axis_scale"` (a large design uses the declared axis ranges for
+  scaling), `"unguessable_axis"` (a multi-output HSGP's cross-output
+  `rho`), `"degenerate_axis"` (a single-valued axis), `"modefind_ridge"`
+  / `"modefind_boundary"` / `"modefind_degenerate"` /
+  `"modefind_failed"`, `"hessian_singular"`, `"hessian_not_pd"`,
+  `"copy_atom_components"` (more copy atoms than the design splits into,
+  see `copy_atom_mass`), `"copy_atom_mass"` (a declared atom mass
+  outside `[0, 1)`) or `"placement_budget"` (placing the design would
+  cost more inner solves than integrating the tensor grid it replaces;
+  see the `ccd_budget` control knob). Under
+  `integration = "grid_adaptive"` it is one of `"adaptive_small_grid"`
+  (fewer outer cells than `adaptive_grid_min_cells`),
+  `"adaptive_degenerate_lattice"`, `"adaptive_seed_failed"` (no finite
+  marginal in the coarse seed), `"adaptive_diffuse_seed"` /
+  `"adaptive_flood_cap"` / `"adaptive_kept_cap"` (the posterior mass
+  spreads over more than `adaptive_grid_max_frac` of the dense grid,
+  read at the seed, during the flood, or on the closed kept region), or
+  `"adaptive_error"` (the flood raised an error, reported as a warning
+  carrying its message); the fit then integrates the dense tensor.
+  Multi-block fits only.
 
 - `ccd_modefind_evals`, `ccd_modefind_budget`, `ccd_modefind_rounds`,
   `ccd_modefind_seconds` – what PLACING the CCD cost: inner Newton
@@ -1595,32 +1648,35 @@ A list of class
   [`diagnostics()`](https://gillescolling.com/tulpa/reference/diagnostics.md).
   Past the screen's mass gate the fit warns.
 
-## (sigma, alpha) parameterization
+## Copy blocks, (sigma, alpha) parameterization
 
-Each arm's linear predictor reads \$\$\eta\_{arm} = X\_{arm}
-\beta\_{arm} + \sigma\_{arm} \cdot z_s,\$\$ where \\z_s\\ is a
-unit-precision latent (ICAR(tau=1) for ICAR/BYM2, or the BYM2 mix;
-CAR_proper uses the structure of \\D - \rho\_{car} W\\). All arms share
-the donor amplitude \\\sigma\\ from the outer-grid `sigma_grid` axis.
-The copy arm's amplitude is \\\sigma\_{arm} = \alpha \cdot \sigma\\,
-where \\\alpha\\ is a direct outer-grid axis taken from
-`copy$alpha_grid`. The Cartesian product is over
-`(sigma, [rho/rho_car,] alpha[, phi])`. Direct \\\alpha\\ as an
-outer-grid axis (rather than a post-hoc ratio \\\alpha = \sigma\_{pos} /
+A copy block couples one field into a second arm. Each arm's linear
+predictor reads \$\$\eta\_{arm} = X\_{arm} \beta\_{arm} + \sigma\_{arm}
+\cdot z_s,\$\$ where \\z_s\\ is a unit-precision latent (ICAR(tau=1) for
+ICAR/BYM2, or the BYM2 mix; CAR_proper uses the structure of \\D -
+\rho\_{car} W\\). The donor arm carries the block's amplitude \\\sigma\\
+from its `sigma_grid` axis (`b<k>.sigma`), the copy arm \\\sigma\_{arm}
+= \alpha \cdot \sigma\\, where \\\alpha\\ is a direct outer-grid axis
+(`b<k>.alpha`) taken from `copy$alpha_grid`. The block's grid crosses
+`(sigma, alpha [, rho / rho_car])`. Direct \\\alpha\\ as an outer-grid
+axis (rather than a post-hoc ratio \\\alpha = \sigma\_{pos} /
 \sigma\_{occ}\\) avoids plug-in bias on the weakly-identified ratio at
 small `n_pos` and lets a regularizing hyperprior land on \\\alpha\\
-directly.
+directly. A non-copy block keeps its own parameterization: an `icar`
+field on its precision `b<k>.tau`, a `car_proper` field on
+`(b<k>.tau, b<k>.rho)`, a `bym2` field on `(b<k>.sigma, b<k>.rho)`.
 
 ## Computation device
 
-`control$device` is `"auto"`, `"cpu"`, or `"cuda"`. The default `"auto"`
-uses CUDA for registered operations above their measured size crossover.
-Operations with no measured crossover run on CPU. `"cuda"` requests CUDA
-for each registered operation and errors with the reason from
-[`gpu_info()`](https://gillescolling.com/tulpa/reference/gpu_info.md)
-when its device or library is unavailable. Host inference stages run on
-CPU. The fit's `device$stages` table records CPU and CUDA call counts
-per stage; [`print()`](https://rdrr.io/r/base/print.html) and
+`control$device` is `"auto"`, `"cpu"`, or `"cuda"`. CUDA routes are
+provided by the tulpaGPU package (<https://gcol33.r-universe.dev>),
+loaded when a fit asks for `"auto"` or `"cuda"`. The default `"auto"`
+uses CUDA for registered operations above their measured size crossover
+when tulpaGPU is installed, and the CPU otherwise. `"cuda"` requests
+CUDA for each registered operation and errors with the reason when
+tulpaGPU, its device, or a library is unavailable. Host inference stages
+run on CPU. The fit's `device$stages` table records CPU and CUDA call
+counts per stage; [`print()`](https://rdrr.io/r/base/print.html) and
 [`diagnostics()`](https://gillescolling.com/tulpa/reference/diagnostics.md)
 report these stages.
 
@@ -1649,7 +1705,7 @@ mk_arm <- function(m, fam) {
   lin <- 0.2 + 0.5 * x + 0.8 * field[si]
   y <- if (fam == "binomial") rbinom(m, 1L, plogis(lin)) else lin + rnorm(m, 0, 0.5)
   list(y = as.numeric(y), n_trials = rep(1L, m), X = cbind(1, x),
-       spatial_idx = si, family = fam, phi = if (fam == "gaussian") 0.5 else 1)
+       spatial_idx = si, family = fam, phi = if (fam == "gaussian") 0.5^2 else 1)
 }
 prior <- list(type = "icar", n_spatial_units = S,
               adj_row_ptr = c(0L, cumsum(nn)), adj_col_idx = unlist(nb) - 1L,
@@ -1659,11 +1715,12 @@ fit <- tulpa_nested_laplace_joint(
   prior = prior)
 #> [nested-laplace-joint] 1/3 cells (33%) | elapsed 0s | ETA >=0s | 0.00s/cells
 #> [nested-laplace-joint] 3/3 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
-#> [outer placement] round 1/30 | 11 evals | |step| 0.181 | logpost -329.5951 | elapsed 0s | 0s/eval
-#> [outer placement] round 2/30 | 14 evals | Newton step 0.00545 sd | logpost -329.5951 | elapsed 0s | 0s/eval
-#> [outer placement] mode-find done | 14 evals | logpost -329.5951 | elapsed 0s | 0s/eval
+#> [outer placement] round 1/30 | 11 evals | |step| 0.519 | logpost -322.646 | elapsed 0s | 0s/eval
+#> [outer placement] round 2/30 | 21 evals | |step| 0.0248 | logpost -322.6439 | elapsed 0s | 0s/eval
+#> [outer placement] round 3/30 | 24 evals | Newton step 0.000202 sd | logpost -322.6439 | elapsed 0s | 0s/eval
+#> [outer placement] mode-find done | 24 evals | logpost -322.6439 | elapsed 0s | 0s/eval
 fit$theta_mean        # shared field amplitude, integrated across both arms
-#>     sigma 
-#> 0.3064632 
+#> b1.tau 
+#>    Inf 
 # }
 ```

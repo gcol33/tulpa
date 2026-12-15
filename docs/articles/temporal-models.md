@@ -257,11 +257,15 @@ formula.
 tspec <- temporal_rw1("time")
 fit <- tulpa(y ~ x, data = df, family = "binomial",
              temporal = tspec, mode = "auto")
-#> [nested-laplace] 1/9 cells (11%) | elapsed 0s | ETA >=0s | 0.00s/cells
-#> [nested-laplace] 6/6 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/9 cells (11%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 6/6 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/3 cells (33%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 3/3 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
 coef(fit)
 #> (Intercept)           x 
-#>  -0.2131420   0.8876561
+#>  -0.2169427   0.9040319
 ```
 
 The slope lands near the true $`0.9`$, and the intercept near the true
@@ -314,14 +318,14 @@ summary(fit)
 #> 
 #> Fixed effects:
 #>             estimate std.error   2.5 %   97.5 %
-#> (Intercept)  -0.2131   0.07853 -0.3701 -0.06228
-#> x             0.8877   0.08875  0.7331  1.08098
+#> (Intercept)  -0.2169   0.07855 -0.3711 -0.06318
+#> x             0.9040   0.08896  0.7326  1.08133
 #>   interval read: skew_map_cell 
 #>   interval declined: skew_correct: gamma_3 is retained at the MAP cell only, so the mixture components carry no per-cell skew to compose; the coefficients it declines keep the read they would have had 
 #> 
 #> Hyperparameters:
 #>  parameter mean  sd median ci_lo ci_hi
-#>        tau  Inf Inf  7.362 2.933 18.79
+#>     b1.tau  Inf Inf  7.362 2.933 18.79
 #> 
 #> Fixed-effect prior: normal(0, 2.5)
 #> 
@@ -336,9 +340,9 @@ bounds as a matrix.
 ``` r
 
 confint(fit)
-#>                  2.5 %      97.5 %
-#> (Intercept) -0.3701008 -0.06227846
-#> x            0.7330940  1.08097871
+#>                  2.5 %     97.5 %
+#> (Intercept) -0.3710752 -0.0631805
+#> x            0.7326225  1.0813267
 #> attr(,"skew_applied")
 #> (Intercept)           x 
 #>        TRUE        TRUE 
@@ -428,7 +432,7 @@ precision a tail of $`\tau^{-3/2}`$ and no posterior mean.
 
 summary(fit)$hyperparameters[, c("parameter", "median", "ci_lo", "ci_hi")]
 #>   parameter median    ci_lo    ci_hi
-#> 1       tau 7.3616 2.932906 18.78675
+#> 1    b1.tau 7.3616 2.932906 18.78675
 ```
 
 A larger $`\tau`$ means a stiffer walk. Here the interval excludes the
@@ -489,8 +493,8 @@ trend as fixed effects under sum-to-zero contrasts would give.
 ``` r
 
 coef(summary(fit))["(Intercept)", c("estimate", "std.error")]
-#>              estimate  std.error
-#> (Intercept) -0.213142 0.07852755
+#>               estimate  std.error
+#> (Intercept) -0.2169427 0.07854602
 ```
 
 What the intercept means does depend on the constraint. It is the level
@@ -514,8 +518,8 @@ pr <- predict(fit, newdata = nd, type = "link", se.fit = TRUE,
               include_field = FALSE)
 round(head(pr, 2), 3)
 #>      fit se.fit  lower  upper
-#> 1 -1.988  0.198 -2.377 -1.600
-#> 2 -1.916  0.191 -2.291 -1.541
+#> 1 -2.025  0.199 -2.414 -1.636
+#> 2 -1.951  0.192 -2.327 -1.575
 ```
 
 To show how the prediction *changes* with $`x`$, plot the link-scale
@@ -560,17 +564,21 @@ h      <- 0:3
 df_fc  <- rbind(df, data.frame(y = NA, x = 0, time = T_pts + h))
 fit_fc <- tulpa(y ~ x, data = df_fc, family = "binomial",
                 temporal = tspec, mode = "auto")
-#> [nested-laplace] 1/9 cells (11%) | elapsed 0s | ETA >=0s | 0.00s/cells
-#> [nested-laplace] 6/6 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/9 cells (11%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 6/6 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/3 cells (33%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 3/3 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
 fc <- tail(posterior_linpred(fit_fc, summary = TRUE), length(h))
 data.frame(time = T_pts + h,
            round(fc[, c("estimate", "sd", "conf.low", "conf.high")], 3),
            row.names = NULL)
 #>   time estimate    sd conf.low conf.high
-#> 1   30   -0.407 0.324   -1.032     0.240
-#> 2   31   -0.407 0.507   -1.379     0.625
-#> 3   32   -0.406 0.639   -1.641     0.897
-#> 4   33   -0.406 0.748   -1.859     1.119
+#> 1   30   -0.418 0.324   -1.042     0.230
+#> 2   31   -0.417 0.507   -1.390     0.615
+#> 3   32   -0.417 0.639   -1.651     0.887
+#> 4   33   -0.417 0.748   -1.869     1.109
 ```
 
 At time 30 the row reads the fitted level of the walk; its interval
@@ -633,12 +641,12 @@ its linear predictor with the temporal field included:
 ``` r
 
 compare_models(no_temporal = m_nt, temporal = fit, criterion = "waic")
-#>         model      elpd  se_elpd     p_eff        ic    delta  se_diff
-#> 2    temporal -497.5730 13.88412 13.372409  995.1461   0.0000       NA
-#> 1 no_temporal -564.0802 10.14962  1.968577 1128.1605 -66.5072 10.80465
-#>         weight
-#> 2 1.000000e+00
-#> 1 1.307043e-29
+#>         model      elpd  se_elpd     p_eff        ic     delta  se_diff
+#> 2    temporal -497.4293 14.10387 13.397444  994.8585   0.00000       NA
+#> 1 no_temporal -564.0802 10.14962  1.968577 1128.1605 -66.65098 10.95924
+#>      weight
+#> 2 1.000e+00
+#> 1 1.132e-29
 ```
 
 ## A second family
@@ -654,13 +662,19 @@ yg  <- -0.2 + 0.9 * x + trend[time] + rnorm(n, sd = 0.5)
 dfg <- data.frame(y = yg, x = x, time = time)
 fitg <- tulpa(y ~ x, data = dfg, family = "gaussian",
               temporal = tspec, mode = "auto", phi = 0.5)
-#> [nested-laplace] 1/9 cells (11%) | elapsed 0s | ETA >=0s | 0.00s/cells
-#> [nested-laplace] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
-#> [nested-laplace] 1/5 cells (20%) | elapsed 0s | ETA >=0s | 0.00s/cells
-#> [nested-laplace] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/9 cells (11%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [outer placement] round 1/30 | 4 evals | Newton step 0.0148 sd | logpost -774.1281 | elapsed 0s | 0s/eval
+#> [outer placement] mode-find done | 4 evals | logpost -774.1281 | elapsed 0s | 0s/eval
+#> [nested-laplace-joint] 1/5 cells (20%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
 coef(fitg)["x"]
-#>         x 
-#> 0.9226682
+#>        x 
+#> 0.922669
 ```
 
 The slope again recovers near $`0.9`$, and the same field-extraction
@@ -725,13 +739,18 @@ penalizes second differences for a smoother trend than RW1:
 
 fit_rw2 <- tulpa(y ~ x, data = df, family = "binomial",
                  temporal = temporal_rw2("time"), mode = "auto")
-#> [nested-laplace] 1/9 cells (11%) | elapsed 0s | ETA >=0s | 0.00s/cells
-#> [nested-laplace] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
-#> [nested-laplace] 1/5 cells (20%) | elapsed 0s | ETA >=0s | 0.00s/cells
-#> [nested-laplace] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/9 cells (11%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [outer placement] round 1/30 | 11 evals | |step| 0.266 | logpost -504.7781 | elapsed 0s | 0s/eval
+#> [outer placement] round 2/30 | 14 evals | Newton step 0.00375 sd | logpost -504.7781 | elapsed 0s | 0s/eval
+#> [outer placement] mode-find done | 14 evals | logpost -504.7781 | elapsed 0s | 0s/eval
+#> [nested-laplace-joint] 1/5 cells (20%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 5/5 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
 coef(fit_rw2)
 #> (Intercept)           x 
-#>  -0.2125742   0.8955873
+#>  -0.2151373   0.9074244
 ```
 
 [`temporal_ar1()`](https://gillescolling.com/tulpa/reference/temporal_ar1.md)
@@ -774,8 +793,8 @@ or
 field alongside any other field. Each reports an error naming the
 combination rather than dropping a term.
 [`fit_st_nested()`](https://gillescolling.com/tulpa/reference/fit_st_nested.md)
-fits the same additive model directly through its own kernels, for an
-areal, HSGP or NNGP spatial field.
+fits the same additive model from vectors and indices, for an areal,
+HSGP or NNGP spatial field.
 
 ## See also
 

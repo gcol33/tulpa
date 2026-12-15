@@ -63,7 +63,9 @@ tulpa_hyper_grid(
 
   - `beta_cov` – `p x p` numeric matrix of fixed-effect marginal
     covariance at the cell. Required when
-    `combine = "law_of_total_cov"`.
+    `combine = "law_of_total_cov"`. Fully named means and covariance
+    axes follow the first cell's coefficient names. Unnamed covariance
+    axes follow the cell's mean order.
 
   - `extras` – optional named list of numeric vectors (one length per
     name across cells): per-cell quantities the fit reports as their
@@ -118,8 +120,10 @@ tulpa_hyper_grid(
   the log, the grid's range as the box, the others held at their single
   level), weighting each node by its design weight times its marginal;
   when the design declines, or no node is finite, the tensor grid is
-  used and `ccd_declined` says why. The refinement passes in `control`
-  apply to the tensor grid only.
+  used and `ccd_declined` says why. A varying axis with a point mass or
+  declared slab bounds also uses the tensor grid so its prior measure is
+  preserved. The refinement passes in `control` apply to the tensor grid
+  only.
 
 - ccd_start:
 
@@ -130,6 +134,13 @@ tulpa_hyper_grid(
 - control:
 
   Optional list of refinement / tuning knobs:
+
+  - `progress`, `progress.every`, `progress.file`, `progress.throttle` –
+    the per-cell progress reporter, as on
+    [`tulpa_nested_laplace()`](https://gillescolling.com/tulpa/reference/tulpa_nested_laplace.md):
+    whether to print (default `TRUE`), every how many cells, a heartbeat
+    file to overwrite, and the minimum seconds between lines. Each pass
+    over integration cells reports; the CCD mode-find's probes do not.
 
   - `adaptive_grid` (`FALSE`) – run the boundary / interior refinement
     pass on every axis whose spec has `refinable = TRUE`. New cells are
@@ -256,6 +267,8 @@ specs <- list(hyper_axis_spec("sigma", grid = exp(seq(log(0.5), log(2),
                                                       length.out = 9)),
                               log_scale = TRUE, bounds = c(0, Inf)))
 res <- tulpa_hyper_grid(specs, inner_fit, n_draws = 500L, seed = 1L)
+#> [nested-laplace] 1/9 cells (11%) | elapsed 0s | ETA ~0s | 0.00s/cells
+#> [nested-laplace] 9/9 cells (100%) | elapsed 0s | ETA ~done | 0.00s/cells
 res$theta_median
 #>     sigma 
 #> 0.9210447 

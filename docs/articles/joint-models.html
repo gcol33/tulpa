@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="../apple-touch-icon.png">
 <link rel="icon" sizes="any" href="../favicon.ico">
 <link rel="manifest" href="../site.webmanifest">
-<script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+<script src="../lightswitch.js"></script><script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
 <link href="../deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet">
 <script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
@@ -20,6 +20,14 @@
 <meta name="description" content="Two response arms sharing one spatial field through a copy scale: simulate, fit, read the copy scale and its point mass at zero, compare with separate fits, predict where one arm has no data.">
 <meta property="og:description" content="Two response arms sharing one spatial field through a copy scale: simulate, fit, read the copy scale and its point mass at zero, compare with separate fits, predict where one arm has no data.">
 <meta property="og:image" content="https://gillescolling.com/tulpa/logo.svg">
+<style>
+p:has(> math[display="block"]) {
+  overflow-x: auto;
+}
+math[display="block"] {
+  min-width: max-content;
+}
+</style>
 <script>
 (function () {
   var D = String.fromCharCode(36);
@@ -39,7 +47,7 @@
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
-    <nav class="navbar navbar-expand-lg fixed-top bg-light" data-bs-theme="light" aria-label="Site navigation"><div class="container">
+    <nav class="navbar navbar-expand-lg fixed-top " aria-label="Site navigation"><div class="container">
 
     <a class="navbar-brand me-2" href="../index.html">tulpa</a>
 
@@ -54,7 +62,7 @@
       <ul class="navbar-nav me-auto">
 <li class="nav-item"><a class="nav-link" href="../articles/tulpa.html">Get started</a></li>
 <li class="nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
-<li class="active nav-item dropdown">
+<li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
 <li><hr class="dropdown-divider"></li>
@@ -105,6 +113,14 @@
  <input class="form-control" type="search" name="search-input" id="search-input" autocomplete="off" aria-label="Search site" placeholder="Search for" data-search-index="../search.json">
 </form></li>
 <li class="nav-item"><a class="external-link nav-link" href="https://github.com/gcol33/tulpa/" aria-label="GitHub"><span class="fa fab fa-github fa-lg"></span></a></li>
+<li class="nav-item dropdown">
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-lightswitch" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true" aria-label="Light switch"><span class="fa fa-sun"></span></button>
+  <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="dropdown-lightswitch">
+<li><button class="dropdown-item" data-bs-theme-value="light"><span class="fa fa-sun"></span> Light</button></li>
+    <li><button class="dropdown-item" data-bs-theme-value="dark"><span class="fa fa-moon"></span> Dark</button></li>
+    <li><button class="dropdown-item" data-bs-theme-value="auto"><span class="fa fa-adjust"></span> Auto</button></li>
+  </ul>
+</li>
       </ul>
 </div>
 
@@ -286,16 +302,16 @@ taken afterwards.</p>
 <span>  responses <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>counts <span class="op">=</span> <span class="va">counts</span>, detect <span class="op">=</span> <span class="va">detect</span><span class="op">)</span>,</span>
 <span>  prior <span class="op">=</span> <span class="va">icar</span>, control <span class="op">=</span> <span class="va">ctl</span><span class="op">)</span></span>
 <span><span class="va">fit</span></span>
-<span><span class="co">#&gt; tulpa joint nested-Laplace fit </span></span>
-<span><span class="co">#&gt;   hyperparameters: sigma, alpha  (grid: 103 cells)</span></span>
-<span><span class="co">#&gt;   outer pareto-k: -0.78 (reliable)</span></span>
-<span><span class="co">#&gt;   fit in 1.4s (grid 0.1s)</span></span>
-<span><span class="co">#&gt; Device: inference=cpu, laplace_dense=cpu, sparse_inverse_host_factor=cpu</span></span>
+<span><span class="co">#&gt; tulpa joint nested-Laplace fit (multi-block) </span></span>
+<span><span class="co">#&gt;   hyperparameters: b1.sigma, b1.alpha  (grid: 61 cells)</span></span>
+<span><span class="co">#&gt;   outer pareto-k: -0.87 (reliable)</span></span>
+<span><span class="co">#&gt;   fit in 1.8s (grid 0.2s)</span></span>
+<span><span class="co">#&gt; Device: inference=cpu, laplace_dense=cpu, sparse_inverse_host_factor=cpu, sparse_selected_inverse=cpu</span></span>
 <span><span class="co">#&gt;   n_obs: 352 </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Coefficients:</span></span>
 <span><span class="co">#&gt; counts.beta1     counts.x detect.beta1     detect.x </span></span>
-<span><span class="co">#&gt;       0.5674       0.3954      -0.3906       0.7593 </span></span>
+<span><span class="co">#&gt;       0.5348       0.3965      -0.3948       0.7653 </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Use summary() for intervals, variance components, hyperparameters and reliability.</span></span></code></pre></div>
 <p><code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code> gives the coefficients of both arms, prefixed
@@ -308,20 +324,20 @@ standard deviation, median and 95% interval.</p>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Fixed effects:</span></span>
 <span><span class="co">#&gt;              estimate std.error   2.5 %  97.5 %</span></span>
-<span><span class="co">#&gt; counts.beta1   0.5674   0.06118  0.4265  0.6663</span></span>
-<span><span class="co">#&gt; counts.x       0.3954   0.05680  0.2852  0.5079</span></span>
-<span><span class="co">#&gt; detect.beta1  -0.3906   0.05896 -0.5093 -0.2782</span></span>
-<span><span class="co">#&gt; detect.x       0.7593   0.06098  0.6468  0.8858</span></span>
+<span><span class="co">#&gt; counts.beta1   0.5348   0.06283  0.4112  0.6575</span></span>
+<span><span class="co">#&gt; counts.x       0.3965   0.05678  0.2855  0.5081</span></span>
+<span><span class="co">#&gt; detect.beta1  -0.3948   0.05913 -0.5108 -0.2790</span></span>
+<span><span class="co">#&gt; detect.x       0.7653   0.06107  0.6468  0.8862</span></span>
 <span><span class="co">#&gt;   interval read: skew_map_cell </span></span>
 <span><span class="co">#&gt;   interval declined: skew_correct: gamma_3 is retained at the MAP cell only, so the mixture components carry no per-cell skew to compose; the coefficients it declines keep the read they would have had </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Hyperparameters:</span></span>
 <span><span class="co">#&gt;  parameter   mean      sd median  ci_lo  ci_hi</span></span>
-<span><span class="co">#&gt;      sigma 0.6083 0.08570 0.6002 0.4513 0.8034</span></span>
-<span><span class="co">#&gt;      alpha 0.6534 0.09597 0.6536 0.4751 0.8601</span></span>
+<span><span class="co">#&gt;   b1.sigma 0.6067 0.08786 0.6000 0.4511 0.8015</span></span>
+<span><span class="co">#&gt;   b1.alpha 0.6541 0.09640 0.6541 0.4751 0.8606</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Reliability (iid draws):</span></span>
-<span><span class="co">#&gt;   outer pareto_k -0.7798 (good); grid ESS 10.21 of 103 cells; inner skew 0.04099 (good)</span></span>
+<span><span class="co">#&gt;   outer pareto_k -0.8729 (good); grid ESS 7.596 of 61 cells; inner skew 0.0408 (good)</span></span>
 <span><span class="co">#&gt;   verdict: reliable (both layers good)</span></span></code></pre></div>
 <p>The slopes come back near their true values of 0.4 and 0.8, with
 intervals that contain them. The copy scale’s interval, read from the
@@ -341,7 +357,8 @@ the outer grid leaves on
 <span><span class="co">#&gt; [1] 0.5</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; $posterior_mass</span></span>
-<span><span class="co">#&gt; [1] 1.193137e-19</span></span></code></pre></div>
+<span><span class="co">#&gt;     b1.alpha </span></span>
+<span><span class="co">#&gt; 2.317173e-20</span></span></code></pre></div>
 </div>
 <div class="section level2">
 <h2 id="checking-the-fit">Checking the fit<a class="anchor" aria-label="anchor" href="#checking-the-fit"></a>
@@ -352,18 +369,18 @@ outer grid that integrates
 and the inner Gaussian approximation at each cell.</p>
 <div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/diagnostics.html">diagnostics</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span>
-<span><span class="co">#&gt; Device: inference=cpu, laplace_dense=cpu, sparse_inverse_host_factor=cpu</span></span>
+<span><span class="co">#&gt; Device: inference=cpu, laplace_dense=cpu, sparse_inverse_host_factor=cpu, sparse_selected_inverse=cpu</span></span>
 <span><span class="co">#&gt; Nested-Laplace WHOLE-FIT reliability (i.i.d. draws)</span></span>
 <span><span class="co">#&gt;   two layers: the outer hyperparameter-grid integration, and the inner</span></span>
 <span><span class="co">#&gt;     Gaussian Laplace on the latent field</span></span>
-<span><span class="co">#&gt;   outer PSIS pareto_k = -0.780 (good); IS-ESS = 126.6</span></span>
+<span><span class="co">#&gt;   outer PSIS pareto_k = -0.873 (good); IS-ESS = 290.2</span></span>
 <span><span class="co">#&gt;     proposal: grid_mixture</span></span>
-<span><span class="co">#&gt;   outer grid quadrature ESS = 10.21 of 103 cells (max weight 0.169)</span></span>
-<span><span class="co">#&gt;   hyperparameter integration contributes 0.2-10.7% of the fixed-effect marginal variance</span></span>
-<span><span class="co">#&gt;   note: outer grid re-centred on alpha: the default span did not contain that axis's posterior mode, so the reported grid is not the default one</span></span>
-<span><span class="co">#&gt;   note: outer grid coarser than its own posterior on alpha (cell width / posterior SD = 1.26, both in that axis's own coordinate): the reported interval's endpoints are resolved to within one cell, so part of their width and their realized coverage are properties of where the grid fell rather than of the posterior -- add nodes on that axis to reduce it</span></span>
+<span><span class="co">#&gt;   outer grid quadrature ESS = 7.60 of 61 cells (max weight 0.258)</span></span>
+<span><span class="co">#&gt;   hyperparameter integration contributes 0.1-15.4% of the fixed-effect marginal variance</span></span>
+<span><span class="co">#&gt;   note: outer grid re-centred on b1.sigma, b1.alpha: the default span did not contain that axis's posterior mode, so the reported grid is not the default one</span></span>
+<span><span class="co">#&gt;   note: outer grid coarser than its own posterior on b1.sigma (cell width / posterior SD = 1.25, both in that axis's own coordinate): the reported interval's endpoints are resolved to within one cell, so part of their width and their realized coverage are properties of where the grid fell rather than of the posterior -- add nodes on that axis to reduce it</span></span>
 <span><span class="co">#&gt;   inner Laplace max |gamma_3| = 0.041 (good), scored 4/4 latents</span></span>
-<span><span class="co">#&gt;   inner Laplace importance pareto_k = 0.484 (good), min IS efficiency 0.9995, scored 4/4 latents</span></span>
+<span><span class="co">#&gt;   inner Laplace importance pareto_k = 0.465 (good), min IS efficiency 0.9995, scored 4/4 latents</span></span>
 <span><span class="co">#&gt;     the importance weights are uniform on every probed index: the inner</span></span>
 <span><span class="co">#&gt;     Gaussian reproduces the conditional posterior over the sampled region,</span></span>
 <span><span class="co">#&gt;     so the shape above describes no correction and is not banded</span></span>
@@ -371,8 +388,8 @@ and the inner Gaussian approximation at each cell.</p>
 <span><span class="co">#&gt;   per-parameter columns: none.</span></span>
 <span><span class="co">#&gt;     the fit carries no posterior draws, so the per-parameter mean / sd / per-parameter columns are empty; tulpa_posterior_draws(fit) samples the retained outer-grid mixture if a sample is wanted</span></span></code></pre></div>
 <p>Both layers grade as good. The note on
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>
-says the grid cells on that axis are 1.26 posterior standard deviations
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>σ</mi><annotation encoding="application/x-tex">\sigma</annotation></semantics></math>
+says the grid cells on that axis are 1.25 posterior standard deviations
 wide, so the endpoints of its interval are resolved to within one
 cell.</p>
 <p>A posterior predictive check compares the count arm with counts
@@ -387,8 +404,8 @@ of each draw.</p>
 <span><span class="va">d</span>  <span class="op">&lt;-</span> <span class="fu"><a href="../reference/tulpa_posterior_draws.html">tulpa_posterior_draws</a></span><span class="op">(</span><span class="va">fit</span>, n <span class="op">=</span> <span class="fl">1000</span><span class="op">)</span></span>
 <span><span class="va">th</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/attr.html" class="external-link">attr</a></span><span class="op">(</span><span class="va">d</span>, <span class="st">"theta"</span><span class="op">)</span></span>
 <span><span class="va">zc</span> <span class="op">&lt;-</span> <span class="va">fit</span><span class="op">$</span><span class="va">arm_layout</span><span class="op">$</span><span class="va">phi_start</span> <span class="op">+</span> <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq_len</a></span><span class="op">(</span><span class="va">S</span><span class="op">)</span></span>
-<span><span class="va">f1</span> <span class="op">&lt;-</span> <span class="va">th</span><span class="op">[</span>, <span class="st">"sigma"</span><span class="op">]</span> <span class="op">*</span> <span class="va">d</span><span class="op">[</span>, <span class="va">zc</span><span class="op">]</span></span>
-<span><span class="va">f2</span> <span class="op">&lt;-</span> <span class="va">th</span><span class="op">[</span>, <span class="st">"alpha"</span><span class="op">]</span> <span class="op">*</span> <span class="va">f1</span></span></code></pre></div>
+<span><span class="va">f1</span> <span class="op">&lt;-</span> <span class="va">th</span><span class="op">[</span>, <span class="st">"b1.sigma"</span><span class="op">]</span> <span class="op">*</span> <span class="va">d</span><span class="op">[</span>, <span class="va">zc</span><span class="op">]</span></span>
+<span><span class="va">f2</span> <span class="op">&lt;-</span> <span class="va">th</span><span class="op">[</span>, <span class="st">"b1.alpha"</span><span class="op">]</span> <span class="op">*</span> <span class="va">f1</span></span></code></pre></div>
 <p><code>f1</code> holds the field contribution
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>σ</mi><msub><mi>z</mi><mi>s</mi></msub></mrow><annotation encoding="application/x-tex">\sigma z_s</annotation></semantics></math>
 in the count arm and <code>f2</code> the contribution
@@ -405,7 +422,7 @@ variance:</p>
 <p><img src="joint-models_files/figure-html/ppc-1.png" class="r-plt" alt="Histogram of the variance of replicated counts across 1000 posterior draws with a vertical line at the observed variance, which sits inside the bulk of the histogram" width="576"></p>
 <div class="sourceCode" id="cb13"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean</a></span><span class="op">(</span><span class="va">v_rep</span> <span class="op">&gt;=</span> <span class="fu"><a href="https://rdrr.io/r/stats/cor.html" class="external-link">var</a></span><span class="op">(</span><span class="va">y1</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="co">#&gt; [1] 0.571</span></span></code></pre></div>
+<span><span class="co">#&gt; [1] 0.502</span></span></code></pre></div>
 <p>The observed variance falls inside the replicated distribution, and
 the printed share is the posterior predictive p-value of that
 statistic.</p>
@@ -426,7 +443,7 @@ draws.</p>
 <div class="sourceCode" id="cb15"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>correlation <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/cor.html" class="external-link">cor</a></span><span class="op">(</span><span class="va">q1</span><span class="op">[</span><span class="fl">2</span>, <span class="op">]</span>, <span class="va">w</span><span class="op">)</span>, sd_estimate <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/sd.html" class="external-link">sd</a></span><span class="op">(</span><span class="va">q1</span><span class="op">[</span><span class="fl">2</span>, <span class="op">]</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="co">#&gt; correlation sd_estimate </span></span>
-<span><span class="co">#&gt;   0.9729460   0.6857779</span></span></code></pre></div>
+<span><span class="co">#&gt;   0.9735817   0.6937080</span></span></code></pre></div>
 <p>The estimates lie along the identity line with a correlation of 0.97.
 Their standard deviation is 0.69 against the true 0.8: the ICAR prior
 pulls each unit toward its neighbours, which shrinks the extremes of the
@@ -441,19 +458,19 @@ level gives that axis’s marginal.</p>
 <div class="sourceCode" id="cb16"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">g</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/tulpa_outer_grid.html">tulpa_outer_grid</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/dim.html" class="external-link">dim</a></span><span class="op">(</span><span class="va">g</span><span class="op">$</span><span class="va">nodes</span><span class="op">)</span></span>
-<span><span class="co">#&gt; [1] 103   2</span></span>
-<span><span class="va">p_alpha</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/tapply.html" class="external-link">tapply</a></span><span class="op">(</span><span class="va">g</span><span class="op">$</span><span class="va">weights</span>, <span class="va">g</span><span class="op">$</span><span class="va">nodes</span><span class="op">[</span>, <span class="st">"alpha"</span><span class="op">]</span>, <span class="va">sum</span><span class="op">)</span></span>
+<span><span class="co">#&gt; [1] 61  2</span></span>
+<span><span class="va">p_alpha</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/tapply.html" class="external-link">tapply</a></span><span class="op">(</span><span class="va">g</span><span class="op">$</span><span class="va">weights</span>, <span class="va">g</span><span class="op">$</span><span class="va">nodes</span><span class="op">[</span>, <span class="st">"b1.alpha"</span><span class="op">]</span>, <span class="va">sum</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">p_alpha</span>, <span class="fl">3</span><span class="op">)</span></span>
-<span><span class="co">#&gt;                 0 0.350129713240221 0.404160319007211 0.466528710026792 </span></span>
+<span><span class="co">#&gt;                 0 0.350091975904754 0.404118358777582 0.466482122245262 </span></span>
 <span><span class="co">#&gt;             0.000             0.000             0.004             0.039 </span></span>
-<span><span class="co">#&gt; 0.558192831358511 0.667867229354735 0.799090584808113 0.956096862764039 </span></span>
-<span><span class="co">#&gt;             0.279             0.497             0.173             0.008 </span></span>
-<span><span class="co">#&gt;  1.10363787603308 </span></span>
+<span><span class="co">#&gt; 0.558139853211789 0.667807148200825 0.799022654665899 0.956020318724333 </span></span>
+<span><span class="co">#&gt;             0.277             0.496             0.176             0.009 </span></span>
+<span><span class="co">#&gt;  1.10355389083813 </span></span>
 <span><span class="co">#&gt;             0.000</span></span></code></pre></div>
 <p>The
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>
-levels differ from the default axis, because the fit re-centred that
-axis on its posterior mode, as the first note in
+levels differ from the default axis, because the fit re-centred both
+axes on the posterior mode, as the first note in
 <code><a href="../reference/diagnostics.html">diagnostics()</a></code> says. Its levels above zero run from 0.35 to
 1.10, where the posterior sits. The point mass at zero carries no
 weight.</p>
@@ -468,8 +485,9 @@ weight.</p>
 <h2 id="what-the-shared-field-buys">What the shared field buys<a class="anchor" aria-label="anchor" href="#what-the-shared-field-buys"></a>
 </h2>
 <p>The same detection data, fitted alone, carries its own field with its
-own amplitude and no information from the counts. A joint fit with one
-arm is that model.</p>
+own precision and no information from the counts. Without a copy scale
+the field block takes a precision axis, and its latent block is the
+field itself. A joint fit with one arm is that model.</p>
 <div class="sourceCode" id="cb18"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">detect_alone</span> <span class="op">&lt;-</span> <span class="va">detect</span></span>
 <span><span class="va">detect_alone</span><span class="op">$</span><span class="va">field_coef</span> <span class="op">&lt;-</span> <span class="cn">NULL</span></span>
@@ -478,8 +496,8 @@ arm is that model.</p>
 <span><span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span>joint <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span><span class="op">[</span><span class="st">"detect.x"</span>, <span class="op">]</span>,</span>
 <span>      separate <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint</a></span><span class="op">(</span><span class="va">fit_d</span><span class="op">)</span><span class="op">[</span><span class="st">"detect.x"</span>, <span class="op">]</span><span class="op">)</span></span>
 <span><span class="co">#&gt;              2.5 %    97.5 %</span></span>
-<span><span class="co">#&gt; joint    0.6467663 0.8858062</span></span>
-<span><span class="co">#&gt; separate 0.6258923 0.8726283</span></span></code></pre></div>
+<span><span class="co">#&gt; joint    0.6467514 0.8861544</span></span>
+<span><span class="co">#&gt; separate 0.6252778 0.8723928</span></span></code></pre></div>
 <p>The slope intervals are nearly the same width. The difference is in
 the field. At the 24 units the detection survey never visited, the
 separate fit can only interpolate from neighbouring units, while the
@@ -487,7 +505,7 @@ joint fit also reads the counts taken there.</p>
 <div class="sourceCode" id="cb19"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">3</span><span class="op">)</span></span>
 <span><span class="va">dd</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/tulpa_posterior_draws.html">tulpa_posterior_draws</a></span><span class="op">(</span><span class="va">fit_d</span>, n <span class="op">=</span> <span class="fl">1000</span><span class="op">)</span></span>
-<span><span class="va">fd</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/attr.html" class="external-link">attr</a></span><span class="op">(</span><span class="va">dd</span>, <span class="st">"theta"</span><span class="op">)</span><span class="op">[</span>, <span class="st">"sigma"</span><span class="op">]</span> <span class="op">*</span> <span class="va">dd</span><span class="op">[</span>, <span class="va">fit_d</span><span class="op">$</span><span class="va">arm_layout</span><span class="op">$</span><span class="va">phi_start</span> <span class="op">+</span> <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq_len</a></span><span class="op">(</span><span class="va">S</span><span class="op">)</span><span class="op">]</span></span>
+<span><span class="va">fd</span> <span class="op">&lt;-</span> <span class="va">dd</span><span class="op">[</span>, <span class="va">fit_d</span><span class="op">$</span><span class="va">arm_layout</span><span class="op">$</span><span class="va">phi_start</span> <span class="op">+</span> <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq_len</a></span><span class="op">(</span><span class="va">S</span><span class="op">)</span><span class="op">]</span></span>
 <span><span class="va">unvisited</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/sets.html" class="external-link">setdiff</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq_len</a></span><span class="op">(</span><span class="va">S</span><span class="op">)</span>, <span class="va">visited</span><span class="op">)</span></span>
 <span><span class="va">err</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">f</span><span class="op">)</span> <span class="fu"><a href="https://rdrr.io/r/base/MathFun.html" class="external-link">sqrt</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean</a></span><span class="op">(</span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/colSums.html" class="external-link">colMeans</a></span><span class="op">(</span><span class="va">f</span><span class="op">[</span>, <span class="va">unvisited</span><span class="op">]</span><span class="op">)</span> <span class="op">-</span></span>
 <span>                               <span class="va">alpha_true</span> <span class="op">*</span> <span class="va">w</span><span class="op">[</span><span class="va">unvisited</span><span class="op">]</span><span class="op">)</span><span class="op">^</span><span class="fl">2</span><span class="op">)</span><span class="op">)</span></span>
@@ -496,11 +514,11 @@ joint fit also reads the counts taken there.</p>
 <span><span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span>joint <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>rmse <span class="op">=</span> <span class="fu">err</span><span class="op">(</span><span class="va">f2</span><span class="op">)</span>, interval_width <span class="op">=</span> <span class="fu">wid</span><span class="op">(</span><span class="va">f2</span><span class="op">)</span><span class="op">)</span>,</span>
 <span>      separate <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>rmse <span class="op">=</span> <span class="fu">err</span><span class="op">(</span><span class="va">fd</span><span class="op">)</span>, interval_width <span class="op">=</span> <span class="fu">wid</span><span class="op">(</span><span class="va">fd</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="co">#&gt;               rmse interval_width</span></span>
-<span><span class="co">#&gt; joint    0.1125888      0.7297093</span></span>
-<span><span class="co">#&gt; separate 0.2417778      0.7822557</span></span></code></pre></div>
+<span><span class="co">#&gt; joint    0.1073099      0.7355128</span></span>
+<span><span class="co">#&gt; separate 0.1251258      1.3240292</span></span></code></pre></div>
 <p>On these 24 units the root mean squared error of the detection-arm
-field is 0.11 for the joint fit and 0.24 for the separate fit, with
-intervals of similar width.</p>
+field is 0.11 for the joint fit and 0.13 for the separate fit, and the
+joint intervals are 0.73 wide on average against 1.28.</p>
 </div>
 <div class="section level2">
 <h2 id="prediction">Prediction<a class="anchor" aria-label="anchor" href="#prediction"></a>
@@ -553,9 +571,9 @@ on the outer grid.</p>
 <span><span class="fu"><a href="../reference/compare_models.html">compare_models</a></span><span class="op">(</span>copy <span class="op">=</span> <span class="va">fit</span>, no_field <span class="op">=</span> <span class="va">fit_0</span>, alpha_one <span class="op">=</span> <span class="va">fit_1</span>,</span>
 <span>               criterion <span class="op">=</span> <span class="st">"loglik"</span><span class="op">)</span></span>
 <span><span class="co">#&gt;       model n_params    logLik     quantity conditioned_on</span></span>
-<span><span class="co">#&gt; 1      copy        4 -643.9354 log_evidence               </span></span>
-<span><span class="co">#&gt; 2  no_field        4 -681.1538 log_evidence               </span></span>
-<span><span class="co">#&gt; 3 alpha_one        4 -645.2078 log_evidence</span></span></code></pre></div>
+<span><span class="co">#&gt; 1      copy        4 -643.9640 log_evidence               </span></span>
+<span><span class="co">#&gt; 2  no_field        4 -681.1687 log_evidence               </span></span>
+<span><span class="co">#&gt; 3 alpha_one        4 -645.2275 log_evidence</span></span></code></pre></div>
 <p>The model with no field in the detection arm sits 37.2 log units
 below the copy model. The model with
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>
@@ -583,27 +601,37 @@ the detection arm has its covariate effect and no spatial field.</p>
 <span><span class="co">#&gt; [1] 0.5</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; $posterior_mass</span></span>
-<span><span class="co">#&gt; [1] 0.8233213</span></span></code></pre></div>
-<p>The point mass now holds 0.82 of the posterior weight on
+<span><span class="co">#&gt;  b1.alpha </span></span>
+<span><span class="co">#&gt; 0.8251839</span></span></code></pre></div>
+<p>The point mass now holds 0.83 of the posterior weight on
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>.
-The continuum part of the axis carries the rest, and its own weight
-piles up at its smallest node, 0.1, as the per-level weights show.</p>
+The continuum part of the axis carries the rest. The axis now also has
+levels below 0.1, and the continuum’s weight peaks at 0.1 and falls off
+on both sides, as the per-level weights show.</p>
 <div class="sourceCode" id="cb24"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">gz</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/tulpa_outer_grid.html">tulpa_outer_grid</a></span><span class="op">(</span><span class="va">fit_z</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/tapply.html" class="external-link">tapply</a></span><span class="op">(</span><span class="va">gz</span><span class="op">$</span><span class="va">weights</span>, <span class="va">gz</span><span class="op">$</span><span class="va">nodes</span><span class="op">[</span>, <span class="st">"alpha"</span><span class="op">]</span>, <span class="va">sum</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span></span>
-<span><span class="co">#&gt;                 0               0.1   0.1529819374737 0.234034731932072 </span></span>
-<span><span class="co">#&gt;             0.823             0.135             0.034             0.007 </span></span>
-<span><span class="co">#&gt; 0.358030867271064 0.547722557505166 0.837916580451906   1.2818610191887 </span></span>
-<span><span class="co">#&gt;             0.000             0.000             0.000             0.000 </span></span>
-<span><span class="co">#&gt;    1.961015822875                 3 </span></span>
-<span><span class="co">#&gt;             0.000             0.000</span></span></code></pre></div>
+<span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/tapply.html" class="external-link">tapply</a></span><span class="op">(</span><span class="va">gz</span><span class="op">$</span><span class="va">weights</span>, <span class="va">gz</span><span class="op">$</span><span class="va">nodes</span><span class="op">[</span>, <span class="st">"b1.alpha"</span><span class="op">]</span>, <span class="va">sum</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span></span>
+<span><span class="co">#&gt;                    0 5.50253913108111e-05 0.000166288916132837 </span></span>
+<span><span class="co">#&gt;                0.825                0.000                0.000 </span></span>
+<span><span class="co">#&gt; 0.000574860115619517  0.00105060883248224  0.00277934216962834 </span></span>
+<span><span class="co">#&gt;                0.000                0.001                0.002 </span></span>
+<span><span class="co">#&gt;  0.00780115773106906   0.0182662745229675   0.0427287006396234 </span></span>
+<span><span class="co">#&gt;                0.007                0.016                0.043 </span></span>
+<span><span class="co">#&gt;                  0.1      0.1529819374737    0.191845174086031 </span></span>
+<span><span class="co">#&gt;                0.066                0.026                0.009 </span></span>
+<span><span class="co">#&gt;    0.234034731932072    0.293488464266603    0.358030867271064 </span></span>
+<span><span class="co">#&gt;                0.004                0.001                0.000 </span></span>
+<span><span class="co">#&gt;    0.547722557505166    0.837916580451906      1.2818610191887 </span></span>
+<span><span class="co">#&gt;                0.000                0.000                0.000 </span></span>
+<span><span class="co">#&gt;       1.961015822875                    3 </span></span>
+<span><span class="co">#&gt;                0.000                0.000</span></span></code></pre></div>
 <p>Because the prior odds are one, the posterior odds on the point mass
 are the Bayes factor for the model with no shared field:</p>
 <div class="sourceCode" id="cb25"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">pm</span> <span class="op">&lt;-</span> <span class="va">fit_z</span><span class="op">$</span><span class="va">copy_atom</span><span class="op">$</span><span class="va">posterior_mass</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>posterior_mass <span class="op">=</span> <span class="va">pm</span>, bayes_factor_uncoupled <span class="op">=</span> <span class="va">pm</span> <span class="op">/</span> <span class="op">(</span><span class="fl">1</span> <span class="op">-</span> <span class="va">pm</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="co">#&gt;         posterior_mass bayes_factor_uncoupled </span></span>
-<span><span class="co">#&gt;              0.8233213              4.6599929</span></span></code></pre></div>
+<span><span class="co">#&gt;         posterior_mass.b1.alpha bayes_factor_uncoupled.b1.alpha </span></span>
+<span><span class="co">#&gt;                       0.8251839                       4.7202966</span></span></code></pre></div>
 <p>The data favour the uncoupled model by a factor of about 4.7.</p>
 </div>
 <div class="section level2">
@@ -626,15 +654,16 @@ with each detection reduced to a single binary trial, still at the true
 <span><span class="co">#&gt; [1] 0.5</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; $posterior_mass</span></span>
-<span><span class="co">#&gt; [1] 0.006289655</span></span>
-<span><span class="va">fit_w</span><span class="op">$</span><span class="va">theta_ci_lo</span><span class="op">[</span><span class="st">"alpha"</span><span class="op">]</span>; <span class="va">fit_w</span><span class="op">$</span><span class="va">theta_ci_hi</span><span class="op">[</span><span class="st">"alpha"</span><span class="op">]</span></span>
-<span><span class="co">#&gt;     alpha </span></span>
-<span><span class="co">#&gt; 0.3020082</span></span>
-<span><span class="co">#&gt;    alpha </span></span>
-<span><span class="co">#&gt; 1.490457</span></span></code></pre></div>
+<span><span class="co">#&gt;   b1.alpha </span></span>
+<span><span class="co">#&gt; 0.00661188</span></span>
+<span><span class="va">fit_w</span><span class="op">$</span><span class="va">theta_ci_lo</span><span class="op">[</span><span class="st">"b1.alpha"</span><span class="op">]</span>; <span class="va">fit_w</span><span class="op">$</span><span class="va">theta_ci_hi</span><span class="op">[</span><span class="st">"b1.alpha"</span><span class="op">]</span></span>
+<span><span class="co">#&gt;  b1.alpha </span></span>
+<span><span class="co">#&gt; 0.2966751</span></span>
+<span><span class="co">#&gt; b1.alpha </span></span>
+<span><span class="co">#&gt; 1.370218</span></span></code></pre></div>
 <p>With 160 binary detections the 95% interval for
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>
-runs from 0.30 to 1.49, against 0.48 to 0.86 with ten trials per
+runs from 0.30 to 1.37, against 0.48 to 0.86 with ten trials per
 detection, and the point mass still holds almost no weight. The weaker
 arm leaves the coupling detected but its strength poorly resolved.</p>
 </div>
@@ -650,7 +679,7 @@ starts with probability 1/2, so the posterior mass on it reads directly
 as a posterior probability, and its odds as a Bayes factor. Here it was
 0 at
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>α</mi><mo>=</mo><mn>0.6</mn></mrow><annotation encoding="application/x-tex">\alpha = 0.6</annotation></semantics></math>
-and 0.82 at
+and 0.83 at
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>α</mi><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">\alpha = 0</annotation></semantics></math>.</li>
 <li>
 <strong>The arm with less information decides how well
@@ -658,7 +687,7 @@ and 0.82 at
 is resolved.</strong> With 160 detections of ten trials each the 95%
 interval for
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>
-was 0.39 wide; with 160 single trials it was 1.19 wide. A large
+was 0.39 wide; with 160 single trials it was 1.07 wide. A large
 <code>posterior_mass</code> is evidence for “no shared field” only if
 the weaker arm could have shown one; simulating from the fitted model at
 a plausible
@@ -666,17 +695,17 @@ a plausible
 checks that.</li>
 <li>
 <strong>Beside a heavy point mass, the continuum’s weight sits at
-its low end.</strong> When most of the weight sits at
+small values.</strong> When most of the weight sits at
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>α</mi><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">\alpha = 0</annotation></semantics></math>,
-the remainder piles up at the smallest continuum node.
-<code>copy_atom</code> and the per-level weights from
+the remainder concentrates on the small continuum levels, here around
+0.1. <code>copy_atom</code> and the per-level weights from
 <code><a href="../reference/tulpa_outer_grid.html">tulpa_outer_grid()</a></code> show how the mass is split.</li>
 <li>
 <strong>The gain from sharing is largest where one arm has no
 data.</strong> On the 24 units without detections the field error fell
-from 0.24 to 0.11; the slope interval of the detection arm barely
-changed. A joint model pays off for mapping and prediction across the
-gaps of the sparser survey.</li>
+from 0.13 to 0.11 and the interval width from 1.28 to 0.73; the slope
+interval of the detection arm barely changed. A joint model pays off for
+mapping and prediction across the gaps of the sparser survey.</li>
 <li>
 <strong><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>
 is non-negative.</strong> The copy scale scales the donor field and

@@ -212,32 +212,32 @@ summary(fit)
 #> 
 #> Fixed effects:
 #>              estimate std.error   2.5 %  97.5 %
-#> count.beta1    0.5512   0.12079  0.2561 0.72960
-#> count.x        0.4549   0.04706  0.3655 0.55000
-#> detect.beta1  -0.2530   0.13846 -0.5327 0.01003
-#> detect.x       0.8640   0.06207  0.7669 1.01018
+#> count.beta1    0.4937   0.12162  0.2552 0.73190
+#> count.x        0.4574   0.04706  0.3655 0.55001
+#> detect.beta1  -0.2612   0.13848 -0.5327 0.01015
+#> detect.x       0.8868   0.06222  0.7661 1.01005
 #>   interval read: skew_map_cell 
 #>   interval declined: skew_correct: gamma_3 is retained at the MAP cell only, so the mixture components carry no per-cell skew to compose; the coefficients it declines keep the read they would have had 
 #> 
 #> Hyperparameters:
 #>    parameter     mean     sd    median   ci_lo  ci_hi
 #>       b1.L11  0.08092 0.1052  0.081175 -0.1267 0.2893
-#>       b1.L21  0.68822 0.1711  0.685252  0.3503 1.0303
+#>       b1.L21  0.68822 0.1711  0.685253  0.3503 1.0303
 #>       b1.L22 -0.02557 0.1387 -0.008743 -0.2790 0.2402
-#>   b1.sigma_1  1.09069 0.1159  1.084601  0.8811 1.3354
-#>   b1.sigma_2  1.21097 0.1417  1.201213  0.9631 1.5160
-#>    b1.rho_12  0.56639 0.1180  0.576464  0.3072 0.7664
-#>  b1.Sigma_11  1.20305 0.2577  1.176360  0.7763 1.7833
-#>  b1.Sigma_12  0.75454 0.2236  0.737836  0.3620 1.2423
-#>  b1.Sigma_22  1.48651 0.3519  1.442912  0.9276 2.2981
+#>   b1.sigma_1  1.09070 0.1159  1.084606  0.8811 1.3355
+#>   b1.sigma_2  1.21097 0.1417  1.201206  0.9631 1.5159
+#>    b1.rho_12  0.56639 0.1180  0.576493  0.3072 0.7664
+#>  b1.Sigma_11  1.20306 0.2577  1.176370  0.7763 1.7834
+#>  b1.Sigma_12  0.75455 0.2236  0.737799  0.3621 1.2423
+#>  b1.Sigma_22  1.48651 0.3519  1.442896  0.9276 2.2981
 #> 
 #> Reliability (iid draws):
-#>   outer pareto_k -0.6028 (good); grid ESS 90.27 of 1571 cells; inner skew 0.04413 (good)
+#>   outer pareto_k -0.6028 (good); grid ESS 90.27 of 1683 cells; inner skew 0.04413 (good)
 #>   verdict: reliable (both layers good)
 ```
 
 The coefficients are prefixed by the arm name. The detection slope comes
-back at 0.86 against a true 0.8, and the count slope at 0.45 against
+back at 0.89 against a true 0.8, and the count slope at 0.46 against
 0.4. A Poisson regression of the same counts with the true field as an
 offset shows what the counts alone say about the count slope:
 
@@ -304,7 +304,7 @@ c(lo = lev[which(cw >= 0.025)[1]], median = lev[which(cw >= 0.5)[1]],
 #>    0.3    0.6    0.7
 colSums(og$weights * sigma_rho(og$nodes))
 #>    sigma1    sigma2       rho 
-#> 1.0903063 1.2130964 0.5656558
+#> 1.0903092 1.2130960 0.5656574
 ```
 
 The interval for $`\rho`$ runs from 0.3 to 0.7 with its median at 0.6,
@@ -321,14 +321,14 @@ grades the outer grid that integrates $`\Sigma`$.
 ``` r
 
 diagnostics(fit)
-#> Device: inference=cpu, sparse_cholesky=cpu, sparse_inverse_host_factor=cpu
+#> Device: inference=cpu, sparse_cholesky=cpu, sparse_inverse_host_factor=cpu, sparse_selected_inverse=cpu
 #> Nested-Laplace WHOLE-FIT reliability (i.i.d. draws)
 #>   two layers: the outer hyperparameter-grid integration, and the inner
 #>     Gaussian Laplace on the latent field
 #>   outer PSIS pareto_k = -0.603 (good); IS-ESS = 305.9
 #>     proposal: grid_mixture
-#>   outer grid quadrature ESS = 90.27 of 1571 cells (max weight 0.025)
-#>   hyperparameter integration contributes 0.1-2.0% of the fixed-effect marginal variance
+#>   outer grid quadrature ESS = 90.27 of 1683 cells (max weight 0.025)
+#>   hyperparameter integration contributes 0.1-3.3% of the fixed-effect marginal variance
 #>   note: outer grid coarser than its own posterior on b1.L22 (cell width / posterior SD = 5.80, both in that axis's own coordinate): the reported interval's endpoints are resolved to within one cell, so part of their width and their realized coverage are properties of where the grid fell rather than of the posterior -- the auto-placement pass reads that axis as PINNED, so it was left exactly where it was declared: mark it with `auto_grid()` (or drop it and let the engine place it) to have the pass size it to the posterior instead of adding nodes by hand
 #>   inner Laplace max |gamma_3| = 0.044 (good), scored 4/4 latents
 #>   inner Laplace importance pareto_k = 0.575 (good), min IS efficiency 0.9994, scored 4/4 latents
@@ -384,7 +384,7 @@ histogram](multivariate-spatial_files/figure-html/ppc-1.png)
 ``` r
 
 mean(v_rep >= var(dat$y1))
-#> [1] 0.598
+#> [1] 0.486
 ```
 
 The observed variance falls inside the replicated distribution, and the
@@ -424,7 +424,7 @@ units](multivariate-spatial_files/figure-html/field-plot-1.png)
 par(op)
 c(cor_field1 = cor(q1[2, ], dat$f[, 1]), cor_field2 = cor(q2[2, ], dat$f[, 2]))
 #> cor_field1 cor_field2 
-#>  0.8921057  0.8988417
+#>  0.8917337  0.8996554
 ```
 
 Both fields lie along the identity line, with correlations of 0.89 and
@@ -438,8 +438,9 @@ of the detection data alone can only interpolate its field there from
 neighbouring visited units. The MCAR fit can also read the count field
 at the same unit and carry it over through $`\rho`$. The separate fit is
 a joint fit with one arm and an ICAR block, as in [Joint
-models](https://gillescolling.com/tulpa/articles/joint-models.md), whose
-field is the amplitude times a unit-precision ICAR vector.
+models](https://gillescolling.com/tulpa/articles/joint-models.md). Its
+latent block is the field itself, with precision $`\tau`$ times the ICAR
+structure, so its draws need no rescaling.
 
 ``` r
 
@@ -452,8 +453,7 @@ fit_d <- tulpa_nested_laplace_joint(list(detect = sep_detect), icar,
                                     control = ctl)
 set.seed(3)
 dd <- tulpa_posterior_draws(fit_d, n = 1000)
-ud <- attr(dd, "theta")[, "sigma"] *
-  dd[, fit_d$arm_layout$phi_start + seq_len(S)]
+ud <- dd[, fit_d$arm_layout$phi_start + seq_len(S)]
 ```
 
 `u2` holds the MCAR draws of field 2 and `ud` the separate fit’s draws
@@ -473,13 +473,13 @@ score <- function(u) {
 }
 round(rbind(mcar = score(u2), separate = score(ud)), 3)
 #>           rmse width coverage
-#> mcar     0.468 2.466        1
-#> separate 0.522 3.451        1
+#> mcar     0.469 2.458        1
+#> separate 0.513 2.719        1
 ```
 
 The MCAR fit predicts field 2 at the unvisited units with an error of
-0.47 against 0.52 for the separate fit. Its intervals are 2.5 wide on
-average against 3.5, and both sets contain the truth at all 30 units.
+0.47 against 0.51 for the separate fit. Its intervals are 2.5 wide on
+average against 2.7, and both sets contain the truth at all 30 units.
 The detection probability at those units, for a covariate value of zero,
 follows from each draw as
 $`\operatorname{logit}^{-1}(\beta_{20} + u_{2s})`$:
@@ -523,7 +523,7 @@ fit_i <- tulpa_nested_laplace_joint(responses = arms, prior = list(blk_i),
 og_i <- tulpa_outer_grid(fit_i)
 colSums(og_i$weights * sigma_rho(og_i$nodes))
 #>    sigma1    sigma2       rho 
-#> 0.8175236 1.0154240 0.4126673
+#> 0.8175255 1.0154238 0.4126690
 ```
 
 The MIID fit also finds a positive correlation between the two
@@ -644,7 +644,7 @@ fit_fd
 #> 
 #> Fixed effects (posterior mean):
 #>      ia      ib      xa      xb 
-#>  0.5501  0.1735  0.3346 -0.3057 
+#>  0.4899  0.1000  0.3356 -0.3078 
 #> 
 #> Correlated areal fields (separable MCAR):
 #>   cell.ia, cell.ib
@@ -659,7 +659,7 @@ fit_fd
 
 The printed `rho_12` is the cross-response correlation, read from the
 outer grid by the front door: 0.36 with a 95% interval from 0.04 to 0.62
-on this seed, against a true 0.6. The slopes come back at 0.33 and
+on this seed, against a true 0.6. The slopes come back at 0.34 and
 $`-0.31`$ against 0.4 and $`-0.3`$. Mixed families, such as the counts
 and detections above, and the MIID model are fitted with
 [`tulpa_nested_laplace_joint()`](https://gillescolling.com/tulpa/reference/tulpa_nested_laplace_joint.md).
@@ -685,7 +685,7 @@ and detections above, and the MIID model are fitted with
   for the $`L_{22}`$ coordinate.
 - **The gain from the correlation is largest where one response is
   missing.** At the 30 unvisited units the error of field 2 fell from
-  0.52 to 0.47 and the interval width from 3.5 to 2.5.
+  0.51 to 0.47 and the interval width from 2.7 to 2.5.
 - **$`\sigma`$ is the amplitude of an unscaled ICAR field.** Compare
   fields on the scale of $`u`$, drawn with
   [`tulpa_posterior_draws()`](https://gillescolling.com/tulpa/reference/tulpa_posterior_draws.md),

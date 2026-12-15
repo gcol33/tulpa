@@ -44,7 +44,8 @@ tulpa_ccd_outer_grid(
 
 - f0_mult:
 
-  Multiplier on the design radius `sqrt(k)`.
+  Multiplier on the design radius `sqrt(k)`. Must be at least one so all
+  posterior integration weights are non-negative.
 
 - diagnose_k:
 

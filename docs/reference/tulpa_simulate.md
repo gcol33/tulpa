@@ -51,8 +51,9 @@ print(x, ...)
   - A named list with `beta` (numeric or list per process), `u` (list of
     RE blocks, one per RE term per process, each an `n_groups x n_coefs`
     matrix; a vector of length `n_groups` is accepted for a
-    single-coefficient term), `extras` (named list of family-specific
-    extras like `phi`, `sigma_y`).
+    single-coefficient term; not needed for a model without random
+    effects), `extras` (named list of family-specific extras like `phi`,
+    `sigma_y`).
 
   - A `tulpa_fit` object: each simulation takes one posterior draw of
     the fixed effects and, paired with it, of the FITTED random effects
@@ -64,7 +65,10 @@ print(x, ...)
     estimated (matched by level), and a fit that carries no
     random-effect posterior is an error rather than a set of zero
     effects. To simulate NEW groups, pass `theta` as a list with `u`
-    drawn for them.
+    drawn for them. Each family extra uses the draw of the same name. In
+    named lists of draw blocks, row names identify draws. Unlabelled
+    blocks follow the stored order. The simulator reports which extras
+    lack a draw and samples those from their family priors.
 
   - `NULL`: equivalent to a single prior draw (shortcut).
 

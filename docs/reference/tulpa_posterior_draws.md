@@ -112,14 +112,14 @@ fit <- tulpa_nested_laplace(y, rep(1L, n), cbind(1, x), prior = prior,
 dr <- tulpa_posterior_draws(fit, n = 200)
 colMeans(dr)                # fixed effects, mixed over the outer grid
 #>       beta1           x 
-#> -0.02085568  0.57483674 
+#> -0.02826987  0.60717150 
 summary(attr(dr, "theta"))  # the hyperparameter half of the same draws
-#>       tau         
-#>  Min.   : 0.4106  
-#>  1st Qu.: 3.9219  
-#>  Median : 5.7068  
-#>  Mean   : 5.9962  
-#>  3rd Qu.: 8.3608  
-#>  Max.   :11.3051  
+#>      b1.tau       
+#>  Min.   : 0.5394  
+#>  1st Qu.: 3.5743  
+#>  Median : 5.5465  
+#>  Mean   : 5.9681  
+#>  3rd Qu.: 8.7923  
+#>  Max.   :11.2421  
 # }
 ```

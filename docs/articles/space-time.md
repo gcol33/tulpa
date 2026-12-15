@@ -208,8 +208,8 @@ summary(fit_add)
 #> 
 #> Fixed effects:
 #>             estimate std.error 2.5 % 97.5 %
-#> (Intercept)   1.5071   0.03299 1.440 1.5691
-#> x             0.3792   0.02889 0.323 0.4362
+#> (Intercept)   1.4956   0.03309 1.431 1.5605
+#> x             0.3795   0.02889 0.323 0.4362
 #>   interval read: skew_map_cell 
 #>   interval declined: skew_correct: gamma_3 is retained at the MAP cell only, so the mixture components carry no per-cell skew to compose; the coefficients it declines keep the read they would have had 
 #> 
@@ -221,8 +221,8 @@ summary(fit_add)
 #> Fixed-effect prior: normal(0, 2.5)
 #> 
 #> Reliability (iid draws):
-#>   grid ESS 13.11 of 121 cells; inner skew 0.00569 (good)
-#>   verdict: outer integration not assessed; inner Laplace good
+#>   outer pareto_k -0.3822 (good); grid ESS 13.11 of 124 cells; inner skew 0.00569 (good)
+#>   verdict: reliable (both layers good)
 ```
 
 `mode = "auto"` routed the pair to the joint nested-Laplace backend,
@@ -243,10 +243,10 @@ mixture.
 
 fe <- field_effects(fit_add)
 head(fe, 3)
-#>   unit label   estimate        sd   conf.low conf.high  source
-#> 1    1     1 -0.7923658 0.1660111 -1.1182721 -0.467049 mixture
-#> 2    2     2 -0.7674850 0.1575726 -1.0792778 -0.460814 mixture
-#> 3    3     3 -0.5412497 0.1525171 -0.8437453 -0.245193 mixture
+#>   unit label   estimate        sd   conf.low  conf.high  source
+#> 1    1     1 -0.7987240 0.1660232 -1.1247345 -0.4734667 mixture
+#> 2    2     2 -0.7724578 0.1576582 -1.0845461 -0.4657553 mixture
+#> 3    3     3 -0.5446402 0.1526126 -0.8474283 -0.2485087 mixture
 tp <- as.data.frame(temporal(fit_add, summary = TRUE))
 round(c(cor_u = cor(fe$estimate, u_true), cor_v = cor(tp$mean, v_true)), 3)
 #> cor_u cor_v 
@@ -286,37 +286,91 @@ AR(1) process; with `temporal_type = "rw1"` it is the model above.
 fit_st <- fit_st_nested(d$y, cbind(1, d$x), d$region, W, d$time, Tn,
                         temporal_type = "rw1", family = "poisson",
                         control = list(n_threads = 2))
+#> [nested-laplace-joint] 1/81 cells (1%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 25/25 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/12 cells (8%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 12/12 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/18 cells (6%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 10/10 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/8 cells (13%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 4/4 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/3 cells (33%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
 rbind(tulpa = coef(fit_add), fit_st_nested = coef(fit_st))
 #>               (Intercept)         x
-#> tulpa            1.507087 0.3792109
-#> fit_st_nested    1.507183 0.3791990
+#> tulpa            1.495628 0.3795414
+#> fit_st_nested    1.495628 0.3795414
 c(tulpa = logLik(fit_add), fit_st_nested = logLik(fit_st))
 #>         tulpa fit_st_nested 
-#>     -594.6981     -594.7043
+#>     -594.6981     -594.6981
 ```
 
 The two doors agree on the coefficients to within 0.0001 and on the log
 evidence to 0.01. The AR(1) variant replaces the random walk by a
-stationary process whose correlation `rho` is integrated on its own grid
-axis.
+stationary process whose correlation `b2.rho` is integrated on its own
+grid axis.
 
 ``` r
 
 fit_ar1 <- fit_st_nested(d$y, cbind(1, d$x), d$region, W, d$time, Tn,
                          temporal_type = "ar1", family = "poisson",
                          control = list(n_threads = 2))
+#> [nested-laplace-joint] 1/225 cells (0%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 60/60 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/34 cells (3%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 33/33 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/10 cells (10%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/48 cells (2%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 14/14 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/64 cells (2%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 58/58 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/6 cells (17%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 3/3 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/96 cells (1%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 22/22 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/3 cells (33%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/32 cells (3%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 14/14 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/147 cells (1%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 122/122 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/15 cells (7%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.01s/cells
+#> [nested-laplace-joint] 1/90 cells (1%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 29/29 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/12 cells (8%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/45 cells (2%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 15/15 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/45 cells (2%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 4/4 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/45 cells (2%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.02s/cells
+#> [nested-laplace-joint] 1/81 cells (1%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.03s/cells
+#> [nested-laplace-joint] 1/7 cells (14%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/71 cells (1%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.03s/cells
+#> [nested-laplace-joint] 1/3 cells (33%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 1/1 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
 summary(fit_ar1)$hyperparameters[, c("parameter", "median", "ci_lo", "ci_hi")]
-#>      parameter    median     ci_lo      ci_hi
-#> 1  tau_spatial 4.7842160 2.4489151  8.6629358
-#> 2 tau_temporal 9.6440459 3.0854052 23.9174361
-#> 3          rho 0.7624222 0.4854092  0.9786125
+#>   parameter    median     ci_lo      ci_hi
+#> 1    b1.tau 4.8103206 2.4551379  8.6349664
+#> 2    b2.tau 9.3469390 2.8559339 23.8641974
+#> 3    b2.rho 0.8222605 0.3863375  0.9884272
 c(rw1 = logLik(fit_st), ar1 = logLik(fit_ar1))
 #>       rw1       ar1 
-#> -594.7043 -596.2453
+#> -594.6981 -596.5284
 ```
 
-The AR(1) fit puts the correlation’s posterior median at 0.76 and its
-log evidence 1.5 below the random walk’s.
+The AR(1) fit puts the correlation’s posterior median at 0.82 and its
+log evidence 1.8 below the random walk’s.
 [`fit_st_nested()`](https://gillescolling.com/tulpa/reference/fit_st_nested.md)
 also takes `spatial_type = "bym2"`, `"car_proper"`, `"hsgp"` and
 `"nngp"`; the same pairs reach
@@ -339,15 +393,15 @@ fit_gp <- tulpa(y ~ x, data = d, family = "poisson",
                 temporal = temporal_rw1("time"), mode = "auto", control = ctl)
 #> GP: 25 unique locations from 250 observations
 summary(fit_gp)$hyperparameters[, c("parameter", "median", "ci_lo", "ci_hi")]
-#>   parameter   median     ci_lo     ci_hi
-#> 1 b1.sigma2 0.375845 0.1497793  1.278785
-#> 2 b1.phi_gp 8.139318 2.5944811 31.592851
-#> 3    b2.tau 9.945808 3.0739057 25.308792
+#>   parameter    median     ci_lo     ci_hi
+#> 1 b1.sigma2 0.3805452 0.1302877  1.414035
+#> 2 b1.phi_gp 8.9155817 2.5018212 38.780463
+#> 3    b2.tau 9.9413169 3.0430586 25.403998
 ```
 
 The grid now runs over the field variance `b1.sigma2`, its range
 `b1.phi_gp` and the trend precision `b2.tau`. With 25 locations the
-variance interval runs from 0.15 to 1.28.
+variance interval runs from 0.13 to 1.41.
 
 ## Checking the additive fit
 
@@ -430,11 +484,11 @@ test_dispersion(fit_add, nsim = 100)
 #>  Simulation-based dispersion test
 #> 
 #> data:  fit_add
-#> dispersion ratio = 1.0909, p-value = 0.44
+#> dispersion ratio = 1.0953, p-value = 0.42
 #> alternative hypothesis: two.sided
 ```
 
-The dispersion ratio is 1.09 (p = 0.44). The counts show no excess
+The dispersion ratio is 1.10 (p = 0.42). The counts show no excess
 spread overall, and the interaction is found only by the check that
 follows regions over time.
 
@@ -454,17 +508,17 @@ fit_I <- tulpa(y ~ x + spatial(region) + (1 | cell), data = dI,
                spatial = list(type = "icar", adjacency = W),
                temporal = temporal_rw1("time"), mode = "auto", control = ctl)
 summary(fit_I)$hyperparameters[, c("parameter", "median", "ci_lo", "ci_hi")]
-#>   parameter     median      ci_lo      ci_hi
-#> 1    b1.tau  4.8093377 2.43274466  8.7250870
-#> 2    b2.tau 10.3525715 3.18997099 26.7518898
-#> 3  b3.sigma  0.1683318 0.04583251  0.2656239
+#>   parameter     median      ci_lo     ci_hi
+#> 1    b1.tau  4.8093458 2.43372000  8.765074
+#> 2    b2.tau 10.3408723 3.17316651 26.805818
+#> 3  b3.sigma  0.1686292 0.04520507  0.264710
 ```
 
 tulpa warns when a multi-block grid takes more than 2 s to solve; this
 fit and the interaction fits below sit near that limit on the machine
 that built the article, and their warnings are not printed. The
 posterior of $`\sigma_\delta`$ sits at 0.17 with an interval from 0.05
-to 0.27, against an interaction whose true standard deviation is 0.107.
+to 0.26, against an interaction whose true standard deviation is 0.107.
 [`ranef()`](https://gillescolling.com/tulpa/reference/ranef.md) returns
 the 250 cell effects with their posterior standard deviations and 95%
 intervals.
@@ -474,9 +528,9 @@ intervals.
 re_I <- ranef(fit_I)
 head(re_I, 3)
 #>      term    estimate        sd   conf.low conf.high  source
-#> 1 cell[1] -0.04617876 0.1691905 -0.4073965 0.2801867 mixture
-#> 2 cell[2] -0.03911990 0.1667404 -0.3925158 0.2853743 mixture
-#> 3 cell[3] -0.01226939 0.1675877 -0.3591249 0.3244855 mixture
+#> 1 cell[1] -0.04632106 0.1692921 -0.4078280 0.2801527 mixture
+#> 2 cell[2] -0.03930536 0.1668358 -0.3929920 0.2852740 mixture
+#> 3 cell[3] -0.01239691 0.1676703 -0.3594833 0.3244673 mixture
 ```
 
 ### Types II, III and IV: `spatiotemporal()`
@@ -504,9 +558,9 @@ fit_III <- fit_int("III")
 fit_IV  <- fit_int("IV")
 summary(fit_IV)$hyperparameters[, c("parameter", "median", "ci_lo", "ci_hi")]
 #>   parameter    median     ci_lo      ci_hi
-#> 1    b1.tau  4.996203  2.531785   9.060296
-#> 2    b2.tau 10.973130  3.387975  28.175678
-#> 3    b3.tau 37.240421 13.118868 232.224116
+#> 1    b1.tau  4.995359  2.529862   9.079355
+#> 2    b2.tau 10.955647  3.357100  28.358479
+#> 3    b3.tau 37.406009 13.174660 241.354768
 ```
 
 ### Extracting the interaction
@@ -525,9 +579,9 @@ st_IV <- spatiotemporal_effects(fit_IV, format = "summary")
 head(st_IV, 3)
 #> Spatiotemporal interaction posterior summary: 25 locations x 10 times
 #>   s t       mean       q2.5        q50      q97.5        sd
-#> 1 1 1 -0.2029502 -0.6395368 -0.1925903 0.18648129 0.2080403
-#> 2 2 1 -0.2676218 -0.6754598 -0.2531105 0.05987416 0.1887823
-#> 3 3 1 -0.1363836 -0.4975363 -0.1273022 0.18525321 0.1710570
+#> 1 1 1 -0.2036299 -0.6396410 -0.1928816 0.18316357 0.2075404
+#> 2 2 1 -0.2675148 -0.6764823 -0.2530132 0.05823655 0.1889825
+#> 3 3 1 -0.1365164 -0.4967244 -0.1271160 0.18297288 0.1704728
 delta_hat <- function(fit) {
   matrix(spatiotemporal_effects(fit, format = "summary")$mean, S, Tn)
 }
@@ -538,7 +592,7 @@ est <- list(I = dc(matrix(re_I$estimate, S, Tn)), II = delta_hat(fit_II),
 sapply(est, function(M) round(c(cor = cor(c(M), c(delta_true)),
                                 rmse = sqrt(mean((M - delta_true)^2))), 3))
 #>          I    II   III    IV
-#> cor  0.196 0.540 0.447 0.776
+#> cor  0.196 0.540 0.447 0.778
 #> rmse 0.111 0.091 0.099 0.069
 ```
 
@@ -645,15 +699,14 @@ fc <- list(additive = forecast_st(fp_add), type_II = forecast_st(fp_II))
 t(sapply(fc, function(f) c(covered = sum(f$y >= f$lo & f$y <= f$hi),
                            of = nrow(f), mean_width = mean(f$hi - f$lo))))
 #>          covered of mean_width
-#> additive      42 50      6.801
-#> type_II       42 50      6.841
+#> additive      41 50      6.660
+#> type_II       42 50      6.804
 ```
 
-The additive model and the type II model each cover 42 of the 50
-held-out counts with their 90% intervals, and the two sets of intervals
-have the same mean width to within 0.1 counts. The plot shows the
-south-west corner region, where the hotspot grows, and the opposite
-corner.
+The additive model covers 41 and the type II model 42 of the 50 held-out
+counts with their 90% intervals, and the two sets of intervals have the
+same mean width to within 0.2 counts. The plot shows the south-west
+corner region, where the hotspot grows, and the opposite corner.
 
 ``` r
 
@@ -697,18 +750,18 @@ with every field in it, so all five fits can be ranked on it.
 compare_models(additive = fit_add, type_I = fit_I, type_II = fit_II,
                type_III = fit_III, type_IV = fit_IV, criterion = "waic")
 #>      model      elpd  se_elpd    p_eff       ic      delta  se_diff      weight
-#> 2   type_I -564.8002 13.07985 51.35427 1129.600  0.0000000       NA 0.579128073
-#> 4 type_III -565.5273 13.21187 49.65201 1131.055 -0.7270654 1.739896 0.279907224
-#> 5  type_IV -566.3235 13.55630 47.43733 1132.647 -1.5232962 3.600274 0.126245376
-#> 3  type_II -568.5760 13.84581 49.29449 1137.152 -3.7757999 2.695184 0.013272892
-#> 1 additive -570.7926 15.18072 32.56719 1141.585 -5.9924213 2.943358 0.001446436
+#> 2   type_I -564.7510 13.48757 50.57979 1129.502  0.0000000       NA 0.511988669
+#> 4 type_III -565.0270 13.24013 48.88750 1130.054 -0.2760389 2.063083 0.388488526
+#> 5  type_IV -566.5366 13.57530 47.37314 1133.073 -1.7855785 3.359215 0.085860505
+#> 3  type_II -568.4943 13.76682 49.44750 1136.989 -3.7433480 2.724540 0.012121182
+#> 1 additive -570.5568 15.33525 32.49379 1141.114 -5.8057945 2.838271 0.001541118
 ```
 
-Every interaction model ranks above the additive one, which sits 6.0
+Every interaction model ranks above the additive one, which sits 5.8
 units of expected log predictive density (`elpd`) below the best, at a
-standard error of the difference of 2.9. Among the interaction types the
-differences reach 3.8 units, each within about 1.4 standard errors. The
-ranking puts type I first and type III 0.73 behind it, even though type
+standard error of the difference of 2.8. Among the interaction types the
+differences reach 3.7 units, each within about 1.4 standard errors. The
+ranking puts type I first and type III 0.28 behind it, even though type
 IV recovered the interaction best: WAIC scores the fit to these 250
 counts, and a free effect per cell can fit them as well as a smooth one.
 
@@ -721,14 +774,14 @@ compare_models(additive = fit_add, type_I = fit_I, type_II = fit_II,
                type_III = fit_III, type_IV = fit_IV, criterion = "loglik")
 #>      model n_params    logLik     quantity conditioned_on
 #> 1 additive        2 -594.6981 log_evidence               
-#> 2   type_I        2 -593.6972 log_evidence               
-#> 3  type_II        2 -594.1770 log_evidence               
+#> 2   type_I        2 -593.7978 log_evidence               
+#> 3  type_II        2 -594.2752 log_evidence               
 #> 4 type_III        2 -593.4823 log_evidence               
-#> 5  type_IV        2 -592.6215 log_evidence
+#> 5  type_IV        2 -592.7451 log_evidence
 ```
 
-The type IV fit has the highest log evidence, 2.1 above the additive
-model, and the five fits lie within those 2.1 units of each other.
+The type IV fit has the highest log evidence, 2.0 above the additive
+model, and the five fits lie within those 2.0 units of each other.
 
 ## Prior sensitivity
 
@@ -745,7 +798,7 @@ and enters the formula through
 `B` and returns a block whose precision is
 $`\tau_\delta K + 1000\, B^\top B`$: the constraints enter as a stiff
 penalty on the null space of `K`, with a normal prior on $`\theta`$ and
-grid bounds.
+a grid span.
 
 ``` r
 
@@ -759,7 +812,7 @@ st_block <- function(K, B, name, mean = 3, sd = 1.5, lower = 0, upper = 7) {
     Q = function(theta) as(as(exp(theta[1]) * K + C, "generalMatrix"),
                            "CsparseMatrix"),
     prior = function(theta) dnorm(theta[1], mean, sd, log = TRUE),
-    init = c(log_tau = mean), bounds = list(lower = lower, upper = upper),
+    init = c(log_tau = mean), grid_span = list(lower = lower, upper = upper),
     obs_idx = d$cell, name = name)
 }
 ```
@@ -782,8 +835,8 @@ fit_tight <- fit_blk(st_block(kronecker(R_t, R_s), B_IV, "IV tight",
 hp <- function(f) summary(f)$hyperparameters[3, c("mean", "ci_lo", "ci_hi")]
 rbind(wide = hp(fit_wide), tight = hp(fit_tight))
 #>           mean    ci_lo    ci_hi
-#> wide  3.667326 2.620556 5.098760
-#> tight 5.929250 5.439626 6.429674
+#> wide  3.667328 2.620556 5.098769
+#> tight 5.929252 5.439626 6.429681
 blk_delta <- function(fit) {
   g <- tulpa_outer_grid(fit)
   cols <- g$n_fixed + S + Tn + seq_len(S * Tn)
@@ -824,13 +877,21 @@ priors on the two precisions.
 fit_flat <- fit_st_nested(d$y, cbind(1, d$x), d$region, W, d$time, Tn,
                           temporal_type = "rw1", family = "poisson",
                           hyperprior = "flat", control = list(n_threads = 2))
+#> [nested-laplace-joint] 1/81 cells (1%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 25/25 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/12 cells (8%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 12/12 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/2 cells (50%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 2/2 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
+#> [nested-laplace-joint] 1/18 cells (6%) | elapsed 0s | ETA >=0s | 0.00s/cells
+#> [nested-laplace-joint] 10/10 cells (100%) | elapsed 0s | ETA done | 0.00s/cells
 rbind(proper = summary(fit_st)$hyperparameters[1:2, c("median", "ci_lo", "ci_hi")],
       flat = summary(fit_flat)$hyperparameters[1:2, c("median", "ci_lo", "ci_hi")])
 #>             median    ci_lo     ci_hi
-#> proper.1  4.785948 2.449798  8.666083
-#> proper.2  9.800275 3.134236 24.986984
-#> flat.1    4.858475 2.476467  8.809522
-#> flat.2   10.518826 3.371556 26.591536
+#> proper.1  4.814004 2.437314  8.702656
+#> proper.2  9.935981 3.027976 25.431245
+#> flat.1    4.887578 2.461426  8.846078
+#> flat.2   10.649126 3.228156 27.452223
 ```
 
 Both precisions move by less than a tenth of their interval width.
@@ -893,18 +954,18 @@ cost <- rbind(time_fit(5, 10), time_fit(6, 10), time_fit(5, 20),
               time_fit(5, 20, TRUE))
 cost
 #>      regions times grid_cells seconds
-#> [1,]      25    10        126     0.3
-#> [2,]      36    10        156     0.3
-#> [3,]      25    20        144     0.4
-#> [4,]      25    10        944    19.1
-#> [5,]      36    10        693    27.0
-#> [6,]      25    20        662    36.7
+#> [1,]      25    10        208     1.4
+#> [2,]      36    10        158     1.0
+#> [3,]      25    20        146     0.9
+#> [4,]      25    10       1025    13.8
+#> [5,]      36    10       1027    29.4
+#> [6,]      25    20       1185    39.1
 ```
 
-The additive fit stays under a second at every size. The type IV fit
-solves 662 to 944 grid cells, each over all $`S T`$ interaction values,
-and takes 19 s on 25 regions over 10 times, 27 s on 36 regions over 10
-times and 37 s on 25 regions over 20 times.
+The additive fit takes about a second at every size. The type IV fit
+solves 1025 to 1185 grid cells, each over all $`S T`$ interaction
+values, and takes 14 s on 25 regions over 10 times, 29 s on 36 regions
+over 10 times and 39 s on 25 regions over 20 times.
 
 ### Rules of thumb
 
@@ -918,7 +979,7 @@ times and 37 s on 25 regions over 20 times.
   both. On these data the smooth hotspot was recovered with correlation
   0.78 by type IV and 0.20 by type I.
 - Do not choose among types I to IV on WAIC alone at this data size.
-  With 250 counts the four interaction fits sat within 3.8 `elpd` units
+  With 250 counts the four interaction fits sat within 3.7 `elpd` units
   of each other, inside about 1.4 standard errors.
 - Report the prior on $`\tau_\delta`$ with any interaction map. With one
   count per cell and a mean count near 4.5, moving the prior centre from
@@ -927,11 +988,11 @@ times and 37 s on 25 regions over 20 times.
 - Keep the additive model when the residual check over time finds
   nothing and the WAIC gain of an interaction is within its standard
   error. An interaction adds one value per region-time cell: here the
-  type IV fit carried 250 of them for a WAIC gain of 4.5 `elpd` units
+  type IV fit carried 250 of them for a WAIC gain of 4.0 `elpd` units
   over the additive model, and the type I estimate, which shares nothing
   between cells, correlated with the truth at 0.20.
 - Budget the interaction fit from the cost table: with a type IV
-  interaction over 250 cells the fit took about 64 times as long as the
+  interaction over 250 cells the fit took about 10 times as long as the
   additive fit on the same lattice.
 
 ## See also

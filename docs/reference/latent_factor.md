@@ -86,12 +86,12 @@ A `tulpa_latent` object.
 
 ### Identification
 
-The product \\\lambda\_{s f} u\_{l f}\\ is unchanged by a rescaling, a
-sign flip and, for several factors, a rotation of the scores against the
-loadings. The unit variance of the scores fixes the scale; a loading
-matrix that is lower-triangular with a positive diagonal fixes the sign
-and the rotation. \\\Lambda \Lambda^\top\\ is invariant to all three, so
-it is the quantity to compare across fits.
+Multiplying each score by a constant and dividing its loading by the
+same constant preserves the linear predictor. Unit score variance fixes
+the scale. Joint sign changes and orthogonal rotations of the loadings
+and scores preserve both the sum \\\sum_f \lambda\_{s f} u\_{l f}\\ and
+the covariance \\\Lambda \Lambda^\top\\. A lower-triangular loading
+matrix with a positive diagonal fixes the signs and rotation.
 
 ### Choosing n_factors
 
@@ -161,9 +161,9 @@ fit <- tulpa(y ~ x, data = d, family = "poisson",
              factors = latent_factor(unit = "site", response = "species"))
 fit$loadings
 #>        factor1
-#> sp1  0.7542586
-#> sp2  0.3246828
-#> sp3 -0.4679399
-#> sp4  0.1682484
+#> sp1  0.8173962
+#> sp2  0.3309831
+#> sp3 -0.4836412
+#> sp4  0.1635615
 # }
 ```

@@ -8,10 +8,9 @@ family standard deviation `sqrt(Var(y | eta))` at the same linear
 predictor. On a zero-inflated fit both the mean and the variance are the
 mixture's.
 
-`effects = "conditional"` (default) reads them against the
-posterior-mean linear predictor with every fitted component, random
-effects and latent fields included: these are the residuals a structure
-diagnostic
+`effects = "conditional"` (default) reads them against the fitted linear
+predictor with every fitted component, random effects and latent fields
+included: these are the residuals a structure diagnostic
 ([`moran_i()`](https://gillescolling.com/tulpa/reference/moran_i.md),
 [`tulpa_variogram()`](https://gillescolling.com/tulpa/reference/tulpa_variogram.md),
 [`durbin_watson()`](https://gillescolling.com/tulpa/reference/durbin_watson.md),

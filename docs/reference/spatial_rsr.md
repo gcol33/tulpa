@@ -232,7 +232,7 @@ fit_gp <- tulpa(
   mode = "gibbs",
   control = list(n_iter = 500L, warmup = 250L)
 )
-#> Warning: tulpa(): the 'gibbs' chain has not converged -- log_sigma2_gp: Rhat 2.12, bulk-ESS 1; log_phi_gp: Rhat 1.33, bulk-ESS 3. Its estimates and intervals are not yet the posterior. Run longer (control$n_iter / control$warmup), or use mode = 'hmc'; see check_diagnostics().
+#> Warning: tulpa(): the 'gibbs' chain has not converged -- log_phi_gp: Rhat 1.41, bulk-ESS 2; log_sigma2_gp: Rhat 1.22, bulk-ESS 3. Its estimates and intervals are not yet the posterior. Run longer (control$n_iter / control$warmup), or use mode = 'hmc'; see check_diagnostics().
 summary(fit_gp)
 #> tulpa fit  (gibbs, tier 1) 
 #> Call: tulpa(formula = y ~ x, data = pts, family = "binomial", mode = "gibbs", n_trials = rep(25L, n), spatial = spatial_rsr(spatial_gp(~lon + lat), restrict_to = ~x), control = list(n_iter = 500L, warmup = 250L))
@@ -244,16 +244,16 @@ summary(fit_gp)
 #> 
 #> Fixed effects:
 #>             estimate std.error   2.5 %   97.5 %
-#> (Intercept)  -0.1682   0.05011 -0.2674 -0.07419
-#> x             0.9771   0.05917  0.8526  1.08864
+#> (Intercept)  -0.1645   0.05412 -0.2711 -0.05724
+#> x             0.9861   0.05842  0.8828  1.09525
 #> 
 #> Fixed-effect prior: normal(0, 2.5)
 #> 
 #> Reliability (chain draws):
-#>   max Rhat 2.116, min bulk-ESS 1.399, min tail-ESS 11.1
+#>   max Rhat 1.41, min bulk-ESS 2.496, min tail-ESS 19.4
 #>   verdict: not converged
 #> 
-#> WARNING: chain not converged (max Rhat 2.12, min bulk-ESS 1 on log_sigma2_gp, log_phi_gp);
+#> WARNING: chain not converged (max Rhat 1.41, min bulk-ESS 2 on log_sigma2_gp, log_phi_gp);
 #>   these estimates are not yet the posterior. See check_diagnostics().
 # }
 ```

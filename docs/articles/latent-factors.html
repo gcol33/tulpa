@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="../apple-touch-icon.png">
 <link rel="icon" sizes="any" href="../favicon.ico">
 <link rel="manifest" href="../site.webmanifest">
-<script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+<script src="../lightswitch.js"></script><script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
 <link href="../deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet">
 <script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
@@ -20,6 +20,14 @@
 <meta name="description" content="Many species counted at the same sites, sharing two latent site factors with a loading per species: simulate a long-format data set, fit it with tulpa(factors = ), and read loadings, the covariance between species they imply, and the site scores.">
 <meta property="og:description" content="Many species counted at the same sites, sharing two latent site factors with a loading per species: simulate a long-format data set, fit it with tulpa(factors = ), and read loadings, the covariance between species they imply, and the site scores.">
 <meta property="og:image" content="https://gillescolling.com/tulpa/logo.svg">
+<style>
+p:has(> math[display="block"]) {
+  overflow-x: auto;
+}
+math[display="block"] {
+  min-width: max-content;
+}
+</style>
 <script>
 (function () {
   var D = String.fromCharCode(36);
@@ -39,7 +47,7 @@
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
-    <nav class="navbar navbar-expand-lg fixed-top bg-light" data-bs-theme="light" aria-label="Site navigation"><div class="container">
+    <nav class="navbar navbar-expand-lg fixed-top " aria-label="Site navigation"><div class="container">
 
     <a class="navbar-brand me-2" href="../index.html">tulpa</a>
 
@@ -54,7 +62,7 @@
       <ul class="navbar-nav me-auto">
 <li class="nav-item"><a class="nav-link" href="../articles/tulpa.html">Get started</a></li>
 <li class="nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
-<li class="active nav-item dropdown">
+<li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
 <li><hr class="dropdown-divider"></li>
@@ -105,6 +113,14 @@
  <input class="form-control" type="search" name="search-input" id="search-input" autocomplete="off" aria-label="Search site" placeholder="Search for" data-search-index="../search.json">
 </form></li>
 <li class="nav-item"><a class="external-link nav-link" href="https://github.com/gcol33/tulpa/" aria-label="GitHub"><span class="fa fab fa-github fa-lg"></span></a></li>
+<li class="nav-item dropdown">
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-lightswitch" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true" aria-label="Light switch"><span class="fa fa-sun"></span></button>
+  <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="dropdown-lightswitch">
+<li><button class="dropdown-item" data-bs-theme-value="light"><span class="fa fa-sun"></span> Light</button></li>
+    <li><button class="dropdown-item" data-bs-theme-value="dark"><span class="fa fa-moon"></span> Dark</button></li>
+    <li><button class="dropdown-item" data-bs-theme-value="auto"><span class="fa fa-adjust"></span> Auto</button></li>
+  </ul>
+</li>
       </ul>
 </div>
 
@@ -161,8 +177,8 @@ y_{ks} \sim \mathrm{Poisson}(\mu_{ks}), \qquad
 \log \mu_{ks} = \beta_{k0} + \beta_{k1} x_s + \sum_{f} \lambda_{kf} u_{sf},
 \qquad u_{sf} \sim \mathcal{N}(0, 1).
 </annotation></semantics></math></p>
-<p>The product
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>λ</mi><mrow><mi>k</mi><mi>f</mi></mrow></msub><msub><mi>u</mi><mrow><mi>s</mi><mi>f</mi></mrow></msub></mrow><annotation encoding="application/x-tex">\lambda_{kf} u_{sf}</annotation></semantics></math>
+<p>The sum
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mo>∑</mo><mi>f</mi></msub><msub><mi>λ</mi><mrow><mi>k</mi><mi>f</mi></mrow></msub><msub><mi>u</mi><mrow><mi>s</mi><mi>f</mi></mrow></msub></mrow><annotation encoding="application/x-tex">\sum_f \lambda_{kf} u_{sf}</annotation></semantics></math>
 is unchanged by three moves: multiplying the scores by
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>c</mi><annotation encoding="application/x-tex">c</annotation></semantics></math>
 and dividing the loadings by
@@ -171,13 +187,13 @@ flipping the sign of both, and, with two or more factors, rotating the
 scores against the loadings. The unit variance of the scores fixes the
 first. The other two are fixed by the loading matrix
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Λ</mi><mo>=</mo><mo stretchy="false" form="prefix">(</mo><msub><mi>λ</mi><mrow><mi>k</mi><mi>f</mi></mrow></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\Lambda = (\lambda_{kf})</annotation></semantics></math>
-being lower-triangular with a positive diagonal: factor
+being lower-triangular with a nonnegative diagonal. Factor
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>f</mi><annotation encoding="application/x-tex">f</annotation></semantics></math>
-does not load on species
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>1</mn><mo>,</mo><mi>…</mi><mo>,</mo><mi>f</mi><mo>−</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">1, \ldots, f - 1</annotation></semantics></math>
-and loads positively on species
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>f</mi><annotation encoding="application/x-tex">f</annotation></semantics></math>.
-A shift of every score by
+has zero loadings on species
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>1</mn><mo>,</mo><mi>…</mi><mo>,</mo><mi>f</mi><mo>−</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">1, \ldots, f - 1</annotation></semantics></math>.
+For each posterior draw, a negative diagonal entry changes the sign of
+the entire loading column and the matching site scores. Their products
+stay the same. A shift of every score by
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math>
 moves species
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>
@@ -196,10 +212,8 @@ anchor the factors.</p>
 folded onto the positive half-line on the diagonal, with
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>σ</mi><mi>λ</mi></msub><mo>=</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">\sigma_\lambda = 1</annotation></semantics></math>
 unless <code>prior_normal(0, sd)</code> says otherwise. The fit is a
-joint nested Laplace with one response arm per species; the scores are
-integrated out site by site by a Laplace approximation inside the inner
-solve, so the loadings and the coefficients sit at the mode of their
-posterior with the scores marginalised.</p>
+joint nested Laplace with one response arm per species. Each joint draw
+contains the regression coefficients, loadings and site scores.</p>
 </div>
 <div class="section level2">
 <h2 id="simulating-data">Simulating data<a class="anchor" aria-label="anchor" href="#simulating-data"></a>
@@ -262,24 +276,24 @@ belongs to.</p>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Loadings (posterior mean):</span></span>
 <span><span class="co">#&gt;     factor1 factor2</span></span>
-<span><span class="co">#&gt; sp1   0.813   0.000</span></span>
-<span><span class="co">#&gt; sp2   0.718   0.936</span></span>
-<span><span class="co">#&gt; sp3  -0.544   0.504</span></span>
-<span><span class="co">#&gt; sp4   0.336  -0.661</span></span>
-<span><span class="co">#&gt; sp5   0.428   0.596</span></span>
-<span><span class="co">#&gt; sp6  -0.009   0.443</span></span>
-<span><span class="co">#&gt; sp7  -0.681   0.168</span></span>
-<span><span class="co">#&gt; sp8   0.515  -0.367</span></span>
+<span><span class="co">#&gt; sp1   0.830   0.000</span></span>
+<span><span class="co">#&gt; sp2   0.776   0.984</span></span>
+<span><span class="co">#&gt; sp3  -0.547   0.513</span></span>
+<span><span class="co">#&gt; sp4   0.332  -0.676</span></span>
+<span><span class="co">#&gt; sp5   0.452   0.612</span></span>
+<span><span class="co">#&gt; sp6  -0.002   0.447</span></span>
+<span><span class="co">#&gt; sp7  -0.688   0.178</span></span>
+<span><span class="co">#&gt; sp8   0.514  -0.377</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Fixed effects (posterior mean):</span></span>
 <span><span class="co">#&gt; sp1:(Intercept)           sp1:x sp2:(Intercept)           sp2:x sp3:(Intercept) </span></span>
-<span><span class="co">#&gt;          1.0140          0.2559          0.3900         -0.0699          0.9974 </span></span>
+<span><span class="co">#&gt;          0.9556          0.2659          0.2479         -0.0627          0.9496 </span></span>
 <span><span class="co">#&gt;           sp3:x sp4:(Intercept)           sp4:x sp5:(Intercept)           sp5:x </span></span>
-<span><span class="co">#&gt;          0.5256          0.2149          0.0879          0.7911          0.2843 </span></span>
+<span><span class="co">#&gt;          0.5339          0.1562          0.0945          0.7347          0.2881 </span></span>
 <span><span class="co">#&gt; sp6:(Intercept)           sp6:x sp7:(Intercept)           sp7:x sp8:(Intercept) </span></span>
-<span><span class="co">#&gt;          1.4540         -0.3079          0.2766          0.1167          0.6202 </span></span>
+<span><span class="co">#&gt;          1.4338         -0.3075          0.2259          0.1236          0.5823 </span></span>
 <span><span class="co">#&gt;           sp8:x </span></span>
-<span><span class="co">#&gt;         -0.0052</span></span></code></pre></div>
+<span><span class="co">#&gt;          0.0003</span></span></code></pre></div>
 <p>The order of the levels of <code>species</code> decides which species
 anchor the factors: <code>sp1</code> for factor 1 and <code>sp2</code>
 for factor 2. Put first a species that is common and clearly responds to
@@ -290,10 +304,10 @@ otherwise.</p>
 <div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span><span class="op">)</span>, <span class="fl">4</span><span class="op">)</span></span>
 <span><span class="co">#&gt;                    estimate  std.error       2.5 %    97.5 %</span></span>
-<span><span class="co">#&gt; sp1:(Intercept)  1.01398360 0.10082585  0.81954195 1.2052681</span></span>
-<span><span class="co">#&gt; sp1:x            0.25589817 0.09875076  0.05427611 0.4600495</span></span>
-<span><span class="co">#&gt; sp2:(Intercept)  0.38997674 0.14270699  0.11193041 0.6527773</span></span>
-<span><span class="co">#&gt; sp2:x           -0.06986492 0.14088700 -0.36366100 0.2070429</span></span></code></pre></div>
+<span><span class="co">#&gt; sp1:(Intercept)  0.95560980 0.10082585  0.76116815 1.1468943</span></span>
+<span><span class="co">#&gt; sp1:x            0.26587307 0.09875076  0.06425102 0.4700244</span></span>
+<span><span class="co">#&gt; sp2:(Intercept)  0.24793789 0.14270699 -0.03010844 0.5107385</span></span>
+<span><span class="co">#&gt; sp2:x           -0.06266241 0.14088700 -0.35645849 0.2142454</span></span></code></pre></div>
 </div>
 <div class="section level2">
 <h2 id="loadings-and-the-covariance-between-species">Loadings and the covariance between species<a class="anchor" aria-label="anchor" href="#loadings-and-the-covariance-between-species"></a>
@@ -305,14 +319,14 @@ otherwise.</p>
 <div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">cbind</a></span><span class="op">(</span><span class="va">fit</span><span class="op">$</span><span class="va">loadings</span>, true1 <span class="op">=</span> <span class="va">Lam</span><span class="op">[</span>, <span class="fl">1</span><span class="op">]</span>, true2 <span class="op">=</span> <span class="va">Lam</span><span class="op">[</span>, <span class="fl">2</span><span class="op">]</span><span class="op">)</span>, <span class="fl">2</span><span class="op">)</span></span>
 <span><span class="co">#&gt;     factor1 factor2 true1 true2</span></span>
-<span><span class="co">#&gt; sp1    0.81    0.00   0.9   0.0</span></span>
-<span><span class="co">#&gt; sp2    0.72    0.94   0.7   0.8</span></span>
-<span><span class="co">#&gt; sp3   -0.54    0.50  -0.6   0.5</span></span>
-<span><span class="co">#&gt; sp4    0.34   -0.66   0.4  -0.6</span></span>
-<span><span class="co">#&gt; sp5    0.43    0.60   0.3   0.6</span></span>
-<span><span class="co">#&gt; sp6   -0.01    0.44   0.0   0.4</span></span>
-<span><span class="co">#&gt; sp7   -0.68    0.17  -0.8   0.2</span></span>
-<span><span class="co">#&gt; sp8    0.52   -0.37   0.5  -0.3</span></span></code></pre></div>
+<span><span class="co">#&gt; sp1    0.83    0.00   0.9   0.0</span></span>
+<span><span class="co">#&gt; sp2    0.78    0.98   0.7   0.8</span></span>
+<span><span class="co">#&gt; sp3   -0.55    0.51  -0.6   0.5</span></span>
+<span><span class="co">#&gt; sp4    0.33   -0.68   0.4  -0.6</span></span>
+<span><span class="co">#&gt; sp5    0.45    0.61   0.3   0.6</span></span>
+<span><span class="co">#&gt; sp6    0.00    0.45   0.0   0.4</span></span>
+<span><span class="co">#&gt; sp7   -0.69    0.18  -0.8   0.2</span></span>
+<span><span class="co">#&gt; sp8    0.51   -0.38   0.5  -0.3</span></span></code></pre></div>
 <p><code>fit$factor_cov</code> is the posterior mean of
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Λ</mi><msup><mi mathvariant="normal">Λ</mi><mi>⊤</mi></msup></mrow><annotation encoding="application/x-tex">\Lambda \Lambda^\top</annotation></semantics></math>,
 formed draw by draw so that it carries the uncertainty of the
@@ -325,7 +339,7 @@ loadings:</p>
 <span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>relative_error <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/norm.html" class="external-link">norm</a></span><span class="op">(</span><span class="va">fit</span><span class="op">$</span><span class="va">factor_cov</span> <span class="op">-</span> <span class="va">C_true</span>, <span class="st">"F"</span><span class="op">)</span> <span class="op">/</span> <span class="fu"><a href="https://rdrr.io/r/base/norm.html" class="external-link">norm</a></span><span class="op">(</span><span class="va">C_true</span>, <span class="st">"F"</span><span class="op">)</span>,</span>
 <span>  covered <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean</a></span><span class="op">(</span><span class="va">q_C</span><span class="op">[</span><span class="fl">1</span>, <span class="op">]</span> <span class="op">&lt;=</span> <span class="va">C_true</span><span class="op">[</span><span class="va">low</span><span class="op">]</span> <span class="op">&amp;</span> <span class="va">C_true</span><span class="op">[</span><span class="va">low</span><span class="op">]</span> <span class="op">&lt;=</span> <span class="va">q_C</span><span class="op">[</span><span class="fl">2</span>, <span class="op">]</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="co">#&gt; relative_error        covered </span></span>
-<span><span class="co">#&gt;      0.2213971      1.0000000</span></span></code></pre></div>
+<span><span class="co">#&gt;      0.2644112      1.0000000</span></span></code></pre></div>
 <div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">C_true</span><span class="op">[</span><span class="va">low</span><span class="op">]</span>, <span class="va">fit</span><span class="op">$</span><span class="va">factor_cov</span><span class="op">[</span><span class="va">low</span><span class="op">]</span>, pch <span class="op">=</span> <span class="fl">19</span>, ylim <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/range.html" class="external-link">range</a></span><span class="op">(</span><span class="va">q_C</span><span class="op">)</span>,</span>
 <span>     xlab <span class="op">=</span> <span class="st">"true covariance"</span>, ylab <span class="op">=</span> <span class="st">"estimated covariance"</span><span class="op">)</span></span>
@@ -345,9 +359,9 @@ each factor, from their posterior given the data:</p>
 <code class="sourceCode R"><span><span class="va">sc</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/latent_factors.html">latent_factors</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">sc</span>, <span class="fl">3</span><span class="op">)</span></span>
 <span><span class="co">#&gt;   unit observation factor       mean        sd       q2.5        q50      q97.5</span></span>
-<span><span class="co">#&gt; 1    1           1      1  0.4179858 0.4306144 -0.4298341  0.4051892  1.2322932</span></span>
-<span><span class="co">#&gt; 2    2           2      1 -1.0765950 0.4603207 -1.9468314 -1.0785502 -0.1547959</span></span>
-<span><span class="co">#&gt; 3    3           3      1  0.9274825 0.3595368  0.2637478  0.9318285  1.6479041</span></span></code></pre></div>
+<span><span class="co">#&gt; 1    1           1      1  0.4104473 0.4306144 -0.4373726  0.3976507  1.2247546</span></span>
+<span><span class="co">#&gt; 2    2           2      1 -1.0772723 0.4603207 -1.9475087 -1.0792275 -0.1554732</span></span>
+<span><span class="co">#&gt; 3    3           3      1  0.9399131 0.3595368  0.2761785  0.9442591  1.6603348</span></span></code></pre></div>
 <div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">u1</span> <span class="op">&lt;-</span> <span class="va">sc</span><span class="op">[</span><span class="va">sc</span><span class="op">$</span><span class="va">factor</span> <span class="op">==</span> <span class="fl">1</span>, <span class="st">"mean"</span><span class="op">]</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">U</span><span class="op">[</span>, <span class="fl">1</span><span class="op">]</span>, <span class="va">u1</span>, pch <span class="op">=</span> <span class="fl">19</span>, xlab <span class="op">=</span> <span class="st">"true score, factor 1"</span>,</span>
@@ -356,7 +370,7 @@ each factor, from their posterior given the data:</p>
 <p><img src="latent-factors_files/figure-html/score-plot-1.png" class="r-plt" alt="Posterior mean scores of the 120 sites on factor 1 against the true scores, with the identity line" width="576"></p>
 <div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/stats/cor.html" class="external-link">cor</a></span><span class="op">(</span><span class="va">U</span><span class="op">[</span>, <span class="fl">1</span><span class="op">]</span>, <span class="va">u1</span><span class="op">)</span></span>
-<span><span class="co">#&gt; [1] 0.9415655</span></span></code></pre></div>
+<span><span class="co">#&gt; [1] 0.9417316</span></span></code></pre></div>
 <p>Factor 1 is anchored by species 1, whose true loading on factor 2 is
 zero, so its scores compare directly with the simulated ones. Factor 2’s
 scores are a rotation of the simulated second column whenever the true
@@ -367,18 +381,20 @@ in that case.</p>
 <div class="section level2">
 <h2 id="fitted-values-and-prediction">Fitted values and prediction<a class="anchor" aria-label="anchor" href="#fitted-values-and-prediction"></a>
 </h2>
-<p><code><a href="https://rdrr.io/r/stats/fitted.values.html" class="external-link">fitted()</a></code> returns each row’s mean conditional on its
-site’s scores, and <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code> the fixed-effect part at new
-covariate values, for the species named in <code>newdata</code>:</p>
+<p><code><a href="https://rdrr.io/r/stats/fitted.values.html" class="external-link">fitted()</a></code> evaluates the response mean at the joint
+posterior centre. At the training rows, <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code> averages
+the linear predictor over paired draws of coefficients, loadings and
+site scores. At new covariate values it uses the fixed effects for the
+species named in <code>newdata</code>.</p>
 <div class="sourceCode" id="cb13"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">cbind</a></span><span class="op">(</span>y <span class="op">=</span> <span class="va">d</span><span class="op">$</span><span class="va">y</span>, fitted <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/fitted.values.html" class="external-link">fitted</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span></span>
 <span><span class="co">#&gt;      y   fitted</span></span>
-<span><span class="co">#&gt; [1,] 4 3.002366</span></span>
-<span><span class="co">#&gt; [2,] 2 1.145053</span></span>
-<span><span class="co">#&gt; [3,] 7 4.756802</span></span>
+<span><span class="co">#&gt; [1,] 4 2.806783</span></span>
+<span><span class="co">#&gt; [2,] 2 1.059910</span></span>
+<span><span class="co">#&gt; [3,] 7 4.566956</span></span>
 <span><span class="va">nd</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>species <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"sp1"</span>, <span class="st">"sp2"</span><span class="op">)</span>, x <span class="op">=</span> <span class="fl">0</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict</a></span><span class="op">(</span><span class="va">fit</span>, newdata <span class="op">=</span> <span class="va">nd</span>, type <span class="op">=</span> <span class="st">"response"</span><span class="op">)</span></span>
-<span><span class="co">#&gt; [1] 2.756560 1.476946</span></span></code></pre></div>
+<span><span class="co">#&gt; [1] 2.600256 1.281380</span></span></code></pre></div>
 </div>
 <div class="section level2">
 <h2 id="practical-guidance">Practical guidance<a class="anchor" aria-label="anchor" href="#practical-guidance"></a>

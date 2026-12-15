@@ -1,15 +1,12 @@
 # Generic Monte-Carlo EM driver
 
-Same M-step plumbing as
-[`tulpa_em_laplace()`](https://gillescolling.com/tulpa/reference/tulpa_em_laplace.md):
-every iteration calls `m_step_encode(weights, ...)` to assemble
-per-submodel blocks and fits each block via
-[`tulpa_laplace()`](https://gillescolling.com/tulpa/reference/tulpa_laplace.md).
-The difference is the E-step: instead of computing closed-form weights,
-an `e_step_sample` callback returns `n_mc` weight draws per iteration.
-Each draw is run through the M-step independently and the resulting
-parameter estimates are pooled via
-[`rubins_pool()`](https://gillescolling.com/tulpa/reference/rubins_pool.md).
+Each iteration maximizes the Monte Carlo average of the complete-data
+log likelihood plus one log prior. Each row of draw m receives its
+likelihood weight divided by the number of draws. Random effects and
+prior parameters are shared across copies. A nested block is fitted to
+the stacked rows and summarized as in [`tulpa_em_laplace()`](https://gillescolling.com/tulpa/reference/tulpa_em_laplace.md): the
+posterior-weighted mean of its per-cell modes and the grid-marginal
+fixed-effect covariance.
 
 ## Usage
 
@@ -30,6 +27,8 @@ tulpa_em_mc(
   log_complete = NULL,
   correction_control = list(),
   beta_prior = NULL,
+  m_step_extra = NULL,
+  m_step_stack = NULL,
   ...
 )
 ```
@@ -44,12 +43,10 @@ tulpa_em_mc(
   `n_obs`, or a matrix `n_obs x K` for K-class latent variables). `fits`
   has the shape the `e_step` of
   [`tulpa_em_laplace()`](https://gillescolling.com/tulpa/reference/tulpa_em_laplace.md)
-  receives: a named list with one entry per submodel, each carrying
-  `mode` (the mean of the per-draw mode vectors of the previous M-step),
-  `beta` and `se` (the pooled fixed effects and their standard errors).
-  On the first iteration `fits` is
-  [`list()`](https://rdrr.io/r/base/list.html) – the callback should
-  return draws from the prior or a starting guess.
+  receives: a named list with one entry per submodel carrying the
+  previous M-step `mode`, `beta` and `se`. On the first iteration `fits`
+  is [`list()`](https://rdrr.io/r/base/list.html) and the callback
+  should return draws from the prior or a starting guess.
 
 - m_step_encode:
 
@@ -60,8 +57,10 @@ tulpa_em_mc(
   optional `n_trials`, `offset`, `phi`, `re_list`, `spatial`, `weights`.
   See
   [`?tulpa_em_laplace`](https://gillescolling.com/tulpa/reference/tulpa_em_laplace.md)
-  for the full spec. A submodel has to keep one latent layout (the
-  length of its mode vector) across draws.
+  for the full spec. A submodel has to keep one latent layout across
+  draws. Named fixed-effect columns are aligned to the first design.
+  Unnamed columns must keep their order. Every draw and iteration must
+  carry the same set of submodels.
 
 - n_mc:
 
@@ -103,7 +102,7 @@ tulpa_em_mc(
 
 - correction:
 
-  `"none"` (default) returns the Tier 2 Rubin estimator. `"gibbs"` adds
+  `"none"` (default) returns the Tier 2 MCEM estimator. `"gibbs"` adds
   true-density MH-within-Gibbs, returning paired parameter and latent
   draws from the joint posterior.
 
@@ -132,19 +131,20 @@ tulpa_em_mc(
 
 - beta_prior:
 
-  Optional Gaussian prior on the fixed effects, applied to every block
-  fit via
-  [`tulpa_laplace()`](https://gillescolling.com/tulpa/reference/tulpa_laplace.md)
-  (i.e. blocks without a `prior` field). `NULL` (default) takes the
-  engine default `N(0, 2.5^2)`. Otherwise a list with `sd` (required)
-  and optional `mean`; see
-  [`tulpa_laplace()`](https://gillescolling.com/tulpa/reference/tulpa_laplace.md).
-  The same prior flows into the MI / Gibbs correction refits, so
-  penalized corrections come for free. A block may override the default
-  by setting its own `beta_prior` field in `m_step_encode` (e.g.
-  different priors for the occupancy and detection submodels). Use
-  scalar `mean` / `sd` here when blocks differ in width; per-coefficient
-  vectors belong on the block.
+  Gaussian fixed-effect prior, applied once to the averaged objective. A
+  block can supply its own `beta_prior`.
+
+- m_step_extra:
+
+  Optional function of `fits`, `weights` and `...`. Update extra
+  parameters once from the full list of latent draws in `weights`,
+  maximizing the same averaged objective.
+
+- m_step_stack:
+
+  Optional function of a list of encoded draws and `...` returning named
+  blocks for the averaged objective. Supply this for opaque likelihoods
+  that own observation data or custom row maps.
 
 - ...:
 
@@ -154,9 +154,10 @@ tulpa_em_mc(
 
 A list with:
 
-- `pooled` – named list of pooled per-submodel summaries (`mean`, `se`,
-  `V_within`, `V_between`, `V_total`); see
-  [`rubins_pool()`](https://gillescolling.com/tulpa/reference/rubins_pool.md).
+- `pooled` – fixed effects at the maximizer (`mean`), conditional
+  curvature standard errors (`se`), their variances (`V_within` and
+  `V_total`), normal reference `df`, number of draws `K` and diagnostic
+  variance of individual fits (`V_between`).
 
 - `fits` – the point estimate in the shape `e_step_sample` receives: per
   submodel, `mode`, `beta`, `se`.
@@ -177,7 +178,7 @@ A list with:
 - `converged` – logical.
 
 - `inference_mode`, `inference_tier`, `target` – `"structured"`, `2L`,
-  and `"Rubin-pooled complete-data Laplace estimates"` for `"none"`.
+  and `"Monte Carlo expected complete-data log posterior"` for `"none"`.
   Gibbs reports `"exact"`, `1L`, and
   `"joint posterior p(theta, Z | y), conditional on fixed block hyperparameters"`.
 
@@ -191,8 +192,8 @@ A list with:
 
 - `history` – `data.frame(iter, n_mc, delta, mcse, swamped)`: `delta`
   the standardized step, `mcse` the largest Monte Carlo standard error
-  as a fraction of the pooled standard error, `swamped` whether the step
-  lay inside the Monte Carlo confidence ellipsoid.
+  as a fraction of the conditional standard error, `swamped` whether the
+  step lay inside the Monte Carlo confidence ellipsoid.
 
 ## Convergence and the Monte Carlo sample size
 
@@ -202,17 +203,17 @@ it runs, and a change relative to `|theta|` asks for unbounded precision
 on a coefficient near zero. The rule here follows Booth and Hobert
 (1999):
 
-- **Step against noise.** The Monte Carlo standard error of the pooled
-  update is `mcse_j = sqrt(V_between_j / n_mc)`. When the previous
-  estimate lies inside the `1 - alpha` confidence ellipsoid of the
-  update,
+- **Step against noise.** The Monte Carlo standard error proxy from the
+  individual fits is `mcse_j = sqrt(V_between_j / n_mc)`. When the
+  previous estimate lies inside the `1 - alpha` confidence ellipsoid of
+  the update,
   `sum_j (theta_j - theta_prev_j)^2 / mcse_j^2 < qchisq(1 - alpha, P)`,
   the EM step is swamped by Monte Carlo error and the next iteration
   draws `n_mc * n_mc_growth` (capped at `n_mc_max`). A step clearly
   larger than the noise keeps the draw count.
 
 - **Stopping on the posterior scale.** The change is measured against
-  the pooled standard error `se_j` of each coefficient,
+  the conditional standard error `se_j` of each coefficient,
   `delta = max_j |theta_j - theta_prev_j| / se_j`, and the fit stops
   once `delta < tol` on `n_consecutive` consecutive iterations. A step
   of `tol` posterior SDs is small whatever the coefficient's magnitude.
@@ -223,25 +224,15 @@ the precision the draws have to reach; `history$mcse` reports
 `n_mc_max` and `delta` still at that noise level warns: the cap, not the
 EM, is what stopped it.
 
-Each M-step fits every draw on its own and averages the per-draw
-estimates. The fixed point is therefore the mean of the complete-data
-estimators under `p(z | y, theta)`, which agrees with the EM fixed point
-(the maximizer of the averaged complete-data log-likelihood) to first
-order in `1/n`.
-
-This is an engine block, not a front door: model packages call it
-programmatically, so its tuning knobs (`max_iter`, `tol`, `n_mc`) sit in
-the signature rather than in a `control` list.
+For example, two quadratic log likelihoods with maxima at 0 and 2 and
+precisions 1 and 9 have their average maximum at 1.8.
 
 ## Tier
 
-Tier 2 (structured): complete-data Laplace fits pooled over latent
-draws. Increasing `n_mc` reduces Monte Carlo error in the E-step. The
-fitted modes, Gaussian conditional approximations and Rubin pooling
-remain the inferential approximation. An exact E-step sampler alone
-supplies no posterior correction for those approximations.
+Tier 2 uses conditional curvature at the M-step. Per-draw fits describe
+the spread of complete-data estimates used to adapt the draw count.
 
-With `correction = "gibbs"`, the Rubin fit initializes a
+With `correction = "gibbs"`, the MCEM fit initializes a
 data-augmentation chain. Each sweep calls `e_step_sample(fits, 1L, ...)`
 for one exact latent draw and applies true-density MH to the full
 complete-data parameter vector with a Laplace t proposal.
@@ -320,16 +311,16 @@ fit <- tulpa_em_mc(e_step_sample, m_step_encode, n_mc = 5L, max_iter = 8L,
                    verbose = FALSE)
 sapply(fit$pooled, function(p) p$mean)
 #>      comp0      comp1 
-#> -0.9868029  2.0396015 
+#> -0.9853621  2.0375930 
 fit$history
 #>   iter n_mc      delta      mcse swamped
-#> 1    1    5        Inf 0.2545194      NA
-#> 2    2    5 3.72095902 0.2674963   FALSE
-#> 3    3    5 0.57057074 0.1697500   FALSE
-#> 4    4    5 0.23660514 0.2233103    TRUE
-#> 5    5    7 0.07377956 0.1868036    TRUE
-#> 6    6   10 0.28729681 0.1028114   FALSE
-#> 7    7   10 0.21766243 0.1472689    TRUE
-#> 8    8   14 0.22858400 0.1046445   FALSE
+#> 1    1    5        Inf 0.3261445      NA
+#> 2    2    5 4.84338334 0.3535370   FALSE
+#> 3    3    5 0.59278379 0.1866821   FALSE
+#> 4    4    5 0.25022655 0.2669751    TRUE
+#> 5    5    7 0.08271533 0.2201904    TRUE
+#> 6    6   10 0.28987764 0.1094195   FALSE
+#> 7    7   10 0.23379505 0.1689055    TRUE
+#> 8    8   14 0.24209593 0.1145141   FALSE
 # }
 ```

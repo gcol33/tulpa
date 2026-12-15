@@ -1,9 +1,8 @@
 # Gaussian process temporal structure
 
-Specify a Gaussian Process (GP) temporal random effect for
-irregularly-spaced or continuous time points. Unlike RW1/RW2/AR1 which
-assume equally-spaced observations, GP temporal effects model
-correlation as a function of time distance.
+Specify a Gaussian process (GP) temporal random effect. Correlation
+depends on elapsed time between observations, including irregularly
+spaced times.
 
 This is particularly useful for:
 
@@ -36,8 +35,8 @@ print(x, ...)
 - time_var:
 
   Name of the time variable in data. Can be a formula (e.g., `~ year`)
-  or a character string (e.g., `"year"`). Should be numeric (continuous
-  time) or convertible to numeric.
+  or a character string (e.g., `"year"`). Should be numeric, `Date`, or
+  a date-time vector such as `POSIXct`.
 
 - cov:
 
@@ -53,10 +52,8 @@ print(x, ...)
 
   - 1.5: once differentiable (moderate smoothness)
 
-  - 2.5: twice differentiable (smooth) These are the smoothnesses with a
-    closed form; anything between them needs a Bessel function of the
-    second kind and is rejected. Ignored for non-Matern covariance
-    functions.
+  - 2.5: twice differentiable (smooth) The engine implements these three
+    closed-form kernels. Ignored for non-Matern covariance functions.
 
 - period:
 
@@ -70,7 +67,7 @@ print(x, ...)
 
 - shared:
 
-  Logical; if TRUE (default), temporal effect enters both all processes.
+  Logical. By default the processes share the temporal effect.
 
 - scale_coords:
 
@@ -127,9 +124,9 @@ The correlation function \\C(d; \phi)\\ depends on time distance \\d\\:
 **Implementation**: the exponential kernel (equivalently Matern with
 `nu = 0.5`) is an Ornstein-Uhlenbeck process, so its joint density
 factorizes into a first-order Markov chain and evaluates in O(T) with no
-matrix. The other kernels have no finite-dimensional state-space form
-and are evaluated from a dense T x T Cholesky, where T is the number of
-distinct time points.
+matrix. For Matern smoothness 1.5 or 2.5, Gaussian and periodic kernels,
+the engine factors the dense covariance matrix over the T distinct
+times.
 
 The field is fit on the sampler path: its two hyperparameters
 (`log_sigma2_temporal_gp`, `logit_phi_temporal_gp`) are sampled jointly
@@ -188,6 +185,6 @@ fit <- tulpa(
   mode = "hmc",
   control = list(n_iter = 200, warmup = 100, n_chains = 1)
 )
-#> Warning: tulpa(): the 'hmc' chain has not converged -- x: Rhat 1.08, bulk-ESS 16; (Intercept): Rhat 1.04, bulk-ESS 30; log_sigma2_temporal_gp: Rhat 0.99, bulk-ESS 45; logit_phi_temporal_gp: Rhat 1.00, bulk-ESS 91. Its estimates and intervals are not yet the posterior. Run longer (control$n_iter / control$warmup); see check_diagnostics().
+#> Warning: tulpa(): the 'hmc' chain has not converged -- log_sigma2_temporal_gp: Rhat 1.07, bulk-ESS 20; (Intercept): Rhat 1.03, bulk-ESS 41; x: Rhat 0.99, bulk-ESS 57. Its estimates and intervals are not yet the posterior. Run longer (control$n_iter / control$warmup); see check_diagnostics().
 # }
 ```

@@ -6,7 +6,7 @@ auto-recenter pass (`outer_grid_placement`) leaves a user-pinned setting
 exactly as given, and re-centres (or, for a prior, engages its own
 regularizer over) a marked one when the fit rails against its ceiling.
 
-Four kinds of setting take the mark:
+Three kinds of setting take the mark:
 
 - a grid axis on a nested-Laplace `prior` block (`sigma_grid`,
   `tau_grid`, ...) – a numeric vector of nodes, or the `[n_cells x k]`
@@ -16,11 +16,6 @@ Four kinds of setting take the mark:
 - an entry of
   [`tulpa_nested_laplace_joint()`](https://gillescolling.com/tulpa/reference/tulpa_nested_laplace_joint.md)'s
   `phi_grid` – one arm's dispersion axis;
-
-- a scalar grid-construction knob in `control`, for a driver that builds
-  its axes rather than taking them
-  ([`fit_st_nested()`](https://gillescolling.com/tulpa/reference/fit_st_nested.md)'s
-  `n_grid_spatial`, `tau_upper`, ...);
 
 - a `prior_sigma` hyperprior specification – a list, e.g.
   `list("pc.prec", c(U = 3, alpha = 0.01))`.
@@ -92,8 +87,7 @@ engine's own regularizer, and carries no `place`.
 
 [`is_auto_grid()`](https://gillescolling.com/tulpa/reference/is_auto_grid.md),
 [`auto_grid_place()`](https://gillescolling.com/tulpa/reference/auto_grid_place.md),
-[`tulpa_nested_laplace_joint()`](https://gillescolling.com/tulpa/reference/tulpa_nested_laplace_joint.md),
-[`fit_st_nested()`](https://gillescolling.com/tulpa/reference/fit_st_nested.md)
+[`tulpa_nested_laplace_joint()`](https://gillescolling.com/tulpa/reference/tulpa_nested_laplace_joint.md)
 
 ## Examples
 
