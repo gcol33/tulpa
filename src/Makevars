@@ -960,6 +960,7 @@ unity_nl.o: \
   ../inst/include/tulpa/graph_components.h \
   block_projector.h \
   gpu_nngp_laplace.h \
+  nngp_order.h \
   hsgp_block_factory.h \
   hsgp_observation.h \
   hsgp_sum.h \
@@ -977,7 +978,6 @@ unity_nl.o: \
   nested_laplace_grid.h \
   nested_laplace_joint_core.h \
   nested_laplace_joint_multi.h \
-  hmc_car_proper.h \
   hmc_hsgp_kernels.h \
   laplace_block_fit.h \
   nl_entry_inputs.h \
@@ -1139,7 +1139,6 @@ unity_nl_joint.o: \
   mcar_block_factory.h \
   spde_block_factory.h \
   tgmrf_block_factory.h \
-  hmc_car_proper.h \
   mem_budget.h \
   sysmem.h \
   curvature3_contract.h \
@@ -1187,10 +1186,10 @@ unity_nl_joint.o: \
   icar_kernel.h \
   ../inst/include/tulpa/sum_to_zero.h \
   spde_logdet.h \
-  linalg_fast.h \
   inner_laplace_probe.h \
   autodiff_utils.h \
   device.h \
+  linalg_fast.h \
   ../inst/include/tulpa/portable_math.h \
   ../inst/include/tulpa/family_density.h \
   device_likelihood.h \
@@ -1258,12 +1257,14 @@ unity_pg.o: \
   elementwise_map.h \
   sparse_hessian.h \
   small_dense_sym.h \
+  ../inst/include/tulpa/sum_to_zero.h \
   draw_schedule.h \
   device_dense.h \
   omp_threads.h \
   pc_prior.h \
   slice_univariate.h \
   ../inst/include/tulpa/cov_kernel.h \
+  nngp_order.h \
   glmm_family_elt.h \
   ../inst/include/tulpa/portable_math.h \
   ../inst/include/tulpa/model_data.h \
@@ -1271,7 +1272,6 @@ unity_pg.o: \
   ../inst/include/tulpa/graph_components.h \
   intrinsic_log_pdet.h \
   ../inst/include/tulpa/soft_sum_to_zero.h \
-  ../inst/include/tulpa/sum_to_zero.h \
   ../inst/include/tulpa/temporal_data.h \
   ../inst/include/tulpa/types.h \
   autodiff_utils.h \
