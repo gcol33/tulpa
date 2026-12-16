@@ -18,8 +18,11 @@
 #'   asymptotically-correct samples.
 #' * Cross-validation, simulation studies, or other repeated-fit
 #'   workflows where HMC startup cost dominates.
-#' * Sanity check on the Laplace approximation: low IMH acceptance
-#'   means the posterior is far from Gaussian and Laplace is biased.
+#' * Correcting a Laplace fit by an MH step against the true density.
+#'   The acceptance rate measures proposal efficiency: an inflated
+#'   proposal accepts rarely even on an exactly Gaussian target, so a low
+#'   rate is not evidence of Laplace bias. Judge the chain by Rhat and
+#'   effective sample size.
 #'
 #' @section Tier:
 #' Tier 1 (Exact). The MH accept/reject step makes the chain

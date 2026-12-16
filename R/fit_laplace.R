@@ -798,11 +798,11 @@ dispatch_laplace_spatial <- function(y, n_trials, X, re_idx, n_re_groups,
       "`beta_prior`, or use NUTS for a custom fixed-effect prior under a ",
       "spatial field."), spatial_type), call. = FALSE)
   }
-  off_arg <- if (is.null(offset)) NULL else as.numeric(offset)
-  wt_arg  <- if (is.null(weights)) NULL else as.numeric(weights)
-  # The two kernels called directly below take the SD for the variance
-  # families; the `laplace_*_at()` helpers convert at their own kernel call.
-  phi_kernel <- .phi_to_kernel(family, phi)
+  args <- list(
+    y = y, n_trials = n_trials, X = X, spatial = spatial,
+    family = family, phi = phi,
+    re_idx = re_idx, n_re_groups = n_re_groups, sigma_re = sigma_re,
+    max_iter = max_iter, tol = tol, n_threads = n_threads, offset = offset)
 
   # The conditional kernels gather the field at each row's unit or location;
   # a restricted field enters through its projector, which the multi-block
@@ -813,18 +813,13 @@ dispatch_laplace_spatial <- function(y, n_trials, X, re_idx, n_re_groups,
            "restricted field (spatial_rsr()) is solved by; drop `weights`.",
            call. = FALSE)
     }
-    return(laplace_rsr_at(
-      y = y, n_trials = n_trials, X = X, spatial = spatial,
-      family = family, phi = phi,
-      re_idx = re_idx, n_re_groups = n_re_groups, sigma_re = sigma_re,
-      max_iter = max_iter, tol = tol, n_threads = n_threads, offset = offset))
+    return(do.call(laplace_rsr_at, args))
   }
 
-  if (spatial_type %in% c("icar", "car")) {
+  if (spatial_type %in% c("icar", "car", "bym2")) {
     adj <- spatial$adjacency
     adj_sparse <- adjacency_to_csr_tulpa(adj)
-
-    cpp_laplace_fit_spatial(
+    kernel_args <- list(
       y = as.numeric(y), n = as.integer(n_trials), X = X,
       re_idx = as.numeric(re_idx), n_re_groups = as.integer(n_re_groups),
       sigma_re = sigma_re,
@@ -833,84 +828,35 @@ dispatch_laplace_spatial <- function(y, n_trials, X, re_idx, n_re_groups,
       adj_row_ptr = as.integer(adj_sparse$row_ptr),
       adj_col_idx = as.integer(adj_sparse$col_idx),
       n_neighbors = as.integer(adj_sparse$n_neighbors),
-      tau_spatial = 1.0,
-      family = family, phi = phi_kernel,
+      family = family, phi = .phi_to_kernel(family, phi),
       max_iter = as.integer(max_iter), tol = tol,
       n_threads = as.integer(n_threads),
-      offset_nullable = off_arg,
-      weights_nullable = wt_arg
+      offset_nullable = if (is.null(offset)) NULL else as.numeric(offset),
+      weights_nullable = if (is.null(weights)) NULL else as.numeric(weights)
     )
-  } else if (spatial_type == "bym2") {
-    adj <- spatial$adjacency
-    adj_sparse <- adjacency_to_csr_tulpa(adj)
+    if (spatial_type == "bym2") {
+      kernel <- cpp_laplace_fit_bym2
+      extra <- list(sigma_spatial = 1.0, rho = 0.5,
+                    scale_factor = spatial$scale_factor %||% 1.0,
+                    node_prec_nullable = spatial$node_prec)
+    } else {
+      kernel <- cpp_laplace_fit_spatial
+      extra <- list(tau_spatial = 1.0)
+    }
+    return(do.call(kernel, c(kernel_args, extra)))
+  }
 
-    cpp_laplace_fit_bym2(
-      y = as.numeric(y), n = as.integer(n_trials), X = X,
-      re_idx = as.numeric(re_idx), n_re_groups = as.integer(n_re_groups),
-      sigma_re = sigma_re,
-      spatial_idx = as.integer(spatial$spatial_idx %||% seq_len(nrow(adj))),
-      n_spatial_units = as.integer(nrow(adj)),
-      adj_row_ptr = as.integer(adj_sparse$row_ptr),
-      adj_col_idx = as.integer(adj_sparse$col_idx),
-      n_neighbors = as.integer(adj_sparse$n_neighbors),
-      sigma_spatial = 1.0, rho = 0.5,
-      scale_factor = spatial$scale_factor %||% 1.0,
-      node_prec_nullable = spatial$node_prec,
-      family = family, phi = phi_kernel,
-      max_iter = as.integer(max_iter), tol = tol,
-      n_threads = as.integer(n_threads),
-      offset_nullable = off_arg,
-      weights_nullable = wt_arg
-    )
-  } else if (spatial_type == "spde") {
-    # SPDE Laplace at fixed hyperparameters (uses spec's prior modes), with an
-    # optional iid RE block threaded into the [beta, re, w_mesh] latent layout.
-    # Nested integration over (range, sigma) is opt-in via fit_spde().
-    laplace_spde_at(
-      y = y, n_trials = n_trials, X = X, spatial = spatial,
-      family = family, phi = phi,
-      range = NULL, sigma = NULL,
-      re_idx = re_idx, n_re_groups = n_re_groups, sigma_re = sigma_re,
-      max_iter = max_iter, tol = tol, n_threads = n_threads,
-      offset = offset, weights = weights, beta_prior = beta_prior
-    )
-  } else if (spatial_type == "gp") {
-    # NNGP Laplace at fixed hyperparameters, with an optional iid RE block
-    # threaded into cpp_laplace_fit_gp's [beta, re, w_gp] latent layout.
-    laplace_gp_at(
-      y = y, n_trials = n_trials, X = X, spatial = spatial,
-      family = family, phi = phi,
-      sigma2_gp = NULL, phi_gp = NULL,
-      re_idx = re_idx, n_re_groups = n_re_groups, sigma_re = sigma_re,
-      max_iter = max_iter, tol = tol, n_threads = n_threads,
-      offset = offset, weights = weights
-    )
-  } else if (spatial_type == "car_proper") {
-    # Proper-CAR Laplace at a fixed (tau, rho), the conditional counterpart of
-    # the nested CAR_proper integrator (same make_car_proper_latent_blocks
-    # factory). tau / rho default from the spec; recorded on the result.
-    laplace_car_proper_at(
-      y = y, n_trials = n_trials, X = X, spatial = spatial,
-      family = family, phi = phi, tau = NULL, rho = NULL,
-      re_idx = re_idx, n_re_groups = n_re_groups, sigma_re = sigma_re,
-      max_iter = max_iter, tol = tol, n_threads = n_threads,
-      offset = offset, weights = weights
-    )
-  } else if (spatial_type == "hsgp") {
-    # HSGP Laplace at a fixed (sigma2, lengthscale), the conditional counterpart
-    # of the nested HSGP integrator (same make_hsgp_block basis). Defaults from
-    # the spec; recorded on the result.
-    laplace_hsgp_at(
-      y = y, n_trials = n_trials, X = X, spatial = spatial,
-      family = family, phi = phi, sigma2 = NULL, lengthscale = NULL,
-      re_idx = re_idx, n_re_groups = n_re_groups, sigma_re = sigma_re,
-      max_iter = max_iter, tol = tol, n_threads = n_threads,
-      offset = offset, weights = weights
-    )
-  } else {
+  # Conditional field solvers read their hyperparameter defaults from the spec.
+  kernel <- switch(spatial_type,
+                   spde = laplace_spde_at, gp = laplace_gp_at,
+                   car_proper = laplace_car_proper_at, hsgp = laplace_hsgp_at)
+  if (is.null(kernel)) {
     stop(sprintf("Spatial type '%s' not yet supported in Laplace", spatial_type),
          call. = FALSE)
   }
+  args["weights"] <- list(weights)
+  if (spatial_type == "spde") args["beta_prior"] <- list(beta_prior)
+  do.call(kernel, args)
 }
 
 

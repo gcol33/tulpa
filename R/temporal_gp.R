@@ -72,16 +72,11 @@ temporal_multiscale <- function(time_var,
   short_term <- match.arg(short_term)
   parameterization <- match.arg(parameterization)
 
-  if (!is.character(time_var) || length(time_var) != 1) {
-    stop("`time_var` must be a single character string", call. = FALSE)
-  }
+  .check_var_name(time_var, "time_var")
 
   # Validate seasonal
   if (!is.null(seasonal)) {
-    if (!is.numeric(seasonal) || length(seasonal) != 1 || seasonal < 2) {
-      stop("`seasonal` must be an integer >= 2 (the period)", call. = FALSE)
-    }
-    seasonal <- as.integer(seasonal)
+    seasonal <- .check_count(seasonal, "seasonal", min = 2L)
   }
 
   # Check at least one component is active
@@ -415,15 +410,8 @@ temporal_gp <- function(time_var,
   cov <- match.arg(cov)
   parameterization <- match.arg(parameterization)
 
-  if (!is.character(time_var) || length(time_var) != 1) {
-    stop("`time_var` must be a single character string", call. = FALSE)
-  }
-
-  if (!is.null(group_var)) {
-    if (!is.character(group_var) || length(group_var) != 1) {
-      stop("`group_var` must be a single character string", call. = FALSE)
-    }
-  }
+  .check_var_name(time_var, "time_var")
+  if (!is.null(group_var)) .check_var_name(group_var, "group_var")
 
   .check_temporal_gp_kernel(cov, nu, period, "temporal_gp()")
 

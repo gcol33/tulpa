@@ -1,9 +1,12 @@
 #' Pathfinder: variational warm-start via L-BFGS + ELBO scoring
 #'
 #' @description
-#' Single-path Pathfinder (Zhang, Carpenter, Gelman, Vehtari 2022):
-#' run L-BFGS toward the posterior mode, fit a Gaussian at the optimum
-#' using the inverse-Hessian estimate, and report draws plus the ELBO.
+#' After Pathfinder (Zhang, Carpenter, Gelman, Vehtari 2022): run L-BFGS-B
+#' to the posterior mode, fit a Gaussian there from the numerical Hessian
+#' at the optimum, and report draws plus the ELBO. The published
+#' single-path algorithm instead builds a Gaussian at every point of the
+#' L-BFGS path and keeps the one with the highest ELBO; this function
+#' scores only the one at the optimum.
 #' Cheap, derivative-only, embarrassingly parallel -- meant as an HMC
 #' warm-start, an initialiser for [imh_laplace()], or a quick
 #' sanity check on the Laplace approximation.
@@ -53,8 +56,8 @@
 #' Pathfinder: parallel quasi-Newton variational inference.
 #' *Journal of Machine Learning Research*, 23(306), 1-49.
 #'
-#' @seealso [imh_laplace()] for an exact-tier MH using the Pathfinder
-#'   Gaussian as proposal; [bridge_sampling()] for marginal-likelihood
+#' @seealso [imh_laplace()] for an exact-tier MH with a Student-t
+#'   proposal at the same mode and curvature; [bridge_sampling()] for marginal-likelihood
 #'   estimation on the resulting draws.
 #'
 #' @examples

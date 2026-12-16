@@ -95,15 +95,8 @@ temporal_tvc <- function(time_var,
     .check_temporal_gp_kernel(cov_type, nu, period, "temporal_tvc()")
   }
 
-  if (!is.character(time_var) || length(time_var) != 1) {
-    stop("`time_var` must be a single character string", call. = FALSE)
-  }
-
-  if (!is.null(group_var)) {
-    if (!is.character(group_var) || length(group_var) != 1) {
-      stop("`group_var` must be a single character string", call. = FALSE)
-    }
-  }
+  .check_var_name(time_var, "time_var")
+  if (!is.null(group_var)) .check_var_name(group_var, "group_var")
 
   terms_spec <- .varying_coef_terms(terms)
 

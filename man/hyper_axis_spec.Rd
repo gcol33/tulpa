@@ -39,7 +39,11 @@ spacing in refinement and log-axis quantile fits. Default \code{FALSE}.}
 
 \item{bounds}{Numeric vector of length 2 giving the natural support
 \verb{(lower, upper)} of the axis, e.g. \code{c(0, Inf)} for \code{sigma}, \code{c(0, 1)}
-for a BYM2 mixing coefficient. \code{NULL} (default) is unbounded. A finite
+for a BYM2 mixing coefficient. Explicit \code{NULL} is unbounded. When omitted,
+engine-recognized scale axes use \code{c(0, Inf)} and \code{rho} / \code{rho_car} use
+\code{c(-Inf, 1)}; other names are unbounded. These inferred bounds are
+advisory: a supplied node outside one sets that side aside. Explicit
+bounds must contain every grid value. A finite
 endpoint is treated as OPEN: it is the value the parameterisation
 degenerates at, so refinement clamps new points to the interior and the
 axis's quadrature cells and reported support are closed strictly inside

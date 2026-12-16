@@ -78,7 +78,11 @@
 #'   spacing in refinement and log-axis quantile fits. Default `FALSE`.
 #' @param bounds Numeric vector of length 2 giving the natural support
 #'   `(lower, upper)` of the axis, e.g. `c(0, Inf)` for `sigma`, `c(0, 1)`
-#'   for a BYM2 mixing coefficient. `NULL` (default) is unbounded. A finite
+#'   for a BYM2 mixing coefficient. Explicit `NULL` is unbounded. When omitted,
+#'   engine-recognized scale axes use `c(0, Inf)` and `rho` / `rho_car` use
+#'   `c(-Inf, 1)`; other names are unbounded. These inferred bounds are
+#'   advisory: a supplied node outside one sets that side aside. Explicit
+#'   bounds must contain every grid value. A finite
 #'   endpoint is treated as OPEN: it is the value the parameterisation
 #'   degenerates at, so refinement clamps new points to the interior and the
 #'   axis's quadrature cells and reported support are closed strictly inside
@@ -136,20 +140,19 @@ hyper_axis_spec <- function(name, grid, log_prior = NULL,
   if (!is.character(name) || length(name) != 1L || is.na(name) || !nzchar(name)) {
     stop("`name` must be a non-empty character string.", call. = FALSE)
   }
-  if (length(extend) != 1L || is.na(suppressWarnings(as.logical(extend)))) {
-    stop(sprintf("Axis '%s': `extend` must be a single TRUE or FALSE.", name),
-         call. = FALSE)
+  for (arg in c("log_scale", "refinable", "extend")) {
+    .check_flag(get(arg), arg)
   }
-  grid <- unique(as.numeric(grid))
-  if (length(grid) < 1L || any(!is.finite(grid))) {
+  if (!is.numeric(grid) || !is.null(dim(grid)) ||
+      length(grid) < 1L || any(!is.finite(grid))) {
     stop(sprintf("Axis '%s': `grid` must be a non-empty numeric vector ",
                  name), "of finite values.", call. = FALSE)
   }
+  grid <- unique(as.numeric(grid))
   if (!is.null(log_prior) && !is.function(log_prior)) {
     stop(sprintf("Axis '%s': `log_prior` must be NULL or a function.", name),
          call. = FALSE)
   }
-  log_scale <- isTRUE(log_scale)
   if (log_scale && any(grid < 0)) {
     stop(sprintf("Axis '%s': `log_scale = TRUE` is incompatible with ",
                  name), "negative `grid` values.", call. = FALSE)
@@ -159,19 +162,14 @@ hyper_axis_spec <- function(name, grid, log_prior = NULL,
   # log-midpoint formulae yield 0 there, which the `pts > bounds[1L]` filter
   # in `.hyper_propose_axis_extension` correctly drops.
   if (!is.null(bounds)) {
-    bounds <- as.numeric(bounds)
-    if (length(bounds) != 2L || bounds[1L] >= bounds[2L]) {
-      stop(sprintf("Axis '%s': `bounds` must be `c(lower, upper)` with ",
-                   name), "lower < upper.", call. = FALSE)
-    }
+    bounds <- .hyper_check_bounds(bounds, "bounds", name)
     if (any(grid < bounds[1L]) || any(grid > bounds[2L])) {
       stop(sprintf("Axis '%s': `grid` values outside `bounds`.", name),
            call. = FALSE)
     }
   }
   if (!is.null(atom_mass)) {
-    atom_mass <- as.numeric(atom_mass)
-    if (length(atom_mass) != 1L || !is.finite(atom_mass) ||
+    if (!.is_scalar_num(atom_mass) ||
         atom_mass < 0 || atom_mass >= 1) {
       stop(sprintf("Axis '%s': `atom_mass` must be a single value in [0, 1).",
                    name), call. = FALSE)
@@ -186,12 +184,8 @@ hyper_axis_spec <- function(name, grid, log_prior = NULL,
       "probability with `atom_mass`."), name), call. = FALSE)
   }
   if (!is.null(slab_bounds)) {
-    slab_bounds <- as.numeric(slab_bounds)
-    if (length(slab_bounds) != 2L || !all(is.finite(slab_bounds)) ||
-        slab_bounds[1L] >= slab_bounds[2L]) {
-      stop(sprintf("Axis '%s': `slab_bounds` must be finite `c(lower, upper)` ",
-                   name), "with lower < upper.", call. = FALSE)
-    }
+    slab_bounds <- .hyper_check_bounds(slab_bounds, "slab_bounds", name,
+                                       finite = TRUE)
   }
   out <- list(
     name        = name,
@@ -202,11 +196,20 @@ hyper_axis_spec <- function(name, grid, log_prior = NULL,
     log_prior_coord = log_prior_coord,
     log_scale = log_scale,
     bounds    = if (missing(bounds)) .hyper_spec_bounds(.axis_bare(name)) else bounds,
-    refinable = isTRUE(refinable),
-    extend    = isTRUE(as.logical(extend))
+    refinable = refinable,
+    extend    = extend
   )
   class(out) <- c("tulpa_hyper_axis_spec", "list")
   out
+}
+
+.hyper_check_bounds <- function(x, arg, axis, finite = FALSE) {
+  if (!is.numeric(x) || !is.null(dim(x)) || length(x) != 2L || anyNA(x) ||
+      (finite && any(!is.finite(x))) || x[1L] >= x[2L]) {
+    stop("Axis '", axis, "': `", arg, "` must be ", if (finite) "finite ",
+         "numeric `c(lower, upper)` with lower < upper.", call. = FALSE)
+  }
+  as.numeric(x)
 }
 
 #' @rdname hyper_axis_spec

@@ -688,31 +688,16 @@
   beta_cols <- seq_along(bcols)
   zi_cols <- length(bcols) + seq_along(zcols)
 
-  des <- object$re_design
-  M <- if (length(des)) .tulpa_re_map(object, des)
-  re <- NULL
-  if (!is.null(M) && nrow(M) > 0L) {
-    rd <- .tulpa_re_coef_draws(object, D[, bcols, drop = FALSE], NULL, nrow(M))
-    if (!is.null(rd)) {
-      re <- list(cols = acc$add(rd), per_cell = FALSE, scale = function(k) 1)
-    }
-  }
+  re <- .field_source_re(object, acc, D[, bcols, drop = FALSE])
 
   sp <- object$spatial
   tp <- object$temporal
-  fields <- list()
-  theta <- list()
-  add_comp <- function(kind, space, values, spec, prefix = "", block = NULL,
-                       hyper = NULL) {
-    fields[[length(fields) + 1L]] <<- list(
-      kind = kind, space = space, cols = list(acc$add(values)), load = NULL,
-      block = block, prefix = prefix, spec = spec, restrict = NULL)
-    for (h in names(hyper)) theta[[paste0(prefix, h)]] <<- hyper[[h]]
-  }
+  components <- .field_component_builder(acc)
+  add_comp <- components$add
   if (ncol(fd$spatial_unit)) add_comp("unit", "spatial", fd$spatial_unit, sp)
   if (ncol(fd$temporal)) {
-    add_comp("unit", "temporal", fd$temporal, tp)
-    fields[[length(fields)]]$path <- .field_sampler_temporal_path(fd, tp)
+    add_comp("unit", "temporal", fd$temporal, tp,
+             path = .field_sampler_temporal_path(fd, tp))
   }
   # A multi-scale temporal field enters as its total at each time point, the
   # sum of its centred components the likelihood read.
@@ -742,13 +727,14 @@
   }
   # Every field the model carries has to be mapped, or the source would report
   # a predictor missing one of them.
+  fields <- components$fields()
   spaces <- vapply(fields, `[[`, character(1), "space")
   if (!is.null(mi$spatial_spec) && !"spatial" %in% spaces) return(NULL)
   if (!is.null(mi$temporal_spec) &&
       (!"temporal" %in% spaces || is.null(tp$time_index))) {
     return(NULL)
   }
-  .field_point_source(acc$matrix(), theta, S,
+  .field_point_source(acc$matrix(), components$theta(), S,
                       list(beta = beta_cols, beta_names = b_names,
                            zi = if (length(zcols)) zi_cols, zi_names = z_names,
                            fields = fields, re = re))
@@ -798,27 +784,11 @@
   fx <- .fixed_draws_mat(object)
   if (is.null(fx) || nrow(fx) != S) return(NULL)
   acc <- .field_cell_builder(fx)
-  des <- object$re_design
-  M <- if (length(des)) .tulpa_re_map(object, des)
-  re <- NULL
-  if (!is.null(M) && nrow(M) > 0L) {
-    rd <- .tulpa_re_coef_draws(object, fx, NULL, nrow(M))
-    if (!is.null(rd)) {
-      re <- list(cols = acc$add(rd), per_cell = FALSE, scale = function(k) 1)
-    }
-  }
+  re <- .field_source_re(object, acc, fx)
   sp <- object$spatial
   tp <- object$temporal
-  fields <- list()
-  theta <- list()
-  add_comp <- function(kind, space, values, spec, prefix = "", block = NULL,
-                       hyper = NULL, index = NULL) {
-    fields[[length(fields) + 1L]] <<- list(
-      kind = kind, space = space, cols = list(acc$add(values)), load = NULL,
-      block = block, prefix = prefix, spec = spec, restrict = NULL,
-      index = index)
-    for (h in names(hyper)) theta[[paste0(prefix, h)]] <<- hyper[[h]]
-  }
+  components <- .field_component_builder(acc)
+  add_comp <- components$add
   U <- .gibbs_field_unit_draws(object, seq_len(S))
   if (!is.null(U)) add_comp("unit", "spatial", U, sp)
   gpf <- if (!is.null(sp)) .gibbs_gp_fields(sp)
@@ -839,10 +809,8 @@
     add_comp("nngp", "spatial", D[, cw, drop = FALSE], sp,
              prefix = if (length(gpf) > 1L) paste0(g$suffix, ".") else "",
              block = list(nn = g$nn),
-             hyper = list(sigma2 = exp(D[, pars[1L]]), phi_gp = exp(D[, pars[2L]])))
-    if (restricted) {
-      fields[[length(fields)]]$restrict <- .field_restriction(sp)
-    }
+             hyper = list(sigma2 = exp(D[, pars[1L]]), phi_gp = exp(D[, pars[2L]])),
+             restrict = if (restricted) .field_restriction(sp))
   }
   if (!is.null(tp) && !is.null(tp$time_index)) {
     period <- as.integer(tp$seasonal %||% 0L)
@@ -853,10 +821,41 @@
                index = if (stem == "seasonal") period)
     }
   }
+  fields <- components$fields()
   if (!length(fields)) return(NULL)
-  .field_point_source(acc$matrix(), theta, S,
+  .field_point_source(acc$matrix(), components$theta(), S,
                       list(beta = seq_len(ncol(fx)), beta_names = colnames(fx),
                            fields = fields, re = re))
+}
+
+# Random-effect columns share the fixed-effect draws' row pairing.
+.field_source_re <- function(object, acc, beta) {
+  des <- object$re_design
+  M <- if (length(des)) .tulpa_re_map(object, des)
+  if (is.null(M) || nrow(M) == 0L) return(NULL)
+  rd <- .tulpa_re_coef_draws(object, beta, NULL, nrow(M))
+  if (is.null(rd)) return(NULL)
+  list(cols = acc$add(rd), per_cell = FALSE, scale = function(k) 1)
+}
+
+# Field records and hyperparameter columns use the same component prefix.
+.field_component_builder <- function(acc) {
+  fields <- list()
+  theta <- list()
+  list(
+    add = function(kind, space, values, spec, prefix = "", block = NULL,
+                   hyper = NULL, index = NULL, path = NULL, restrict = NULL) {
+      rec <- list(kind = kind, space = space, cols = list(acc$add(values)),
+                  load = NULL, block = block, prefix = prefix, spec = spec,
+                  restrict = restrict)
+      if (!is.null(index)) rec$index <- index
+      if (!is.null(path)) rec$path <- path
+      fields[[length(fields) + 1L]] <<- rec
+      for (h in names(hyper)) theta[[paste0(prefix, h)]] <<- hyper[[h]]
+      invisible(NULL)
+    },
+    fields = function() fields,
+    theta = function() theta)
 }
 
 # Accumulates draw columns into one latent matrix: `add(V)` appends V's

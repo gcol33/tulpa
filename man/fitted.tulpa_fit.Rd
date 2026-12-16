@@ -24,7 +24,7 @@ at a point linear predictor \code{eta}. With \code{effects = "conditional"} (def
 component the fit estimated -- fixed effects, the offset, formula random
 effects and any spatial, temporal or varying-coefficient field -- read from
 the same source \code{\link[=posterior_predict]{posterior_predict()}} and \code{\link[=simulate]{simulate()}} draw their replicates
-from. A \code{factors =} fit evaluates the score-loading products at the joint
+from. A \verb{factors =} fit evaluates the score-loading products at the joint
 mode. Use \code{\link[=posterior_linpred]{posterior_linpred()}} to average those products over draws.
 With \code{effects = "population"} the random effects and latent fields are
 held at their prior mean of zero and \verb{eta = X beta + offset} at \code{\link[=coef]{coef()}};

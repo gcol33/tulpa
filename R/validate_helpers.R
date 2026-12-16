@@ -269,12 +269,18 @@ prepare_coords <- function(coord_vars, data, scale_coords = FALSE,
     }
     return(v)
   }
-  if (!is.character(x) || length(x) != 1) {
-    stop("`", arg, "` must be a formula", if (!is.null(example))
-           paste0(" (", example, ")"), " or single character string",
-         call. = FALSE)
-  }
+  .check_var_name(x, arg, example)
   x
+}
+
+# A data-column name, with an optional formula example for formula-aware doors.
+.check_var_name <- function(x, arg, example = NULL) {
+  if (!is.character(x) || length(x) != 1L || is.na(x) || !nzchar(x)) {
+    stop("`", arg, "` must be ", if (!is.null(example))
+           paste0("a formula (", example, ") or "),
+         "a single non-empty character string", call. = FALSE)
+  }
+  invisible(x)
 }
 
 #' Warn that a latent field was declared non-shared across processes.
@@ -439,6 +445,13 @@ prepare_coords <- function(coord_vars, data, scale_coords = FALSE,
 #' @keywords internal
 .is_scalar_num <- function(x) {
   is.numeric(x) && length(x) == 1L && is.finite(x)
+}
+
+.check_flag <- function(x, arg) {
+  if (!is.logical(x) || length(x) != 1L || is.na(x)) {
+    stop("`", arg, "` must be a single TRUE or FALSE.", call. = FALSE)
+  }
+  invisible(x)
 }
 
 # One number in the open unit interval: a probability, an interval level, a
