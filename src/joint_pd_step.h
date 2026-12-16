@@ -45,6 +45,12 @@ namespace tulpa {
 // PD-enforcement mode for the inner Newton step.
 enum class JointPDMode { LM = 0, PSD = 1 };
 
+// Hard-constraint projections need the Cholesky factor for further right-hand
+// sides, so their step and final determinant use the LM factorization.
+static inline JointPDMode joint_pd_mode(JointPDMode requested, bool hard_on) {
+    return hard_on ? JointPDMode::LM : requested;
+}
+
 // Curvature an inner Newton step is built from.
 //   Observed  the observed Hessian under the PD guard.
 //   Expected  the coupled cells' expected information under the PD guard

@@ -82,16 +82,11 @@ inline GLMMElt glmm_elt_eta(GLMMFamily fam, double eta, double y,
         //   r log(r / (r + mu)) + y log(mu / (r + mu)) = y (eta - log r - s) - r s,
         // whose terms stay exact as r grows (r s -> mu, the Poisson limit).
         const double rsz = phi_var;                 // size
-        const double mu  = std::exp(eta);
-        const double rm  = rsz + mu;
         const double log_r = std::log(rsz);
-        const double x   = eta - log_r;
-        const double s   = (x > 0.0) ? x + std::log1p(std::exp(-x))
-                                     : std::log1p(std::exp(x));
-        const double l   = y * (x - s) - rsz * s;
-        const double d1  = y - (rsz + y) * mu / rm;
-        const double d2  = -(rsz + y) * rsz * mu / (rm * rm);
-        return { l, d1, d2 };
+        const double l = math::negbin_log_kernel(y, eta, log_r);
+        double score, info;
+        math::negbin_log_score_info(y, eta, rsz, score, info);
+        return { l, score, -info };
     }
     }
     return { 0.0, 0.0, 0.0 };   // unreachable

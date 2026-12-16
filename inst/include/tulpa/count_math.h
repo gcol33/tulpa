@@ -17,6 +17,10 @@ struct CountScalarMath {
   TULPA_HD static double softplus(double x) {
     return (x > 0 ? x : 0)+std::log1p(std::exp(-std::abs(x)));
   }
+  TULPA_HD static double log1m_exp(double a) {
+    return a < 0.6931471805599453 ? std::log(-std::expm1(-a))
+                                 : std::log1p(-std::exp(-a));
+  }
 };
 
 template <typename T>
@@ -131,11 +135,98 @@ TULPA_HD inline T negbin_log_p0(const T& mu, const T& phi) {
 }
 
 template <typename T, class Math = CountScalarMath>
+TULPA_HD inline T negbin_log_kernel(double y, const T& eta, const T& log_phi) {
+  const T phi = Math::exp(log_phi), s = Math::softplus(eta-log_phi);
+  return T(y)*(eta-log_phi-s)-phi*s;
+}
+
+// The two logistic tails are formed separately to retain small curvature.
+TULPA_HD static inline void count_logistic_tails(double x, double& p, double& q) {
+  const double e = std::exp(-std::abs(x));
+  p = x >= 0 ? 1/(1+e) : e/(1+e);
+  q = x >= 0 ? e/(1+e) : 1/(1+e);
+}
+
+TULPA_HD static inline void negbin_log_score_info(
+    double y, double eta, double phi, double& score, double& info) {
+  double p, q;
+  count_logistic_tails(eta - std::log(phi), p, q);
+  score = y*q-phi*p;
+  info = y*p*q+phi*p*q;
+}
+
+TULPA_HD static inline double negbin_info_derivative(
+    double y, double eta, double phi, int order) {
+  double p, q;
+  count_logistic_tails(eta - std::log(phi), p, q);
+  const double info = y*p*q+phi*p*q;
+  return info*(order == 1 ? q-p : (q-p)*(q-p)-2*p*q);
+}
+
+template <typename T, class Math = CountScalarMath>
+TULPA_HD inline T count_truncation_log_mass(const T& eta, double phi, bool poisson) {
+  const T mu = Math::exp(eta);
+  const T x = poisson ? T(0) : Math::exp(eta-T(std::log(phi)));
+  if (Math::value(mu) < 1e-5 && Math::value(x) < 1e-5)
+    return eta-(mu+x)*T(0.5)+(mu+x)*(mu+T(5)*x)*T(1.0/24);
+  const T a = poisson ? mu : T(phi)*Math::softplus(eta-T(std::log(phi)));
+  return Math::log1m_exp(a);
+}
+
+struct CountTruncation {
+  double log_p, dlog_p, d2log_p, d3log_p;
+  double weight, weight_deta, weight_deta2;
+};
+
+// Derivatives of log P(Y > 0) and the truncated count working weight.
+TULPA_HD static inline CountTruncation count_truncation(
+    double eta, double phi, bool poisson) {
+  CountTruncation t;
+  t.log_p = count_truncation_log_mass(eta, phi, poisson);
+  const double mu = std::exp(eta);
+  const double x = poisson ? 0.0 : std::exp(eta - std::log(phi));
+  if (mu < 1e-5 && x < 1e-5) {
+    // The series avoids subtracting two quantities tending to one. Its
+    // omitted terms are cubic in mu and mu/phi.
+    const double a = (mu + x)/2;
+    const double b = (mu + x)*(mu + 5*x)/24;
+    const double c = (mu + x)*(mu - 4*x)/6;
+    t.dlog_p = 1 - a + 2*b;
+    t.d2log_p = -a + 4*b;
+    t.d3log_p = -a + 8*b;
+    t.weight = a + c;
+    t.weight_deta = a + 2*c;
+    t.weight_deta2 = a + 4*c;
+    return t;
+  }
+  double a, da, d2a, d3a;
+  if (poisson) {
+    a = da = d2a = d3a = mu;
+  } else {
+    const double z = eta - std::log(phi);
+    double p, q;
+    count_logistic_tails(z, p, q);
+    a = phi*CountScalarMath::softplus(z);
+    da = phi*p; d2a = da*q; d3a = d2a*(q-p);
+  }
+  const double mass = -std::expm1(-a), q = std::exp(-a);
+  const double b = da/mass, c = d2a/mass, d = d3a/mass;
+  const double z = q*b, b1 = c-z*b, z1 = q*b1-z*da;
+  const double b2 = d-z*c-z1*b-z*b1;
+  const double z2 = q*b2-q*da*b1-z1*da-z*d2a;
+  t.dlog_p = z; t.d2log_p = z1; t.d3log_p = z2;
+  t.weight = b*(1-z);
+  t.weight_deta = b1*(1-z)-b*z1;
+  t.weight_deta2 = b2*(1-z)-2*b1*z1-b*z2;
+  return t;
+}
+
+template <typename T, class Math = CountScalarMath>
 TULPA_HD inline T negbin_log_pmf_log(int y, const T& eta, const T& log_phi,
                                     const T& log_factorial) {
-  const T phi = Math::exp(log_phi), s = Math::softplus(eta-log_phi);
+  const T phi = Math::exp(log_phi);
   return lgamma_ratio_count<T,Math>(y,phi)-log_factorial
-       + T(y)*(eta-log_phi-s)-phi*s;
+       + negbin_log_kernel<T,Math>(y,eta,log_phi);
 }
 
 // The count normalizer can arrive from a per-count lookup table.

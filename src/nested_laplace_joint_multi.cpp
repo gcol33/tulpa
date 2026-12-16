@@ -84,7 +84,6 @@
 #include "mcar_block_factory.h"
 #include "spde_block_factory.h"
 #include "tgmrf_block_factory.h"
-#include "hmc_car_proper.h"
 #include "mem_budget.h"
 #include "sysmem.h"
 #include <Rcpp.h>
@@ -2231,6 +2230,7 @@ Rcpp::List tulpa::run_multi_block_nested_laplace_joint(
     bool                             screen_only,
     bool                             mean_shift) {
     const int n_arms = static_cast<int>(arms.size());
+    const auto feasible_coords = joint_feasible_start_coords(parsed);
     if (static_cast<int>(parsed.size()) != n_arms) {
         tulpa::stop("parsed and arms vectors must have the same length.");
     }
@@ -2546,7 +2546,7 @@ Rcpp::List tulpa::run_multi_block_nested_laplace_joint(
             static_cast<std::uint64_t>(k_grid) + 1ULL,
             inner_sparse_override,
             eta_var_req.active() ? &eta_var_req : nullptr,
-            hard.active() ? &hard : nullptr
+            hard.active() ? &hard : nullptr, &feasible_coords
         );
     };
 
@@ -2648,6 +2648,7 @@ Rcpp::List tulpa::run_multi_block_nested_laplace_joint_sparse_impl(
     const int B      = static_cast<int>(blocks.size());
 
     const bool any_coupling = !coupled_arms.empty();
+    const auto feasible_coords = joint_feasible_start_coords(parsed);
     std::vector<bool> arm_is_coupled(n_arms, false);
     for (int k : coupled_arms) {
         if (k >= 0 && k < n_arms) arm_is_coupled[k] = true;
@@ -3151,7 +3152,7 @@ Rcpp::List tulpa::run_multi_block_nested_laplace_joint_sparse_impl(
                 extras ? cila : nullptr,
                 static_cast<std::uint64_t>(k_grid) + 1ULL,
                 (full && eta_var_req.active()) ? &eta_var_req : nullptr,
-                any_hard ? &hard_pool[slot] : nullptr
+                any_hard ? &hard_pool[slot] : nullptr, &feasible_coords
             );
         };
         if (factor_blocks.empty()) return solve_once(prev_mode, true);

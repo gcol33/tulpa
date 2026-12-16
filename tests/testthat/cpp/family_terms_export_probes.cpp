@@ -10,6 +10,7 @@
 #include "laplace_family_zi_curvature.h"
 #include "laplace_family_zi_phi.h"
 #include "glmm_oracle.h"
+#include "tulpa/likelihood_math.h"
 #include "laplace_likelihoods.h"
 #include "builtin_family_ll_ad.h"
 #include "density_probe.h"
@@ -157,6 +158,31 @@ Rcpp::NumericVector cpp_glmm_elt_terms(std::string family, double eta, double y,
       Rcpp::_["log_lik"]  = e.l,
       Rcpp::_["grad"]     = e.d1,
       Rcpp::_["neg_hess"] = -e.d2);
+}
+
+// Host evaluation of the fused negative-binomial arithmetic.
+// [[Rcpp::export]]
+Rcpp::NumericVector cpp_negbin_fused_terms(double eta, int y, double phi) {
+  const auto r = tulpa::math::fused_base_row<
+      static_cast<int>(tulpa::math::FusedFamily::Negbin2)>(
+          y, 1, eta, phi, -std::lgamma(y + 1.0));
+  return Rcpp::NumericVector::create(
+      Rcpp::_["log_lik"] = r.value, Rcpp::_["grad"] = r.score,
+      Rcpp::_["neg_hess"] = r.observed);
+}
+
+// Host evaluation of the fused zero-truncated count arithmetic.
+// [[Rcpp::export]]
+Rcpp::NumericVector cpp_truncated_fused_terms(double eta, int y, double phi,
+                                              bool poisson) {
+  using namespace tulpa::math;
+  const double constant = -std::lgamma(y + 1.0);
+  const auto r = poisson
+      ? fused_base_row<static_cast<int>(FusedFamily::TruncatedPoisson)>(y, 1, eta, phi, constant)
+      : fused_base_row<static_cast<int>(FusedFamily::TruncatedNegbin2)>(y, 1, eta, phi, constant);
+  return Rcpp::NumericVector::create(
+      Rcpp::_["log_lik"] = r.value, Rcpp::_["grad"] = r.score,
+      Rcpp::_["neg_hess"] = r.weight);
 }
 
 // The link ladder itself, vectorized over eta. The mean and its first four

@@ -88,7 +88,7 @@ inline T builtin_family_base_ll_ad(
         return log_lik_binomial((int)yv, nt, inv_logit(eta[0]));
     }
     case AdFamily::NEG_BINOMIAL_2: {
-        return log_lik_negbin((int)yv, safe_exp(eta[0]), T(phi));
+        return log_lik_negbin_log((int)yv, eta[0], T(std::log(phi)));
     }
     case AdFamily::NEG_BINOMIAL_1: {
         // Log link, variance mu (1 + phi). Shape r = mu / phi moves with the
@@ -103,13 +103,13 @@ inline T builtin_family_base_ll_ad(
     case AdFamily::TRUNCATED_POISSON: {
         // Untruncated density minus the retained mass log(1 - exp(-mu)).
         T mu = safe_exp(eta[0]);
-        return log_lik_poisson((int)yv, mu) - log1m_exp_fn(mu);
+        return log_lik_poisson((int)yv, mu)
+             - count_truncation_log_mass<T,CountMath>(eta[0], phi, true);
     }
     case AdFamily::TRUNCATED_NEG_BINOMIAL_2: {
         // Untruncated density minus log(1 - exp(-a)), a = phi log1p(mu/phi).
-        T mu = safe_exp(eta[0]);
-        T a  = log1p_fn(mu * T(1.0 / phi)) * T(phi);
-        return log_lik_negbin((int)yv, mu, T(phi)) - log1m_exp_fn(a);
+        return log_lik_negbin_log((int)yv, eta[0], T(std::log(phi)))
+             - count_truncation_log_mass<T,CountMath>(eta[0], phi, false);
     }
     case AdFamily::BETA_BINOMIAL: {
         // Logit link, mu = P(success), phi = precision a + b. Exact AD log-lik.

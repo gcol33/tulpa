@@ -82,23 +82,16 @@ template<int Family> TULPA_HD inline FusedRow fused_base_row(
                 r.value = y*eta-mu+constant;
                 r.score = y-mu; r.weight = r.observed = mu;
             } else {
-                r.value = negbin_log_pmf_log(static_cast<int>(y),clamp_exp_arg(eta),std::log(phi),-constant);
-                r.score = (y-mu)/(1+mu/phi);
-                r.weight = mu/(1+mu/phi);
-                r.observed = (phi+y)*mu/phi/((1+mu/phi)*(1+mu/phi));
+                r.value = negbin_log_pmf_log(static_cast<int>(y),eta,std::log(phi),-constant);
+                negbin_log_score_info(y, eta, phi, r.score, r.observed);
                 r.weight = r.observed;
             }
             if constexpr (family == FusedFamily::TruncatedPoisson || family == FusedFamily::TruncatedNegbin2) {
-                const double mean=mu<kMuFloor ? kMuFloor : mu;
-                const double a = poisson ? mean : phi*std::log1p(mean/phi);
-                const double da = poisson ? mean : mean/(1+mean/phi);
-                const double d2a = poisson ? mean : mean/((1+mean/phi)*(1+mean/phi));
-                const double mass = -std::expm1(-a), q0 = std::exp(-a);
-                const double correction = q0*da/mass;
-                r.value -= std::log(mass);
-                r.score -= correction;
-                r.weight = da/mass-q0*(da/mass)*(da/mass);
-                r.observed += q0*(d2a-da*da)/mass-correction*correction;
+                const auto t = count_truncation(eta, phi, poisson);
+                r.value -= t.log_p;
+                r.score -= t.dlog_p;
+                r.weight = t.weight;
+                r.observed += t.d2log_p;
                 if (y<1) r.value=-std::numeric_limits<double>::infinity();
             }
         }

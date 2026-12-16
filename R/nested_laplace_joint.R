@@ -428,7 +428,8 @@
 #'   arguments stay top-level), following the `control` convention of
 #'   [tulpa()]. Recognised elements (defaults in parentheses):
 #'   * `max_iter` (`50L`), `tol` (`1e-6`) -- inner Newton iteration budget and
-#'     tolerance.
+#'     tolerance. The budget is a positive integer; the tolerance is positive
+#'     and finite.
 #'   * `n_threads` (`1L`) -- inner-loop OpenMP threads (per-observation
 #'     scatter, compute_eta, log-likelihood reduction). For typical joint
 #'     workloads (`N` in the hundreds to a few thousand) inner parallelism is
@@ -587,6 +588,11 @@
 #'     holds the posterior until its marginal resolves, so the reported interval is read off the
 #'     posterior and not off a cell box. Attaches
 #'     `var_of_means_consistency_info`.
+#'   * `var_of_means_min_ess` (`3`) -- target quadrature effective sample size
+#'     for the consistency pass; a finite number at least one.
+#'   * `copy_slab` (`"exponential"`) -- density on the positive copy-scale
+#'     continuum. `"flat"` uses a uniform density on its declared span.
+#'     An explicit `prior_alpha` supplies this density when given.
 #'   * `inner_factorization` (`"auto"`) -- which factorization the dense inner
 #'     Newton applies to the Hessian it assembled: `"auto"` by the latent
 #'     dimension, `"sparse"` for CHOLMOD, `"dense"` for the dense Cholesky.
@@ -641,7 +647,9 @@
 #'     `"qmc"`, `"user"` and `"aghq"` integrate a multi-block prior without
 #'     `copy` or a `phi_grid` axis on an outer design, as in
 #'     [tulpa_nested_laplace()] (see its `integration`, `qmc_nodes`, `qmc_tol`,
-#'     `outer_design` and `quad_*` entries): the grid is placed as a tensor
+#'     `outer_design`, `quad_max_level`, `quad_read_nodes`,
+#'     `quad_read_max_nodes`, `quad_tol` and `quad_evidence_tol` entries):
+#'     the grid is placed as a tensor
 #'     first, and the design is laid over the placed grid. Supplying
 #'     `outer_design` selects `"user"`. `k_quality = "ok"` or `"good"`, which
 #'     refines a tensor grid, is refused with a design.
@@ -1014,6 +1022,8 @@
 #'     coordinate keys, so resume covers them too. A file written for different
 #'     data or solver settings is rejected (fingerprint mismatch) rather than
 #'     resumed onto a stale result.
+#'   * `progress`, `progress.every`, `progress.file`, `progress.throttle` --
+#'     use the progress settings documented in [tulpa_nested_laplace()].
 #'
 #' @return A list of class `c("tulpa_nested_laplace_joint",
 #'   "tulpa_nested_laplace", "list")` with:
@@ -2162,6 +2172,7 @@ tulpa_nested_laplace_joint <- function(responses,
     adaptive_grid_max_passes  <- control$adaptive_grid_max_passes %||% 1L
     axis_refine               <- control$axis_refine
     var_of_means_consistency  <- control$var_of_means_consistency %||% TRUE
+    var_of_means_min_ess      <- control$var_of_means_min_ess
     copy_atom_mass            <- control$copy_atom_mass %||% .TULPA_COPY_ATOM_MASS
     copy_slab                 <- .hyper_check_copy_slab(control$copy_slab)
     force_sparse              <- control$force_sparse %||% FALSE
@@ -2459,6 +2470,7 @@ tulpa_nested_laplace_joint <- function(responses,
             adaptive_grid_edge_thresh = adaptive_grid_edge_thresh,
             adaptive_grid_max_passes = adaptive_grid_max_passes,
             var_of_means_consistency = var_of_means_consistency,
+            var_of_means_min_ess = var_of_means_min_ess,
             axis_refine = axis_refine,
             grid_auto = grid_auto, phi_auto = phi_auto,
             n_quad = n_quad,

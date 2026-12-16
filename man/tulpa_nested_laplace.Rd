@@ -164,7 +164,8 @@ arguments stay top-level), following the \code{control} convention of
 \code{\link[=tulpa]{tulpa()}}. Recognised elements (defaults in parentheses):
 \itemize{
 \item \code{max_iter} (\code{50L}), \code{tol} (\code{1e-6}) -- inner Newton iteration budget and
-tolerance.
+tolerance. The budget is a positive integer; the tolerance is positive
+and finite.
 \item \code{n_threads} (\code{1L}) -- inner-loop OpenMP threads.
 \item \code{n_threads_outer} (\code{1L}) -- concurrent outer-grid cells, each retaining
 its own Newton state. Equal-order CUDA factors can share batched launches.
@@ -407,6 +408,8 @@ has collapsed onto too few nodes to carry a spread has levels added in
 every row of the other axes that holds the posterior until it resolves, and the new cells are
 solved and carried like the rest (\code{var_of_means_consistency_info}
 records the pass). Other axes keep the nodes they were laid on.
+\item \code{var_of_means_min_ess} (\code{3}) -- target quadrature effective sample size
+for the consistency pass; a finite number at least one.
 \item \code{adaptive_grid} (\code{FALSE}), \code{adaptive_grid_edge_thresh} (\code{0.02}),
 \code{adaptive_grid_max_passes} (\code{1L}) -- the opt-in boundary / interior pass,
 on the same axes.

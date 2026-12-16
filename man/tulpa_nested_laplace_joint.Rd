@@ -450,7 +450,8 @@ arguments stay top-level), following the \code{control} convention of
 \code{\link[=tulpa]{tulpa()}}. Recognised elements (defaults in parentheses):
 \itemize{
 \item \code{max_iter} (\code{50L}), \code{tol} (\code{1e-6}) -- inner Newton iteration budget and
-tolerance.
+tolerance. The budget is a positive integer; the tolerance is positive
+and finite.
 \item \code{n_threads} (\code{1L}) -- inner-loop OpenMP threads (per-observation
 scatter, compute_eta, log-likelihood reduction). For typical joint
 workloads (\code{N} in the hundreds to a few thousand) inner parallelism is
@@ -607,6 +608,11 @@ its placed cell, has levels added in every row of the other axes that
 holds the posterior until its marginal resolves, so the reported interval is read off the
 posterior and not off a cell box. Attaches
 \code{var_of_means_consistency_info}.
+\item \code{var_of_means_min_ess} (\code{3}) -- target quadrature effective sample size
+for the consistency pass; a finite number at least one.
+\item \code{copy_slab} (\code{"exponential"}) -- density on the positive copy-scale
+continuum. \code{"flat"} uses a uniform density on its declared span.
+An explicit \code{prior_alpha} supplies this density when given.
 \item \code{inner_factorization} (\code{"auto"}) -- which factorization the dense inner
 Newton applies to the Hessian it assembled: \code{"auto"} by the latent
 dimension, \code{"sparse"} for CHOLMOD, \code{"dense"} for the dense Cholesky.
@@ -660,7 +666,9 @@ and not only in a verbose message.
 \code{"qmc"}, \code{"user"} and \code{"aghq"} integrate a multi-block prior without
 \code{copy} or a \code{phi_grid} axis on an outer design, as in
 \code{\link[=tulpa_nested_laplace]{tulpa_nested_laplace()}} (see its \code{integration}, \code{qmc_nodes}, \code{qmc_tol},
-\code{outer_design} and \verb{quad_*} entries): the grid is placed as a tensor
+\code{outer_design}, \code{quad_max_level}, \code{quad_read_nodes},
+\code{quad_read_max_nodes}, \code{quad_tol} and \code{quad_evidence_tol} entries):
+the grid is placed as a tensor
 first, and the design is laid over the placed grid. Supplying
 \code{outer_design} selects \code{"user"}. \code{k_quality = "ok"} or \code{"good"}, which
 refines a tensor grid, is refused with a design.
@@ -1031,6 +1039,8 @@ Adaptive-grid refinement cells are checkpointed under their own
 coordinate keys, so resume covers them too. A file written for different
 data or solver settings is rejected (fingerprint mismatch) rather than
 resumed onto a stale result.
+\item \code{progress}, \code{progress.every}, \code{progress.file}, \code{progress.throttle} --
+use the progress settings documented in \code{\link[=tulpa_nested_laplace]{tulpa_nested_laplace()}}.
 }}
 }
 \value{

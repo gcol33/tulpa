@@ -52,6 +52,15 @@ struct ParsedArm {
     bool predict_rows = false;
 };
 
+// One fixed-effect coordinate per arm for the likelihood-domain start search.
+static inline std::vector<int> joint_feasible_start_coords(
+    const std::vector<ParsedArm>& parsed) {
+    std::vector<int> coords;
+    for (const auto& arm : parsed)
+        if (arm.p > 0) coords.push_back(arm.beta_start);
+    return coords;
+}
+
 // A fixed-effect prior written onto an arm in the per-coefficient form the
 // joint drivers read (`beta_prior_mean` / `beta_prior_prec`). An empty prior
 // leaves the arm on the default.

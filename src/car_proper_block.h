@@ -22,7 +22,6 @@
 
 #include "latent_block.h"
 #include "laplace_spatial_priors.h"
-#include "hmc_car_proper.h"
 #include "nl_cell_cache.h"
 #include "sparse_hessian.h"
 #include <Rcpp.h>

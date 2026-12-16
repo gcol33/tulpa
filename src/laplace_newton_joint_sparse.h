@@ -428,6 +428,7 @@ inline void joint_newton_finalize_sparse(
 ) {
     Rcpp::NumericVector& x = scratch.x;
     const bool hard_on = hard && hard->active();
+    pd_mode = joint_pd_mode(pd_mode, hard_on);
     // The skewness and importance-curve probes walk coordinate curves of the
     // unconstrained Gaussian of the factored Hessian, a posterior
     // approximation of the model only where every hard row is a level row. The
@@ -825,7 +826,8 @@ LaplaceResult laplace_newton_solve_joint_sparse_ll(
     const JointEtaVarRequest* eta_var = nullptr,
     // Hard linear constraints the blocks carry (hard_constraints.h); nullptr
     // or empty solves the unconstrained problem.
-    HardConstraintState* hard = nullptr
+    HardConstraintState* hard = nullptr,
+    const std::vector<int>* feasible_start_coords = nullptr
 ) {
     LaplaceResult result;
     result.mode.assign(n_x, 0.0);
@@ -847,6 +849,7 @@ LaplaceResult laplace_newton_solve_joint_sparse_ll(
     // Under hard constraints every iterate stays on the constraint set, so a
     // warm start from anywhere else is moved to its nearest feasible point.
     const bool hard_on = hard && hard->active();
+    pd_mode = joint_pd_mode(pd_mode, hard_on);
     if (hard_on) hard->project_point(x.begin());
 
     auto eval_objective = [&](const Rcpp::NumericVector& xv) -> double {
@@ -858,6 +861,10 @@ LaplaceResult laplace_newton_solve_joint_sparse_ll(
 
     double obj_current = -1e300;
     bool obj_valid = false;
+
+    if (!newton_initialize_objective(result, x, feasible_start_coords, n_x,
+                                      eval_objective, obj_current, obj_valid))
+        return result;
 
     // Shamanskii-style factor reuse (the chord method). For a non-quadratic
     // arm (e.g. the beta cover positive arm) the latent Hessian changes every

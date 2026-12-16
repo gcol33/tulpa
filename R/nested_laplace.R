@@ -82,7 +82,8 @@
 #'   arguments stay top-level), following the `control` convention of
 #'   [tulpa()]. Recognised elements (defaults in parentheses):
 #'   * `max_iter` (`50L`), `tol` (`1e-6`) -- inner Newton iteration budget and
-#'     tolerance.
+#'     tolerance. The budget is a positive integer; the tolerance is positive
+#'     and finite.
 #'   * `n_threads` (`1L`) -- inner-loop OpenMP threads.
 #'   * `n_threads_outer` (`1L`) -- concurrent outer-grid cells, each retaining
 #'     its own Newton state. Equal-order CUDA factors can share batched launches.
@@ -325,6 +326,8 @@
 #'     every row of the other axes that holds the posterior until it resolves, and the new cells are
 #'     solved and carried like the rest (`var_of_means_consistency_info`
 #'     records the pass). Other axes keep the nodes they were laid on.
+#'   * `var_of_means_min_ess` (`3`) -- target quadrature effective sample size
+#'     for the consistency pass; a finite number at least one.
 #'   * `adaptive_grid` (`FALSE`), `adaptive_grid_edge_thresh` (`0.02`),
 #'     `adaptive_grid_max_passes` (`1L`) -- the opt-in boundary / interior pass,
 #'     on the same axes.

@@ -196,6 +196,7 @@ struct CountMath {
     template<class T> static T exp(const T& x) { return safe_exp(x); }
     template<class T> static T softplus(const T& x) { return tulpa::math::softplus(x); }
     template<class T> static T log1pmx(const T& x) { return tulpa::math::log1pmx(x); }
+    template<class T> static T log1m_exp(const T& x) { return log1m_exp_fn(x); }
 };
 
 // Negative binomial (type 2) with log mean eta and log size log_phi:

@@ -21,7 +21,6 @@
 #include "areal_input_check.h"
 #include "nested_laplace_joint_core.h"      // ParsedArm / JointArm (single-arm joint setup)
 #include "nested_laplace_joint_multi.h"     // run_multi_block_nested_laplace_joint_sparse_impl
-#include "hmc_car_proper.h"
 #include "gpu_nngp_laplace.h"
 #include "hmc_hsgp_kernels.h"  // Eigen-free spectral density only
 #include "hsgp_block_factory.h"             // make_hsgp_block

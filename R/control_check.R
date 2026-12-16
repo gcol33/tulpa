@@ -173,6 +173,15 @@ tulpa_check_control <- function(control, allowed, where) {
   }
   if ("gradient_mode" %in% nm) .check_gradient_mode(control$gradient_mode)
   if ("device" %in% nm) .device_choice(control)
+  if (!is.null(control$max_iter)) .check_count(control$max_iter, "control$max_iter")
+  if (!is.null(control$tol)) .check_scalar(control$tol, "control$tol", positive = TRUE)
+  if (!is.null(control$var_of_means_min_ess)) {
+    .check_scalar(control$var_of_means_min_ess, "control$var_of_means_min_ess",
+                  positive = TRUE)
+    if (control$var_of_means_min_ess < 1) {
+      stop("`control$var_of_means_min_ess` must be >= 1.", call. = FALSE)
+    }
+  }
   invisible(NULL)
 }
 
@@ -202,7 +211,8 @@ tulpa_check_control <- function(control, allowed, where) {
                        "auto_recenter", "subspace_debias", "cila",
                        "max_grid_cells", "within_cell",
                        "prune", "prune_tol", "prune_log_gap", "screen_iters",
-                       "fitted_var", "var_of_means_consistency", "axis_refine",
+                       "fitted_var", "var_of_means_consistency", "var_of_means_min_ess",
+                       "axis_refine",
                        "adaptive_grid", "adaptive_grid_edge_thresh",
                        "adaptive_grid_max_passes",
                        "checkpoint", progress),

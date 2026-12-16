@@ -35,10 +35,6 @@ namespace tulpa {
 // heavy-tailed drop-in for Gaussian.
 constexpr double kStudentTDf = 4.0;
 
-// P(Y > 0) held off zero. Every ratio in TruncationTerm divides by it, and a
-// zero-truncated family reaches p = 0 in the limit of a vanishing mean.
-constexpr double kProbFloor = 1e-300;
-
 // mu floor on the tweedie log link, which reads mu^(p-1) in a denominator and
 // mu^(2-p) in the weight; at mu = 0 one of the two diverges for every p in
 // (1, 2).
@@ -765,98 +761,8 @@ inline double log_lik_tweedie(double y, double mu, double phi, double p) {
     return normalized ? value + tilt : value - lam - b * y;
 }
 
-// ---------------------------------------------------------------------------
-// Zero-truncated count families.
-//
-// Both shipped truncated families condition an untruncated count law on y >= 1,
-// so both subtract the same retained-mass term log P(Y > 0) from the density
-// and the same derivatives of it from the score and curvature. Writing
-// P(Y > 0) = 1 - exp(-a) makes the two differ only in a and its eta-derivatives:
-//
-//   truncated_poisson         a = mu,                 da = mu,   d2a = mu,
-//                                                     d3a = mu
-//   truncated_neg_binomial_2  a = phi log1p(mu/phi),  da = phi mu / (phi + mu),
-//                                                     d2a = phi^2 mu / (phi + mu)^2,
-//                                                     d3a = phi^2 mu (phi - mu) / (phi + mu)^3
-//
-// so the pieces below are computed once from (a, da, d2a) and reused by the
-// density, the working weight and the observed curvature. That keeps the three
-// from drifting apart, which is the failure mode a per-family copy invites.
-// Mirrors truncated_poisson / truncated_neg_binomial_2 in R/family_loglik.R.
-struct TruncationTerm {
-    double q;         // P(Y = 0) = exp(-a)
-    double p;         // P(Y > 0) = 1 - exp(-a)
-    double p_safe;    // p floored at kProbFloor: the denominator of every ratio
-    double dp;        // d P(Y > 0) / d eta
-    double d2p;       // d2 P(Y > 0) / d eta2
-    double log_p;     // log P(Y > 0)
-    double dlog_p;    // d log P(Y > 0) / d eta
-    double d2log_p;   // d2 log P(Y > 0) / d eta2
-    double e_weight;  // expected curvature contribution of the truncation
-};
-
 inline bool is_zero_truncated(const std::string& family) {
     return family_has(family, kFamZeroTruncated);
-}
-
-inline TruncationTerm truncation_term(double a, double da, double d2a) {
-    TruncationTerm t;
-    t.q = std::exp(-a);                         // P(Y = 0)
-    t.p = -std::expm1(-a);
-    t.p_safe = t.p > kProbFloor ? t.p : kProbFloor;
-    const double q = t.q;
-    const double psafe = t.p_safe;
-    t.log_p = tulpa::math::log1m_exp(a);
-    const double dp  = q * da;
-    const double d2p = q * (d2a - da * da);
-    t.dp  = dp;
-    t.d2p = d2p;
-    t.dlog_p  = dp / psafe;
-    t.d2log_p = (d2p * psafe - dp * dp) / (psafe * psafe);
-    // Var(y | y > 0) through the link: positive for every a > 0, so the Newton
-    // Hessian stays PD without a Fisher fallback (unlike the observed form,
-    // which carries y).
-    t.e_weight = da / psafe - q * da * da / (psafe * psafe);
-    return t;
-}
-
-// d3 log P(Y > 0) / d eta3, the next rung on the same (q, p) the term carries.
-// Separate from TruncationTerm because only the observed-curvature ladder needs
-// it and it is the one piece that reads the third shape derivative d3a.
-inline double truncation_d3log_p(const TruncationTerm& t,
-                                 double da, double d2a, double d3a) {
-    const double ps  = t.p_safe;
-    const double d3p = t.q * (d3a - 3.0 * da * d2a + da * da * da);
-    return d3p / ps
-         - 3.0 * t.dp * t.d2p / (ps * ps)
-         + 2.0 * t.dp * t.dp * t.dp / (ps * ps * ps);
-}
-
-// (a, da, d2a) for a truncated family at the current eta, and the third
-// eta-derivative d3a when a non-null pointer is passed. `mu` is the untruncated
-// mean; phi is the NB size and is ignored by the Poisson arm.
-inline void truncation_shape(FamilyKind kind, double mu, double phi,
-                             double* a, double* da, double* d2a,
-                             double* d3a = nullptr) {
-    if (kind == FamilyKind::TRUNCATED_POISSON) {
-        *a = mu; *da = mu; *d2a = mu;
-        if (d3a) *d3a = mu;
-        return;
-    }
-    const double s = phi + mu;
-    *a   = phi * std::log1p(mu / phi);
-    *da  = phi * mu / s;
-    *d2a = phi * phi * mu / (s * s);
-    if (d3a) *d3a = phi * phi * mu * (phi - mu) / (s * s * s);
-}
-
-inline void truncation_shape(const std::string& family, double mu, double phi,
-                             double* a, double* da, double* d2a,
-                             double* d3a = nullptr) {
-    truncation_shape(family == "truncated_poisson"
-                         ? FamilyKind::TRUNCATED_POISSON
-                         : FamilyKind::TRUNCATED_NEG_BINOMIAL_2,
-                     mu, phi, a, da, d2a, d3a);
 }
 
 struct GradHess {
@@ -925,14 +831,12 @@ inline GradHess grad_hess_for_family_core(
     }
     if (kind == FamilyKind::TRUNCATED_POISSON ||
         kind == FamilyKind::TRUNCATED_NEG_BINOMIAL_2) {
-        const double mu = std::max(tulpa_linalg::safe_exp(eta), 1e-15);
-        double a, da, d2a;
-        truncation_shape(kind, mu, phi, &a, &da, &d2a);
-        const TruncationTerm t = truncation_term(a, da, d2a);
+        const auto t = math::count_truncation(
+            eta, phi, kind == FamilyKind::TRUNCATED_POISSON);
         const double base_grad = (kind == FamilyKind::TRUNCATED_POISSON)
             ? grad_log_lik_poisson((int)y, eta)
             : grad_log_lik_negbin((int)y, eta, phi);
-        return {base_grad - t.dlog_p, t.e_weight};
+        return {base_grad - t.dlog_p, t.weight};
     }
     if (kind == FamilyKind::BETA_BINOMIAL) {
         // Beta-binomial (logit link, mu = P(success), phi = precision a + b).
@@ -1031,13 +935,11 @@ inline double log_lik_for_family_core(
         kind == FamilyKind::TRUNCATED_NEG_BINOMIAL_2) {
         const double yi = (double)(int)y;
         if (yi < 1.0) return R_NegInf;   // support is y >= 1
-        const double mu = std::max(tulpa_linalg::safe_exp(eta), 1e-15);
         const double base = (kind == FamilyKind::TRUNCATED_POISSON)
             ? log_lik_poisson_kernel((int)y, eta) + ll_const
             : log_lik_negbin((int)y, eta, phi,-ll_const);
-        double a, da, d2a;
-        truncation_shape(kind, mu, phi, &a, &da, &d2a);
-        return base - truncation_term(a, da, d2a).log_p;
+        return base - math::count_truncation(
+            eta, phi, kind == FamilyKind::TRUNCATED_POISSON).log_p;
     }
     if (kind == FamilyKind::BETA_BINOMIAL) {
         double mu = linkinv(eta, "logit");
@@ -1255,10 +1157,7 @@ inline GradHess obs_grad_hess_for_family(
         // curvature is the untruncated OBSERVED curvature plus d2 log P / d eta2.
         // (truncated_poisson's untruncated curvature carries no y, so its
         // observed form already equals the working weight and falls through.)
-        const double mu = std::max(tulpa_linalg::safe_exp(eta), 1e-15);
-        double a, da, d2a;
-        truncation_shape(family, mu, phi, &a, &da, &d2a);
-        const TruncationTerm t = truncation_term(a, da, d2a);
+        const auto t = math::count_truncation(eta, phi, false);
         return {grad_log_lik_negbin((int)y, eta, phi) - t.dlog_p,
                 neg_hess_log_lik_negbin((int)y, eta, phi) + t.d2log_p};
     }

@@ -1559,6 +1559,7 @@
                                   adaptive_grid_edge_thresh = 0.02,
                                   adaptive_grid_max_passes = 1L,
                                   var_of_means_consistency = TRUE,
+                                  var_of_means_min_ess = NULL,
                                   axis_refine = NULL,
                                   grid_auto = list(),
                                   phi_auto = NULL,
@@ -2217,6 +2218,7 @@
             edge_thresh   = adaptive_grid_edge_thresh,
             max_passes    = adaptive_grid_max_passes,
             consistency   = var_of_means_consistency,
+            min_ess       = var_of_means_min_ess,
             axis_modes    = .nl_outer_mode_axes(
                 getOption("tulpa.nl_outer_mode"), cpc_cols = view$cols))
         refining_axis <- ref$refining_axis

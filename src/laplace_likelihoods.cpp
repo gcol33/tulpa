@@ -38,20 +38,20 @@ double log_lik_negbin(int y, double eta, double phi) {
 }
 
 double log_lik_negbin(int y, double eta, double phi, double log_factorial) {
-  return tulpa::math::negbin_log_pmf_log(y,tulpa::math::clamp_exp_arg(eta),
+  return tulpa::math::negbin_log_pmf_log(y,eta,
                                        std::log(phi),log_factorial);
 }
 
 double grad_log_lik_negbin(int y, double eta, double phi) {
-  double mu = tulpa_linalg::safe_exp(eta);
-  double p = mu / (mu + phi);
-  return y - (y + phi) * p;
+  double score, info;
+  math::negbin_log_score_info(y, eta, phi, score, info);
+  return score;
 }
 
 double neg_hess_log_lik_negbin(int y, double eta, double phi) {
-  double mu = tulpa_linalg::safe_exp(eta);
-  double denom = mu + phi;
-  return (y + phi) * mu * phi / (denom * denom);
+  double score, info;
+  math::negbin_log_score_info(y, eta, phi, score, info);
+  return info;
 }
 
 // -lgamma(y + 1), eta-independent and precomputed per observation for the same

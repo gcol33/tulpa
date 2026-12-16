@@ -231,6 +231,22 @@ inline bool make_start_feasible(
     return found;
 }
 
+// Establish the finite objective shared by the first step and its line search.
+template<typename Result, typename EvalObj>
+inline bool newton_initialize_objective(
+    Result& result, Rcpp::NumericVector& x, const std::vector<int>* coords,
+    int n_x, EvalObj eval_obj, double& objective, bool& valid
+) {
+    if (!coords) return true;
+    valid = make_start_feasible(x, *coords, n_x, eval_obj, objective);
+    if (!valid) {
+        result.start_infeasible = true;
+        result.log_marginal = -std::numeric_limits<double>::infinity();
+        result.mode.assign(x.begin(), x.end());
+    }
+    return valid;
+}
+
 // Largest absolute component of a vector. Applied to the gradient of the
 // penalized log-posterior at the returned mode it is the solve's ACHIEVED
 // residual -- how far from stationary the reported mode actually is. Every

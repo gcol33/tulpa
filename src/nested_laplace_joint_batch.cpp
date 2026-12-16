@@ -245,6 +245,8 @@ Rcpp::List run_multi_block_nested_laplace_joint_batch(
         st[s].hard.init(n_x, blocks);
     }
     const bool hard_on = st.empty() ? false : st[0].hard.active();
+    pd_mode = joint_pd_mode(pd_mode, hard_on);
+    const auto feasible_coords = joint_feasible_start_coords(parsed);
 
     BatchArmBuffers wbuf = buf;  // working copy carries etas (species-major)
     std::vector<std::vector<LaplaceResult>> cell_results(
@@ -361,6 +363,30 @@ Rcpp::List run_multi_block_nested_laplace_joint_batch(
         };
         std::vector<SpeciesNewton> nt(B);
 
+        auto species_objective = [&](int s, const Rcpp::NumericVector& xv) {
+            SpeciesView v = species_view(st[s], use_sparse);
+            return eval_penalized_log_lik_joint_ll(
+                xv,
+                [&](const Rcpp::NumericVector& xe,
+                    std::vector<Rcpp::NumericVector>& e) {
+                    compute_eta_species(xe, e, arms, parsed, blocks, kg, d_fac_cache);
+                },
+                [&](const Rcpp::NumericVector& xe,
+                    const std::vector<Rcpp::NumericVector>&) {
+                    return log_prior_joint_blocks(xe, blocks, parsed, kg);
+                },
+                [&](const std::vector<Rcpp::NumericVector>& e) {
+                    return species_cell_loglik(*spec, coupled_arms, cell_rows,
+                                               n_cells, arms, e, wbuf, s);
+                }, v.etas_tmp);
+        };
+        for (int s = 0; s < B; s++) {
+            SpeciesView v = species_view(st[s], use_sparse);
+            newton_initialize_objective(res[s], v.x, &feasible_coords, n_x,
+                [&](const Rcpp::NumericVector& xv) { return species_objective(s, xv); },
+                nt[s].obj, nt[s].obj_valid);
+        }
+
         // The single-problem loops' rule (inner_step_plan): every species is
         // assembled at the plan's first curvature in one fused scatter, and the
         // species whose unguarded factorization fails take the guarded step on
@@ -391,7 +417,7 @@ Rcpp::List run_multi_block_nested_laplace_joint_batch(
             add_per_arm_beta_re_priors(grad, H, v.x, parsed);
             const bool ok = joint_pd_step_solve_dense(
                 H, grad, v.delta, n_x, st[s].solver, dense_factor_sparse,
-                st[s].dense.chol, hard_on ? JointPDMode::LM : pd_mode, nullptr,
+                st[s].dense.chol, pd_mode, nullptr,
                 nullptr, guarded ? JOINT_LM_MAX_TRIES : 1);
             if (!ok || !hard_on) return ok;
             return st[s].hard.kkt_project(
@@ -405,7 +431,7 @@ Rcpp::List run_multi_block_nested_laplace_joint_batch(
 
         for (int iter = 0; iter < max_iter; iter++) {
             for (int s = 0; s < B; s++) {
-                if (converged[s]) continue;
+                if (converged[s] || res[s].start_infeasible) continue;
                 SpeciesView v = species_view(st[s], use_sparse);
                 compute_eta_species(v.x, v.etas, arms, parsed, blocks, kg, d_fac_cache);
                 load_species_etas(s, v.etas);
@@ -423,23 +449,7 @@ Rcpp::List run_multi_block_nested_laplace_joint_batch(
                     return;
                 }
                 auto eval_obj = [&](const Rcpp::NumericVector& xv) -> double {
-                    return eval_penalized_log_lik_joint_ll(
-                        xv,
-                        [&](const Rcpp::NumericVector& xe,
-                            std::vector<Rcpp::NumericVector>& e) {
-                            compute_eta_species(xe, e, arms, parsed, blocks, kg,
-                                                d_fac_cache);
-                        },
-                        [&](const Rcpp::NumericVector& xe,
-                            const std::vector<Rcpp::NumericVector>&) {
-                            return log_prior_joint_blocks(xe, blocks, parsed, kg);
-                        },
-                        [&](const std::vector<Rcpp::NumericVector>& e) {
-                            return species_cell_loglik(*spec, coupled_arms,
-                                                       cell_rows, n_cells, arms,
-                                                       e, wbuf, s);
-                        },
-                        v.etas_tmp);
+                    return species_objective(s, xv);
                 };
                 if (newton_step_tail(v.x, grad, v.delta, v.x_try, n_x, iter, tol,
                                      eval_obj, nt[s].obj, nt[s].obj_valid,
@@ -447,7 +457,7 @@ Rcpp::List run_multi_block_nested_laplace_joint_batch(
                     converged[s] = true;
             };
             for (int s = 0; s < B; s++) {
-                if (converged[s]) continue;
+                if (converged[s] || res[s].start_infeasible) continue;
                 const bool ok = species_step(s, plan.first_guarded);
                 if (!ok && !plan.first_guarded) deferred.push_back(s);
                 else finish(s, ok);
@@ -457,7 +467,8 @@ Rcpp::List run_multi_block_nested_laplace_joint_batch(
                 for (int s : deferred) finish(s, species_step(s, /*guarded=*/true));
             }
             bool all_conv = true;
-            for (int s = 0; s < B; s++) if (!converged[s]) { all_conv = false; break; }
+            for (int s = 0; s < B; s++)
+                if (!converged[s] && !res[s].start_infeasible) { all_conv = false; break; }
             if (all_conv) break;
         }
 
@@ -472,6 +483,11 @@ Rcpp::List run_multi_block_nested_laplace_joint_batch(
         for (int s = 0; s < B; s++) {
             SpeciesView v = species_view(st[s], use_sparse);
             LaplaceResult& r = res[s];
+            if (r.start_infeasible) {
+                cell_results[s][kg] = std::move(r);
+                prev_mode[s] = cell_results[s][kg].mode;
+                continue;
+            }
             r.mode.assign(n_x, 0.0);
             r.converged = converged[s];
             auto compute_eta = [&](const Rcpp::NumericVector& xe,
@@ -491,8 +507,7 @@ Rcpp::List run_multi_block_nested_laplace_joint_batch(
                                            n_cells, arms, e, wbuf, s);
             };
             auto eval_objective = [&](const Rcpp::NumericVector& xv) -> double {
-                return eval_penalized_log_lik_joint_ll(xv, compute_eta, log_prior,
-                                                       log_lik, v.etas_tmp);
+                return species_objective(s, xv);
             };
             DenseVec& grad = grad_per_sp[s];
             if (use_sparse) {

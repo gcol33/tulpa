@@ -777,7 +777,8 @@ tulpa_joint_axis_specs_from_grid <- function(
 .joint_refine_outer_grid <- function(theta_grid, log_marginal, extras, specs,
                                      kernel_fn, hp_fn, adaptive_grid = FALSE,
                                      edge_thresh = 0.02, max_passes = 1L,
-                                     consistency = TRUE, axis_modes = NULL) {
+                                     consistency = TRUE, axis_modes = NULL,
+                                     min_ess = NULL) {
     refining_axis <- rep("", length(log_marginal))
     adaptive_info <- NULL
     consistency_info <- NULL
@@ -811,7 +812,8 @@ tulpa_joint_axis_specs_from_grid <- function(
             specs         = specs,
             kernel_fn     = kernel_fn,
             hp_fn         = hp_fn,
-            axis_modes    = axis_modes
+            axis_modes    = axis_modes,
+            min_ess       = min_ess %||% .nl_diag("axis_sd_ess")
         )
         if (cons$n_added > 0L) {
             theta_grid    <- cons$theta_grid

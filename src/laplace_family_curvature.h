@@ -103,8 +103,8 @@ inline bool has_curvature_derivative(const std::string& family) {
 }
 
 // Whether curvature_deta2_for_family() is exact for this family. The mirror of
-// has_curvature_derivative(): the truncated pair carry the third truncation-shape
-// derivative d3a from truncation_shape(), so their second eta derivative is
+// has_curvature_derivative(): the truncated pair carry their third
+// shape derivatives in count_truncation(), so their second eta derivative is
 // closed-form alongside every other family that has the first.
 inline bool has_curvature_2nd_derivative(const std::string& family) {
     return has_curvature_derivative(family);
@@ -145,9 +145,7 @@ inline double curvature_deta_for_family(
     }
     if (family == "neg_binomial_2") {
         // w = mu phi (y + phi) / (mu + phi)^2
-        const double mu = tulpa_linalg::safe_exp(eta);
-        const double s  = mu + phi;
-        return mu * phi * (y + phi) * (phi - mu) / (s * s * s);
+        return math::negbin_info_derivative(y, eta, phi, 1);
     }
     if (family == "neg_binomial_1") {
         // w = mu / (1 + phi)  (quasi-likelihood IRLS weight, log link)
@@ -155,19 +153,7 @@ inline double curvature_deta_for_family(
         return mu / (1.0 + phi);
     }
     if (family == "truncated_poisson" || family == "truncated_neg_binomial_2") {
-        // w = e_weight = da/p - q da^2 / p^2, with q = exp(-a), p = 1 - q,
-        // dq/deta = -q da, dp/deta = q da, d(da)/deta = d2a. Only (a, da, d2a)
-        // are needed; no third shape derivative appears.
-        const double mu = std::max(tulpa_linalg::safe_exp(eta), 1e-15);
-        double a, da, d2a;
-        truncation_shape(family, mu, phi, &a, &da, &d2a);
-        const TruncationTerm t = truncation_term(a, da, d2a);
-        const double q = t.q, ps = t.p_safe;
-        const double p2 = ps * ps, p3 = p2 * ps;
-        const double term1 = d2a / ps - q * da * da / p2;
-        const double term2 = q * da * (2.0 * d2a - da * da) / p2
-                             - 2.0 * q * q * da * da * da / p3;
-        return term1 - term2;
+        return math::count_truncation(eta, phi, family == "truncated_poisson").weight_deta;
     }
     if (family == "beta_binomial") {
         // w = n mu (1-mu) / D, D independent of mu; logit link.
@@ -228,10 +214,7 @@ inline double curvature_deta2_for_family(
     }
     if (family == "neg_binomial_2") {
         // dw/deta = mu phi (y+phi)(phi-mu)/s^3, s = mu+phi
-        const double mu = tulpa_linalg::safe_exp(eta);
-        const double s  = mu + phi;
-        return phi * (y + phi) * mu * (mu * mu - 4.0 * mu * phi + phi * phi)
-               / (s * s * s * s);
+        return math::negbin_info_derivative(y, eta, phi, 2);
     }
     if (family == "neg_binomial_1") {
         // dw/deta = mu / (1+phi), so d2w/deta2 = mu / (1+phi)
@@ -239,25 +222,7 @@ inline double curvature_deta2_for_family(
         return mu / (1.0 + phi);
     }
     if (family == "truncated_poisson" || family == "truncated_neg_binomial_2") {
-        // w = f(a, da) = da/p - q da^2/p^2, q = e^{-a}, p = 1 - q, so w depends
-        // on eta only through the shape a and its derivatives. The composite
-        // second derivative (dev_notes/proto_truncated_curvature.R):
-        //   d2w = f_aa da^2 + 2 f_ada da d2a + f_dada d2a^2 + f_a d2a + f_da d3a
-        const double mu = std::max(tulpa_linalg::safe_exp(eta), 1e-15);
-        double a, da, d2a, d3a;
-        truncation_shape(family, mu, phi, &a, &da, &d2a, &d3a);
-        const TruncationTerm t = truncation_term(a, da, d2a);
-        const double q = t.q, p = t.p, ps = t.p_safe;
-        const double p2 = ps * ps, p3 = p2 * ps, p4 = p3 * ps;
-        const double f_a    = -da * q / p2 + da * da * q * (p + 2.0 * q) / p3;
-        const double f_da   = 1.0 / ps - 2.0 * q * da / p2;
-        const double f_dada = -2.0 * q / p2;
-        const double f_ada  = -q / p2 + 2.0 * da * q * (p + 2.0 * q) / p3;
-        const double R_a    = -q * (p + 2.0 * q) / p3
-                              - 2.0 * q * q * (2.0 * p + 3.0 * q) / p4;
-        const double f_aa   = da * q * (p + 2.0 * q) / p3 + da * da * R_a;
-        return f_aa * da * da + 2.0 * f_ada * da * d2a + f_dada * d2a * d2a
-               + f_a * d2a + f_da * d3a;
+        return math::count_truncation(eta, phi, family == "truncated_poisson").weight_deta2;
     }
     if (family == "beta_binomial") {
         // same logit shape as binomial, with n -> n/D
@@ -334,8 +299,8 @@ inline bool has_obs_curvature_delta_derivative(const std::string& family) {
 // is available; the fourth would need a further trigamma rung that is not.
 //
 // The truncated pair is the other gap: d2 log p / deta2 differentiated twice
-// more would need a fourth truncation-shape derivative, and truncation_shape()
-// stops at d3a. Unreachable in practice -- a zero-truncated base makes the
+// more would need a fourth truncation-shape derivative, and count_truncation()
+// stops at the third log-mass derivative. A zero-truncated base makes the
 // mixture a hurdle, whose y = 0 branch never forms this.
 inline bool has_obs_curvature_delta_2nd_derivative(const std::string& family) {
     if (family == "truncated_neg_binomial_2") return false;
@@ -367,20 +332,9 @@ inline double obs_curvature_delta_deta_for_family(
              - curvature_deta_for_family(y, n_trials, eta, family, phi, phi2);
     }
     if (family == "truncated_neg_binomial_2") {
-        // W_obs = (untruncated NB2 observed curvature) + d2 log p, and
-        // w = e_weight, so the difference differentiates to the NB2 curvature
-        // derivative plus d3 log p minus the truncated working one. Both
-        // curvature derivatives are already registered above; only d3 log p is
-        // new, and truncation_shape() already supplies the d3a it needs.
-        const double mu = std::max(tulpa_linalg::safe_exp(eta), 1e-15);
-        double a, da, d2a, d3a;
-        truncation_shape(family, mu, phi, &a, &da, &d2a, &d3a);
-        const double d3log_p = truncation_d3log_p(
-            truncation_term(a, da, d2a), da, d2a, d3a);
-        return curvature_deta_for_family(y, n_trials, eta, "neg_binomial_2",
-                                         phi, phi2)
-             + d3log_p
-             - curvature_deta_for_family(y, n_trials, eta, family, phi, phi2);
+        const auto t = math::count_truncation(eta, phi, false);
+        return curvature_deta_for_family(y, n_trials, eta, "neg_binomial_2", phi, phi2)
+             + t.d3log_p - t.weight_deta;
     }
     if (generic_mu_route_exact(family) && !working_weight_is_observed(family)) {
         // -l''' = -(L''' u^3 + 3 L'' u u1 + L' u2), minus the working weight's

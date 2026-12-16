@@ -323,20 +323,9 @@ LaplaceResult laplace_newton_solve_ll(
     // Move the start into the likelihood's domain before iterating. Without a
     // finite objective at x the line search accepts nothing and the loop would
     // spin max_iter times over a point it cannot leave.
-    if (feasible_start_coords) {
-        double obj_start = 0.0;
-        if (!make_start_feasible(x, *feasible_start_coords, n_x, eval_objective,
-                                 obj_start)) {
-            // No point of the model was reached, so the cell carries no
-            // mass: a log-marginal of zero would outweigh every solved cell.
-            result.start_infeasible = true;
-            result.log_marginal = -std::numeric_limits<double>::infinity();
-            for (int j = 0; j < n_x; j++) result.mode[j] = x[j];
-            return result;
-        }
-        obj_current = obj_start;
-        obj_valid = true;
-    }
+    if (!newton_initialize_objective(result, x, feasible_start_coords, n_x,
+                                      eval_objective, obj_current, obj_valid))
+        return result;
 
     // Everything from the iterations on runs against one Hessian store.
     auto run = [&](auto& store) {
