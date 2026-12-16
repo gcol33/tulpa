@@ -23,6 +23,8 @@ tulpa fits Bayesian hierarchical models in R, including models for
 counts, proportions, repeated measurements, and observations distributed
 across space or time.
 
+For a first analysis, start with [Get started](https://gillescolling.com/tulpa/articles/tulpa.html), then use [Data formatting](https://gillescolling.com/tulpa/articles/data-formatting.html) to prepare your own observations.
+
 A formula describes how measured predictors and unobserved effects
 contribute to the response. The engine combines these effects with an
 observation distribution and fits the model using nested Laplace

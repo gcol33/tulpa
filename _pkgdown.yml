@@ -274,10 +274,13 @@ redirects:
 - ["articles/quickstart.html", "articles/tulpa.html"]
 
 articles:
-- title: Concepts
-  navbar: Concepts
+- title: Start here
+  navbar: Start here
   contents:
+  - tulpa
   - articles/concepts
+  - articles/data-formatting
+  - inference-modes
 - title: Models
   navbar: Models
   contents:
@@ -296,7 +299,6 @@ articles:
 - title: Workflows
   navbar: Workflows
   contents:
-  - articles/data-formatting
   - articles/priors
   - articles/diagnostics
   - articles/prediction
@@ -313,7 +315,6 @@ articles:
 - title: Background
   navbar: Background
   contents:
-  - inference-modes
   - articles/identifiability
   - articles/reliability-pareto-k
   - articles/sbc

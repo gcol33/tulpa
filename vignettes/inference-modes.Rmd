@@ -27,119 +27,69 @@ library(tulpa)
 
 ## Why the inference choice matters
 
-A fitted model is two things at once: a set of parameter estimates and a
-claim about how certain those estimates are. The estimates often agree
-across methods. The uncertainty does not. A Laplace approximation, a
-gradient sampler, and a variational fit can return the same posterior
-mean for a slope and still disagree about the width of its credible
-interval, the shape of its tail, and whether two parameters are
-correlated. The number you report as a 95% interval depends on which
-method produced it, and the methods do not all mean the same thing by
-"95%".
-
-Most fitting interfaces hide this. You call a fit function, a default
-runs, and the output looks identical no matter which numerical engine did
-the work. The default is usually a reasonable one. The problem is that it
-is silent: when the default is wrong for your model, nothing in the output
-tells you, and the failure shows up downstream as an interval that is too
-narrow or a correlation that was never there.
-
-tulpa makes the choice explicit. Every fit carries the mode it ran, the
-tier that mode belongs to, and a recorded reason for the selection. The
-tier carries the weight, because it pins down what the credible intervals
-mean. Two backends sharing a tier offer the same epistemic warranty; a
-backend one rung higher offers a weaker one. That warranty reads straight
-off the fitted object, and `mode = "auto"` picks among tiers by a rule you
-can inspect rather than by a buried heuristic.
-
-This vignette walks through the tier system, the automatic selection
-rule, and the backends you can drive from R. It fits one model three ways
-and compares the estimates and the timing, so the cost-versus-guarantee
-trade is concrete rather than abstract. It closes with practical guidance:
-which mode to reach for, and at what point to move up a tier.
+A Laplace approximation, a gradient sampler and a variational fit can give
+similar coefficient estimates and different posterior intervals. Each fit
+records its backend, inference tier and selection reason. This article
+explains those choices and compares several methods on the same data.
 
 ## The three tiers
 
-tulpa sorts every inference backend into one of three tiers. The tier is
-not a speed label. The tier states how correct the uncertainty a backend
-reports actually is. `inference_mode_info()` prints the full
-map, tier by tier, with the guarantee attached to each.
+tulpa groups backends by how they approximate or sample the posterior.
+`inference_mode_info()` prints their tiers and interfaces. Reliability also
+depends on the model, numerical resolution and convergence of the fit.
 
 ```{r mode-info}
 inference_mode_info()
 ```
 
-The output names three tiers. Read them as a ladder of promises.
+Tier 1 (Exact) targets the specified posterior. For Markov chain Monte Carlo
+(MCMC), convergence and sufficient effective sample sizes are needed before
+interpreting estimates and intervals. The Metropolis-adjusted Langevin
+algorithm (MALA), No-U-Turn Sampler (NUTS), independence Metropolis-Hastings
+(IMH), and Polya-Gamma Gibbs sampler belong here. Sequential Monte Carlo
+(SMC) uses a weighted particle population; its diagnostics are described in
+[Sequential Monte Carlo and WBIC](smc-wbic.html).
 
-**Tier 1, Exact.** A Tier 1 backend draws from the posterior and its
-credible intervals are interpretable as posterior uncertainty, up to
-Monte Carlo error that shrinks as you draw more samples. This is the
-reference standard: if you want an interval you can quote without an
-asterisk, a Tier 1 fit gives it to you. The cost is iteration. Every draw
-is a likelihood evaluation, sometimes a gradient evaluation, and you need
-many of them. MALA and the independence-MH samplers live here, along with
-the Polya-Gamma Gibbs sampler for the families that admit it.
+Tier 2 (Structured) uses approximations tied to model structure. Laplace
+uses the local curvature at a mode; nested Laplace also integrates over
+hyperparameters. Skewness, heavy tails and multiple modes can limit their
+accuracy. [Reliability diagnostics](reliability-pareto-k.html) separates
+checks of the inner approximation from checks of the outer integration.
 
-**Tier 2, Structured.** A Tier 2 backend is accurate conditional on an
-explicit structural assumption. The Laplace approximation assumes the
-posterior is Gaussian near its mode. Pathfinder fits a Gaussian along an
-optimisation path. When the assumption holds, and for a latent Gaussian
-model with enough data it usually does, the fit is fast and its intervals
-are close to the exact ones. When the assumption fails, the failure is
-predictable: a skewed posterior gets symmetrised, a heavy tail gets
-clipped. You can see it coming from the model, and you can check it by
-comparing against a Tier 1 fit. The promise is conditional, and the
-condition is stated.
-
-**Tier 3, Optimized.** A Tier 3 backend gives a point estimate and a
-covariance from an optimisation objective with no general correctness
-guarantee on the uncertainty. The mode is usually good. The spread is
-often too small, the tails unreliable, the correlations approximate, and
-the failure is typically silent. Generic variational inference sits here.
-Tier 3 is optimisation, not sampling, and tulpa treats it as a deliberate
-choice rather than a fallback, reachable only by asking for it by name.
-
-The ladder runs from a promise you can quote, through a promise with a
-stated condition, to a tool with no promise on its uncertainty. Moving up
-a tier costs computation and buys a stronger guarantee. The point of the
-system is that the guarantee is never traded away without a record of the
-trade.
-
-The design follows four rules, and they are worth stating because they
-explain why the tier shows up on every fit. First, a mode changes the
-meaning of the output, not just its runtime: an interval from the optimised
-tier does not mean what an interval from the exact tier means, so the two
-must be distinguishable. Second, the mode is always visible in the result.
-Third, there is no silent upgrading or downgrading between tiers; if an
-exact fit fails, the call errors rather than quietly substituting a
-structured approximation and handing back numbers that look the same but
-promise less. Fourth, adding a backend slots it into an existing tier and
-never invents a new kind of promise, so the three guarantees above are the
-whole vocabulary. Tier membership for each backend is derived from a single
-registry, which is why `inference_mode_info()` and the field on a fit can
-never drift apart.
+Tier 3 (Optimized) includes variational inference, which optimizes a
+restricted distribution against the posterior. Its means and uncertainty
+depend on that distribution and the optimization. It requires an explicit
+choice such as `mode = "vi"` or `mode = "optimized"`.
 
 ## How `mode = "auto"` chooses
 
-The default mode is `"auto"`. Its contract is one sentence: use the most
-reliable method that is expected to finish for this model. Two parts of
-that sentence carry weight. "Most reliable" means it prefers Tier 1 over
-Tier 2 when both are feasible. "Expected to finish" means it steps down to
-Tier 2 when a Tier 1 sampler would be too slow to be practical. The rule
-never reaches Tier 3. The optimisation tier is never selected on your
-behalf, because its silent under-coverage is exactly the failure an
-automatic default should not introduce.
+The default `"auto"` selects a supported Tier 1 or Tier 2 method using
+rules in the backend registry and the formula front door. It records the
+choice and its reason on the fit.
 
-The decision is deterministic and depends on the model, not on chance. Two
-properties drive it: structure and size. A latent prior block goes to
-nested Laplace, the designed Tier 2 hot path for latent Gaussian structure.
-A spatial field branches by its kind, with a binomial areal field handed to
-the exact component-wise Polya-Gamma Gibbs sampler (Tier 1) and most other
-fields sent to nested-Laplace integration of the spatial hyperparameter
-(Tier 2). An ordinary model carrying neither spatial nor latent structure
-heads for a full sampler, unless the dataset grows past tens of thousands
-of rows, where the Laplace path takes over because a sampler would no
-longer finish quickly enough to serve as a default.
+Selection depends on the family, model structure, data size and supplied
+features such as offsets and weights. Common routes are:
+
+- Latent blocks, random walks and autoregressive temporal fields use nested
+  Laplace integration. Continuous-time Gaussian processes and spatially or
+  temporally varying coefficients use NUTS through `"hmc"`.
+- Binomial areal fields use Polya-Gamma Gibbs when that backend carries the
+  whole call. Most other spatial fields use nested Laplace integration.
+- Grouped models infer their random-effect covariances through
+  `"re_cov_gibbs"`, or `"re_cov_nested"` for supported calls that need it.
+  The large-design rule is checked before this random-effect route.
+- A plain fixed-effect model usually uses MALA. The non-spatial size rule
+  selects Laplace above 50,000 rows. The front door can redirect the selected
+  backend to integrate an omitted residual variance.
+
+For Gaussian and lognormal responses, `auto` and `structured` integrate an
+omitted `phi` when the one-arm joint nested-Laplace path supports the call.
+For a plain random-intercept model, `structured` integrates the group scale;
+explicit `laplace` conditions on `sigma_re`. On conditional paths, supply
+the intended scales. Inline fields and censored or truncated responses use
+the joint path even under `laplace`; they integrate an omitted `phi`.
+[Concepts](concepts.html) defines these scales, and
+[Troubleshooting](troubleshooting.html) explains warnings about conditioning.
 
 Every fit records the reason. The `selection_reason` field is a short
 string explaining the branch that was taken, and `backend` and
@@ -214,7 +164,8 @@ A backend is the concrete algorithm a mode resolves to. The
 `inference_mode_info()` map tags each one: `[R]` when `tulpa(mode = )`
 dispatches to it, and `[C-ABI]` when only a model package that links against
 tulpa can reach its C++ kernel. In this version every backend carries the
-`[R]` tag. This section covers them.
+`[R]` tag. The examples below cover several common choices. The registry
+output above is the complete list.
 
 ### laplace (Tier 2)
 
@@ -235,20 +186,18 @@ fit_lap <- tulpa(y ~ x + (1 | g), data = db, family = "binomial",
 coef(fit_lap)
 ```
 
-The Laplace fit is deterministic, carries no Monte Carlo error, and its
-`logLik()` is the approximate log marginal likelihood, the model evidence
-that `compare_models()` uses. This is the first fit to run, every time, as
-the fast sanity check and the comparison baseline.
+This conditional Laplace fit is deterministic. Its `logLik()` is an
+approximate log marginal likelihood at the supplied scales. Keep those
+conditioning values and the priors aligned when comparing fits.
 
 ### pathfinder (Tier 2)
 
-Pathfinder runs a quasi-Newton optimiser toward the mode, fits a Gaussian
-at the optimum from the inverse-Hessian estimate it accumulates along the
-way, and returns draws from that Gaussian plus an ELBO score. It sits in
-the same tier as Laplace: the output is a Gaussian approximation, not exact
-samples. What it adds over a plain Laplace fit is a set of draws and a
-diagnostic. The draws make it a drop-in where downstream code expects
-samples, and the ELBO gauges how well the Gaussian fits.
+The current `pathfinder()` implementation runs L-BFGS-B optimization to a
+mode and computes a numerical Hessian there. It draws from the resulting
+Gaussian and reports an evidence lower bound (ELBO), estimated as the mean
+log target density minus log proposal density. The ELBO can compare
+approximations to the same target with the same density normalization.
+Its absolute value alone does not measure approximation error.
 
 ```{r pathfinder-fit, fit = TRUE}
 fit_pf <- tulpa(y ~ x + (1 | g), data = db, family = "binomial",
@@ -282,19 +231,28 @@ summary(fit_mala)$reliability$mean_accept
 
 MALA earns its keep when you want exact posterior moments at moderate
 dimension and the posterior is not so badly scaled that a single step size
-struggles across all directions. The acceptance rate is the diagnostic: far
-below the target means the chain needs a smaller step or more warmup.
+struggles across all directions. The acceptance rate helps tune the proposal.
+Use `diagnostics()` for Rhat and effective sample size, and inspect trace
+plots to assess exploration; [Diagnostics](diagnostics.html) explains these
+checks.
 
 ### imh_laplace (Tier 1)
 
-Independence Metropolis-Hastings with a Laplace proposal is the cheapest
-route to exact-tier draws when Laplace is almost right. It builds the
-Laplace mode and precision once, then proposes from that Gaussian and
-corrects with a Metropolis step. The proposal ignores
-the current state, so the iterations are nearly free and the acceptance rate
-doubles as a verdict on the Laplace approximation: high acceptance means
-the posterior is close to the Gaussian, low acceptance means it is far and
-Laplace was biased.
+Independence Metropolis-Hastings uses a multivariate Student-t proposal
+centred at the Laplace mode, with a scale matrix derived from the inverse
+precision. Each iteration evaluates the target at a proposed state and
+accepts or rejects it with a Metropolis step. A rejection retains the current
+state in the chain.
+
+The chain targets the density used in that acceptance ratio. Exact posterior
+sampling requires the true density, or a nonnegative unbiased density
+estimate retained on rejection as in [Custom latent blocks](tgmrf.html).
+Using an approximate marginal density retains its approximation error.
+
+Acceptance measures proposal efficiency. Assess convergence with Rhat,
+effective sample size and traces, then compare posterior intervals. A high
+acceptance rate alone cannot establish Gaussian shape, tail accuracy or
+adequate exploration of separated modes.
 
 ```{r imh-fit, fit = TRUE}
 fit_imh <- tulpa(y ~ x + (1 | g), data = db, family = "binomial",
@@ -304,7 +262,6 @@ coef(fit_imh)
 summary(fit_imh)$reliability$mean_accept
 ```
 
-The acceptance here is high, which says the Laplace fit was already close.
 Two jobs suit `imh_laplace`: debiasing a Laplace fit at low parameter
 dimension, and repeated-fit workflows such as cross-validation where a full
 sampler's startup cost would dominate.
@@ -338,8 +295,10 @@ integrates a random-effect covariance matrix rather than conditioning on a
 fixed standard deviation. A random-slope term such as `(1 + x | g)` has no
 scalar `sigma_re` to condition on, so when a slope term is present the
 Laplace path redirects to this backend automatically and integrates the
-covariance on an aligned tensor grid and a PC or LKJ prior. You reach it not by
-name but by writing a slope term and fitting at `mode = "laplace"`.
+covariance over an outer grid with penalized-complexity (PC) scale priors
+and a Lewandowski-Kurowicka-Joe (LKJ) correlation prior. Use
+`mode = "re_cov_nested"` directly, or write a slope term and fit at
+`mode = "laplace"`.
 
 ```{r re-cov-slope, fit = c("rc_cov", "rc_k")}
 set.seed(20260531)
@@ -378,17 +337,20 @@ nested-approximation counterpart to the Rhat a sampler reports.
 round(rc_k, 2)
 ```
 
-Here k-hat sits below the 0.7 threshold, so the Gaussian grid fits the
-covariance posterior well and the integrated matrix can be trusted. With
-smaller groups or sparser binary data that posterior turns skewed and k-hat
-climbs past 0.7 -- not a defect but the signal to escalate to the exact
-debias, `control = list(re_cov = "gibbs")`, which replaces the
-deterministic integration with a Metropolis-within-Gibbs sweep and a
-conjugate inverse-Wishart draw for the covariance.
+Here k-hat assesses the outer hyperparameter proposal. Read its uncertainty
+and draw-count-dependent boundary as described in
+[Reliability diagnostics](reliability-pareto-k.html). Assess the inner
+Laplace approximation separately. `control = list(re_cov = "gibbs")`
+selects Metropolis-within-Gibbs sampling with conjugate covariance draws;
+[Random slopes](random-slopes.html) explains its prior and model scope.
 
-The adaptive Gauss-Hermite quadrature backend, `agq`, integrates a
-random-intercept variance by quadrature and is callable through its fitter
-`agq_fit()` for the single-grouping case rather than through `tulpa()`.
+The adaptive Gauss-Hermite quadrature backend, `agq`, integrates the group
+effects and maximizes the marginal likelihood over the fixed effects and
+random-intercept standard deviation. It is available through
+`tulpa(..., mode = "agq", control = list(n_quad = 7))` for a single
+random-intercept term with binomial, Poisson or Gaussian responses, and
+through `agq_fit()` directly. The covariance integration above instead
+averages over a posterior for the group covariance.
 
 ### ep (Tier 2)
 
@@ -401,7 +363,7 @@ spatial, or latent structure); reach it with `mode = "ep"` or call
 `tulpa_ep()` directly.
 
 ```{r ep-fit, eval = FALSE}
-fit_ep <- tulpa(y ~ x, data = d, family = "binomial", mode = "ep")
+fit_ep <- tulpa(y ~ x, data = db, family = "binomial", mode = "ep")
 coef(fit_ep)
 ```
 
@@ -449,16 +411,9 @@ data.frame(
 )
 ```
 
-Three patterns sit in this table. The slope estimates agree across all
-three backends to within their standard errors. That is expected: the
-posterior mean is the easy quantity, and every method finds it. The
-standard errors agree too, because for this model the posterior is
-near-Gaussian and the Tier 2 approximation is accurate. That agreement is
-the signal that Laplace was safe here, confirmed independently by the high
-IMH acceptance earlier. Timing is where the methods part ways. The
-deterministic Laplace fit returns fastest. Pathfinder costs an optimisation
-plus a draw step. MALA pays for its full chain of gradient evaluations, and
-that cost is the visible price of the exact guarantee.
+The table compares slope estimates, posterior standard deviations and
+elapsed times on this example. Similar summaries are useful evidence after
+checking sampler convergence. Runtime depends on the model and run settings.
 
 The same comparison as a figure: each backend's 95% interval for the slope
 against the value it was simulated at, next to the elapsed time of each fit.
@@ -484,17 +439,9 @@ almost entirely, so the backends agree on the width as well as the centre.
 The right panel is where they differ: the bar lengths are the price of each
 backend on this model, with the MALA chain the longest.
 
-Read the table as a guarantee you bought, not effort you wasted. The
-sampler purchased a promise this model did not need and another model
-would. The agreement you see is itself the product of a near-Gaussian
-posterior. Push the model toward a skewed or heavy-tailed posterior, by
-shrinking the data to a few dozen rows, moving to a sparse binomial with
-most outcomes zero, or adding a poorly identified variance component, and
-the Tier 2 standard error would start to drift away from the Tier 1 one.
-The samplers would track the true posterior spread through that drift,
-while the Gaussian approximation would keep reporting the symmetric
-interval its assumption forces on it. That is the moment the price of the
-sampler turns into a reason to pay it.
+Sparse outcomes and weakly identified variance components can produce
+skewed or heavy-tailed posteriors. In those settings, compare the approximation
+with a converged sampler, including tail quantiles and posterior dependence.
 
 Laplace and Pathfinder do not report the same quantity under `logLik()`:
 the Laplace tier gives a log marginal likelihood and Pathfinder a mean log
@@ -509,64 +456,25 @@ and the divergence count.
 glance(f_mala)[c("n_samples", "mean_accept", "n_divergent")]
 ```
 
-An acceptance rate inside the healthy band says the MALA chain mixed well,
-which is the prerequisite for trusting its intervals. `n_divergent` is `NA`
-because the MALA fit records no divergence count.
-Without that check, a Tier 1 fit is only nominally exact: a stuck chain
-reports a posterior it never explored.
+`mean_accept` describes the proposal acceptance rate. Read convergence from
+`diagnostics(f_mala)` and the trace plots. `n_divergent` is `NA` because
+MALA records no Hamiltonian trajectory divergences.
 
 ## Choosing a mode
 
-The tier system gives a default worth following and a small set of rules
-for when to depart from it.
-
-- **Start at `mode = "laplace"`.** The fit is deterministic, carries no
-  Monte Carlo error, and returns in well under a second on the models in
-  this vignette and in a fraction of a second per thousand rows on much
-  larger ones. Use it for the first fit and for model comparison by marginal
-  likelihood, and keep it as the baseline even when you intend to finish
-  with a sampler.
-
-- **Check Laplace before you trust its intervals.** The cheapest check is
-  `mode = "imh_laplace"` on the same model: a high acceptance rate, above
-  roughly 0.5, says the posterior is close to the Laplace Gaussian and the
-  intervals are safe. An acceptance rate below about 0.1 says the posterior
-  is far from Gaussian and the Laplace intervals are biased. The fit
-  earlier accepted at a high rate, which is a clean pass.
-
-- **Move to `mode = "mala"` for exact moments at moderate dimension.** When
-  the posterior is visibly non-Gaussian, when imh_laplace acceptance is
-  low, or when you simply need intervals you can quote without the
-  Gaussian caveat, the gradient sampler is the next step. Budget a few
-  thousand iterations with warmup at a third to a half of them, and watch
-  the acceptance rate settle near 0.574.
-
-- **Use `mode = "pathfinder"` when you want draws cheaply.** It costs more
-  than Laplace and far less than MALA, returns a sample you can feed to
-  downstream code, flags a poor Gaussian fit through its ELBO, and doubles
-  as a warm start for a sampler.
-
-- **Let `mode = "auto"` choose for structured models.** For a latent block
-  or a spatial field, auto routes to the designed path: nested Laplace for
-  latent and most spatial fields, exact Polya-Gamma Gibbs for binomial
-  areal models, and the Laplace path for very large plain models past tens
-  of thousands of rows. Read `selection_reason` to confirm the branch. On a
-  small plain model with no spatial or latent structure auto defaults to the
-  MALA gradient sampler (Tier 1); name `mode = "laplace"` instead when you
-  want the fast deterministic fit.
-
-- **Treat `mode = "optimized"` as a deliberate exception.** Tier 3 is opt-in
-  because its uncertainty is unreliable and its failures are silent. It fits
-  a narrow case: a fast point estimate when you have an independent handle on
-  the uncertainty. Keep it off the default path, and off any interval you
-  intend to report.
-
-The thread through all of it is that the tier is visible and the choice is
-recorded, so you are never reasoning about uncertainty you cannot account
-for. Read `$backend` and `$inference_tier` off any fit to see what ran and
-what its intervals promise, then read `$selection_reason` to see why that
-backend was chosen; when the promise on a fit is not the one your analysis
-needs, move up a tier and pay for the stronger guarantee on purpose.
+- Start with `mode = "auto"` and inspect `summary(fit)$inference`. Use
+  `"structured"` for deterministic integration of supported latent scales.
+  Explicit `"laplace"` is useful when the scales it conditions on are supplied.
+- Use `mode = "exact"` or `"hmc"` for NUTS on supported models. Set run
+  lengths and chain counts in `control`, and assess convergence with
+  [Diagnostics](diagnostics.html).
+- Compare an approximation with a converged sampler under the same likelihood
+  and priors. For nested Laplace, inspect both the inner and outer checks in
+  [Reliability diagnostics](reliability-pareto-k.html).
+- Use `"pathfinder"` for Gaussian draws at an optimized mode. Assess its
+  approximation against other fits of the same target.
+- Choose variational inference explicitly and assess its uncertainty against
+  a converged sampler or repeated simulations.
 
 ## See also
 

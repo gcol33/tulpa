@@ -270,6 +270,10 @@ fit_sp <- tulpa(y ~ elev, data = obs, family = "poisson", spatial = mesh,
 spatial_range(fit_sp)
 ```
 
+The `Inf` in the range's standard-deviation column denotes a divergent
+posterior moment. The finite quantile interval is the available uncertainty
+summary; [Continuous fields with the SPDE](spde.html#fitting) explains it.
+
 `out` carries the coordinate columns the mesh was built from and `elev`.
 `predict()` projects the field to those coordinates and adds the
 fixed effects; with `include_field = FALSE` it leaves the field out.

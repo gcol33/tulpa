@@ -25,10 +25,8 @@ has_ggplot <- requireNamespace("ggplot2", quietly = TRUE)
 ## Installation
 
 ```{r, eval = FALSE}
-# Current release, built for Windows and macOS
-install.packages("tulpa",
-                 repos = c("https://gcol33.r-universe.dev",
-                           "https://cloud.r-project.org"))
+# Released version from CRAN
+install.packages("tulpa")
 
 # Development version from GitHub
 install.packages("pak")
@@ -38,7 +36,10 @@ pak::pak("gcol33/tulpa")
 pak::pak("gcol33/tulpa@v0.8.0")
 ```
 
-`pak` resolves the dependency tree, including `tulpaMesh` (on CRAN, used for SPDE mesh construction). `tulpa` compiles its C++ backend on first install, so a C++17 toolchain is required: Rtools on Windows, Xcode CLI tools on macOS, `r-base-dev` on Linux.
+The installer resolves dependencies, including `tulpaMesh` for spatial mesh
+construction. CRAN binaries include the compiled code. A source installation
+requires a C++17 toolchain; the [installation guide](../index.html#installation)
+covers build tools and optional multithreading.
 
 ```{r load, message = FALSE}
 library(tulpa)
@@ -90,16 +91,11 @@ simulate data with a known truth, fit it with `tulpa()`, pull the estimates
 out, predict, compare specifications, and take a short tour of the latent
 blocks. Each tour stop links to the dedicated vignette that goes deep.
 
-One habit runs through everything below: simulate against a known truth.
-Real data never reveal the values that generated them, so a fit that merely
-looks reasonable proves nothing about whether the method works. Every worked
-example here builds its data from coefficients you can see in the code, then
-asks the fit to find them again. When the recovered intercept, slope, field,
-or trend lands on the value that went in, the call did what it claimed. When
-it does not, the gap is a bug you can catch before the same call meets data
-where no truth is available to check against. The numbers in the printed
-output are there to be compared against the numbers in the simulation, not
-admired on their own.
+The worked examples simulate data from known coefficients, so estimates and
+intervals can be compared with the generating values. Sampling variation and
+prior information both affect recovery in one data set.
+[Simulation-based calibration](sbc.html) assesses an algorithm over
+repeated simulations from its generative model.
 
 ## A first model
 
@@ -420,30 +416,21 @@ tulpaRatio. Both packages add their own likelihood to this engine.
 
 ## Inference modes
 
-Every fit so far ran at `mode = "laplace"`, the Tier-2 Gaussian
-approximation. The same model can be fit at a different tier, and the tier
-matters because it pins down what the credible intervals mean. tulpa sorts
-every backend into one of three tiers, and `inference_mode_info()` prints the
-full map with the guarantee attached to each.
+The examples above use several inference paths. Each fit records its backend
+and tier; `inference_mode_info()` lists the available methods.
 
 ```{r modes, eval = FALSE}
 inference_mode_info()
 ```
 
-Tier 1 (Exact) draws from the posterior, so its intervals are posterior
-uncertainty up to Monte Carlo error that shrinks with more draws. MALA, the
-independence-MH samplers, and the Polya-Gamma Gibbs sampler live here. Tier 2
-(Structured) is accurate conditional on a stated assumption, a Gaussian
-posterior shape for Laplace and Pathfinder, which holds for latent Gaussian
-models with enough data and fails predictably when it does not. Tier 3
-(Optimized) gives a point and a covariance from an optimisation objective with
-no general guarantee on the spread, and tulpa reaches it only when you ask for
-it by name. `mode = "auto"` chooses between Tier 1 and Tier 2 by a recorded
-rule and never silently drops to Tier 3.
+[Inference modes](inference-modes.html) defines the three tiers, automatic
+selection and the diagnostics each method needs. Tier 1 targets the specified
+posterior, Tier 2 uses structural approximations, and Tier 3 includes
+variational optimization. `mode = "auto"` selects between Tier 1 and Tier 2.
 
 Fit the binomial grouped model two ways, once with the deterministic Laplace
-approximation and once with MALA, a gradient sampler that draws from the
-posterior directly.
+approximation and once with the Metropolis-adjusted Langevin algorithm
+(MALA), a gradient-based Markov chain sampler.
 
 ```{r tiers, fit = c("fit_lap", "fit_mala")}
 df_b <- df
@@ -459,12 +446,9 @@ fit_mala <- tulpa(y ~ x + (1 | g), data = df_b, family = "binomial",
 This short MALA run warns that its chain has not converged, at a bulk ESS of
 38 for the slope; `control$n_iter` and `control$warmup` lengthen it.
 
-The two tiers agree on the fixed effects to within their uncertainty, which
-is the expected outcome when the posterior is near-Gaussian: the posterior
-mean is the easy quantity and every method finds it. The Laplace fit is
-deterministic and immediate; the sampler carries Monte Carlo error and stays
-agnostic about the posterior shape, which is the guarantee you pay for when
-the posterior is not Gaussian.
+The table compares the fixed-effect estimates. The short chain illustrates
+the interface; a convergence check is needed before using it to assess
+approximation accuracy.
 
 ```{r tiers-compare}
 data.frame(
@@ -474,7 +458,6 @@ data.frame(
 )
 ```
 
-The agreement here is itself a signal that Laplace was safe for this model.
 Every fit records which backend ran and at which tier, and why `mode =
 "auto"` chose what it did. `print()` names the backend and tier in its first
 line, and `summary()` carries all three in its `inference` part, so you are
@@ -484,22 +467,9 @@ never left guessing which engine produced a number.
 unlist(summary(fit_mala)$inference[c("backend", "inference_tier")])
 ```
 
-The tiers encode an epistemic guarantee that goes beyond the speed
-trade-off. Tier 1 intervals are posterior uncertainty you can quote without
-an asterisk. Tier 2
-intervals are correct conditional on the Gaussian shape, and the cheapest
-check on that condition is `mode = "imh_laplace"`: a high acceptance rate
-says the posterior is close to the Laplace Gaussian and the intervals are
-safe, a low one says it is far and Laplace was biased. The R-callable
-backends, with the tier each belongs to and the situation each suits:
-
-| Mode | Tier | What it does | Reach for it when |
-|---|---|---|---|
-| `"laplace"` | 2 | mode + curvature | a fast, deterministic fit; the default sanity check |
-| `"pathfinder"` | 2 | variational draws along an optimisation path | you want draws but not full MCMC |
-| `"mala"` | 1 | gradient-based Metropolis sampler | exact posterior moments, moderate dimension |
-| `"imh_laplace"` | 1 | Laplace proposal with independence-MH correction | debiasing a Laplace fit at low parameter dimension |
-| `"gibbs"` | 1 | Polya-Gamma sampler (binomial / negbin) | a conjugate-style exact fit for those families |
+For a comparison with an approximation, use a converged sampler under the
+same likelihood and priors. The [IMH section](inference-modes.html#imh_laplace-tier-1)
+describes Laplace-based proposals and what their acceptance rates measure.
 
 The trace plot of a sampler fit is one window onto whether the chain mixed.
 `plot(fit, type = "trace")` draws the post-warmup draws for the leading fixed
@@ -510,21 +480,9 @@ sticking.
 plot(fit_mala, type = "trace")
 ```
 
-The agreement between the tiers here is the typical case for a latent
-Gaussian model with enough data, and it is also the case where the cheap
-method is the right one. The interesting models are the ones where the
-agreement breaks: a few dozen rows, a sparse binomial with most outcomes
-zero, a variance component the data barely identify. There the posterior
-turns skewed or heavy-tailed, the Gaussian approximation symmetrises it, and
-the Tier-2 standard error drifts away from the Tier-1 one. The samplers track
-the true spread through that drift; the Laplace fit keeps reporting the
-symmetric interval its assumption forces. The moment to pay for a sampler is
-the moment that drift would matter to your conclusion.
-
-`inference_mode_info()` lists every backend with its tier. The inference-modes vignette
-fits one model at Laplace, MALA, and Pathfinder side by side, times each, and
-shows exactly where the cost of the exact guarantee turns into a reason to
-pay it.
+[Diagnostics](diagnostics.html) explains Rhat, effective sample size and
+trace plots. [Reliability diagnostics](reliability-pareto-k.html) covers
+the inner approximation and outer integration in nested-Laplace fits.
 
 ## Spatial fields
 
@@ -805,31 +763,16 @@ methods on top.
 
 A few rules of thumb for everyday use:
 
-- **Start at Tier 2.** `mode = "laplace"` is deterministic and returns in
-  well under a second on tens of thousands of rows. Use it for the first
-  look and for model comparison by marginal likelihood. Move to a sampler
-  (`mode = "mala"`) when you need exact posterior moments or the posterior
-  is visibly non-Gaussian, and check first with `mode = "imh_laplace"`,
-  whose acceptance rate is a direct verdict on the Laplace approximation.
-- **`sigma_re` is conditioned, not estimated, on the fixed-`sigma_re`
-  paths.** With a random intercept the fit assumes the value you pass. If
-  you do not have one, fit at a couple of values (say 0.3 and 1.0) and
-  check whether the fixed effects move; if they do, integrate the variance
-  through the nested-Laplace path rather than guessing. Random slopes route
-  there on their own.
-- **Sample size.** A random-effect term needs enough groups to inform its
-  variance: with fewer than about 5 to 8 groups, the group-level estimates
-  are dominated by the prior, and a fixed effect for the grouping is often
-  the honest choice. Spatial fields want dozens to thousands of regions,
-  many of them thin, to earn their machinery.
-- **Watch convergence on the sampler tiers.** `glance()` reports
-  `mean_accept` and the divergence count; an acceptance rate far from
-  0.4 to 0.8, or any divergences, means the chain needs more warmup or a
-  smaller step size (`control$epsilon`). A Tier-1 fit is only nominally
-  exact until the chain has been shown to mix.
-- **Reach for a model package when the likelihood is not built in.**
-  Detection and occupancy models and ratio responses live in the packages
-  built on this engine, and they inherit every tier and accessor shown here.
+- Start with `mode = "auto"` and read the selected backend in `summary()`.
+  [Choosing a mode](inference-modes.html#choosing-a-mode) describes explicit
+  choices and the scale parameters each path estimates or conditions on.
+- Check prior sensitivity when group variances or field hyperparameters are
+  weakly identified. [Priors](priors.html) and
+  [Identifiability](identifiability.html) give worked examples.
+- Check sampler convergence with `diagnostics()` and `check_diagnostics()`.
+  Compare posterior intervals only after the chain has explored its target.
+- Use tulpaObs for detection and occupancy likelihoods, and tulpaRatio for
+  ratio and rate models.
 
 ## Where to go next
 

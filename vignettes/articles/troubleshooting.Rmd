@@ -367,10 +367,11 @@ fit_lap <- tulpa(y ~ x + (1 | g), data = db, family = "binomial",
 diagnostics(fit_lap)
 ```
 
-`mode = "imh_laplace"` reuses the Laplace Gaussian as the proposal of an exact
-Metropolis-Hastings sampler. A high acceptance rate says the Laplace
-approximation was close to the posterior, and the fit then carries a chain
-that `diagnostics()` reads.
+`mode = "imh_laplace"` uses the Laplace mode and precision to construct a
+Student-t proposal. The resulting chain has convergence diagnostics; compare
+its estimates and intervals with the Laplace fit after checking those
+diagnostics. [Inference modes](inference-modes.html#imh_laplace-tier-1)
+describes the correction and how to assess it.
 
 ```{r diag-laplace-fix, fit = TRUE}
 fit_imh <- tulpa(y ~ x + (1 | g), data = db, family = "binomial",

@@ -204,13 +204,13 @@ ggplot(data.frame(tau = og$nodes[, 1], weight = og$weights),
 
 ## Debias
 
-A Tier 2 mode is exact only when its Gaussian assumption holds. A debias step
-corrects the remaining error with exact sampling. `mode = "imh_laplace"` is
-the simplest: it draws proposals from the Laplace Gaussian and accepts or
-rejects them with a Metropolis-Hastings step, so the accepted draws come from
-the exact posterior. Its acceptance rate is a check on the Laplace fit: a rate
-near 1 says the Gaussian was close to the posterior. The data `db` reuse `x`
-and the groups as a binary response.
+A debias step uses a deterministic approximation to propose states, then
+corrects them by sampling against the target density. `mode = "imh_laplace"`
+uses a multivariate Student-t proposal centred at the Laplace mode and scaled
+by its inverse precision. The chain retains its current state on rejection.
+[Inference modes](inference-modes.html#imh_laplace-tier-1) explains the target
+and convergence requirements. The data `db` reuse `x` and the groups as a
+binary response.
 
 ```{r debias, fit = c("db", "fit_imh")}
 db <- data.frame(y = rbinom(n, 1, plogis(-0.3 + x + u[g])), x = x, g = g)
@@ -220,9 +220,8 @@ data.frame(tier = fit_imh$inference_tier,
            accept = round(fit_imh$mean_accept, 2))
 ```
 
-The fit is Tier 1 and accepts about half of its proposals, above the 0.5 that
-[Inference modes](inference-modes.html) reads as a Laplace Gaussian close to
-the posterior.
+The fit reports its tier and acceptance rate. Check its chain diagnostics
+before comparing its intervals with the Laplace approximation.
 
 ## Posterior draws and mixture reads
 

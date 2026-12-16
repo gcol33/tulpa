@@ -185,6 +185,11 @@ spatial_range(fit)
 ```
 
 Both intervals contain the simulated values, a range of 0.3 and an SD of 0.8.
+The range's posterior standard deviation is `Inf`: that moment diverges under
+the model's prior and likelihood tail. Its quantiles remain finite. Use the
+reported interval to describe the range uncertainty; `fit$moment_existence`
+records which moments exist, and `?spatial_range` describes the log-scale
+summaries.
 `diagnostics()`
 scores the outer integration over $(\rho, \sigma)$ with a Pareto-$\hat k$
 from importance sampling against a mixture over the grid cells; here it
