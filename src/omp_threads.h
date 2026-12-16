@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <vector>
 
 #ifdef _OPENMP
@@ -98,12 +99,37 @@ inline int tulpa_omp_team_size_req(int n_requested, int n_work_items) {
 // region in their own frame, which is the OpenMP worker-stack rule.
 // `body` is called by reference and is never copied.
 
+// Exceptions stay inside each worker region until its joining thread can
+// rethrow them. This also covers nested regions entered by an outer worker.
+class TulpaParallelError {
+    std::exception_ptr error_;
+public:
+    template <typename Body>
+    void run(Body&& body) noexcept {
+        try {
+            body();
+        } catch (...) {
+#ifdef _OPENMP
+            #pragma omp critical(tulpa_parallel_error)
+#endif
+            {
+                if (!error_) error_ = std::current_exception();
+            }
+        }
+    }
+    void rethrow() const {
+        if (error_) std::rethrow_exception(error_);
+    }
+};
+
 template <typename Body>
 inline void tulpa_parallel_for(int team, int n, Body&& body) {
 #ifdef _OPENMP
     if (team > 1) {
+        TulpaParallelError error;
         #pragma omp parallel for schedule(static) num_threads(team)
-        for (int i = 0; i < n; i++) body(i);
+        for (int i = 0; i < n; i++) error.run([&] { body(i); });
+        error.rethrow();
         return;
     }
 #else
@@ -146,14 +172,18 @@ inline double tulpa_parallel_sum(int team, int n, Body&& body) {
         double* slot = part.data();
         const long long nn = static_cast<long long>(n);
         const long long tt = static_cast<long long>(team);
+        TulpaParallelError error;
         #pragma omp parallel for schedule(static) num_threads(team)
         for (int t = 0; t < team; t++) {
-            const int lo = static_cast<int>(nn * t / tt);
-            const int hi = static_cast<int>(nn * (t + 1) / tt);
-            double local = 0.0;
-            for (int i = lo; i < hi; i++) local += body(i);
-            slot[t] = local;
+            error.run([&] {
+                const int lo = static_cast<int>(nn * t / tt);
+                const int hi = static_cast<int>(nn * (t + 1) / tt);
+                double local = 0.0;
+                for (int i = lo; i < hi; i++) local += body(i);
+                slot[t] = local;
+            });
         }
+        error.rethrow();
         double acc = 0.0;
         for (int t = 0; t < team; t++) acc += part[t];
         return acc;

@@ -1,6 +1,5 @@
 // hmc_nuts_optimized.cpp
-// Zero-allocation NUTS: in-place leapfrog, build_tree_fast,
-// pre-allocated workspace integration.
+// NUTS with in-place leapfrog and pre-allocated trajectory/merge buffers.
 
 #include <algorithm>
 #include <cmath>
@@ -27,7 +26,7 @@ static inline void ws_eval_gradient(GradientFn fn, NUTSWorkspace& ws,
 }
 
 // =====================================================================
-// Optimized NUTS: zero-allocation infrastructure
+// NUTS workspace operations
 // =====================================================================
 
 // Pointer-based Hamiltonian (avoids std::vector overhead)
@@ -138,8 +137,7 @@ LeapfrogInPlaceResult leapfrog_step_inplace(
   return result;
 }
 
-// Zero-allocation recursive tree builder
-// Uses workspace slot indices instead of vector copies
+// Recursive tree builder with workspace slots for the trajectory states.
 TreeStats build_tree_fast(
     NUTSWorkspace& ws, int input_slot, int direction, int depth,
     double epsilon, const DenseMassMatrix& mass,
@@ -151,7 +149,7 @@ TreeStats build_tree_fast(
   TreeStats stats;
 
   if (depth == 0) {
-    stats.init_vectors(n);  // Pre-allocate U-turn vectors (avoids per-leaf heap allocation)
+    stats.init_vectors(n);  // Endpoint momenta and U-turn sums for this subtree.
     // Base case: single leapfrog step in-place on input_slot
     LeapfrogInPlaceResult lf = leapfrog_step_inplace(
       ws, input_slot, direction * epsilon, mass, data, layout

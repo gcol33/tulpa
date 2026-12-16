@@ -42,6 +42,12 @@ cholmod_sparse* csc_to_cholmod(
     return A;
 }
 
+int csc_lower_diag_slot(const int* Qp, const int* Qi, int j) {
+    for (int e = Qp[j]; e < Qp[j + 1]; e++)
+        if (Qi[e] == j) return e;
+    return -1;
+}
+
 // Factorize Qk, retrying once with a tiny diagonal ridge if the bare precision
 // is numerically singular (the field's constant direction can leave Qk singular;
 // the sum-to-zero constraint projects that direction out, so the ridge's effect
@@ -59,20 +65,19 @@ bool factorize_cell(
     M_cholmod_free_sparse(&A, &solver.common());
     if (ok) return true;
 
-    // Ridge fallback: bump the CSC diagonal (first slot of each lower-tri
-    // column, where Qi[Qp[j]] == j) by a relative jitter, then re-factorize. A
-    // structurally empty column has no slot to read or bump; on the lower
-    // triangle of a factorizable precision there is none, so this leaves the
-    // mean over the columns that carry one.
+    // Bump stored diagonal entries by a relative jitter. An empty column or
+    // one without a diagonal contributes no entry to the scale or the ridge.
     double diag_mean = 0.0;
-    int n_diag = 0;
-    for (int j = 0; j < n_x; j++)
-        if (Qp[j] < nnz) { diag_mean += Qx[Qp[j]]; n_diag++; }
+    std::vector<int> diag_slots;
+    for (int j = 0; j < n_x; j++) {
+        const int e = csc_lower_diag_slot(Qp, Qi, j);
+        if (e >= 0) { diag_mean += Qx[e]; diag_slots.push_back(e); }
+    }
+    const int n_diag = static_cast<int>(diag_slots.size());
     diag_mean = (n_diag > 0) ? diag_mean / n_diag : 0.0;
     const double jit = 1e-8 * (std::abs(diag_mean) + 1e-8);
     std::vector<double> Qx_r(Qx, Qx + nnz);
-    for (int j = 0; j < n_x; j++)
-        if (Qp[j] < nnz) Qx_r[Qp[j]] += jit;
+    for (int e : diag_slots) Qx_r[e] += jit;
 
     solver.reset();
     cholmod_sparse* A2 = csc_to_cholmod(Qp, Qi, Qx_r.data(), n_x, nnz,
@@ -86,9 +91,8 @@ bool factorize_cell(
 
 // Diagonal entry H_jj of a lower-triangle CSC, NaN where column j stores none.
 double csc_lower_diag(const int* Qp, const int* Qi, const double* Qx, int j) {
-    for (int e = Qp[j]; e < Qp[j + 1]; e++)
-        if (Qi[e] == j) return Qx[e];
-    return std::numeric_limits<double>::quiet_NaN();
+    const int e = csc_lower_diag_slot(Qp, Qi, j);
+    return e >= 0 ? Qx[e] : std::numeric_limits<double>::quiet_NaN();
 }
 
 // Anchor `constr` on the constraint rows and factorize the anchored
@@ -123,7 +127,7 @@ bool fold_cell_constraint(
     const CellConstraintRows& cons, InvBlockConstraint& constr,
     const char** why
 ) {
-    static const char* unused = "";
+    const char* unused = "";
     const char** w = why ? why : &unused;
     // The soft rows lead, with D^{-1} on their block of the capacitance and
     // zero (the hard limit) on the rest.
@@ -635,21 +639,25 @@ Rcpp::List cpp_joint_inner_vcov_blocks(
     std::vector<std::vector<double>> results(compact ? 0 : n_grid);
     std::vector<tulpa::InnerVcovStrip> strips(compact ? n_grid : 0);
     std::vector<char> ok(n_grid, 0);
+    TulpaParallelError error;
 
 #ifdef _OPENMP
     #pragma omp parallel for schedule(dynamic, 1) num_threads(nthr)
 #endif
     for (int k = 0; k < n_grid; k++) {
         if (!in.has_cell[k]) continue;
-        bool good = compact ? tulpa::extract_inner_vcov_strip_cell(
-            in.Qp[k].data(), in.Qi[k].data(), in.Qx[k].data(), n_x, in.nnz(k),
-            in.idx0, n_dense, in.cons[k], field_marginal,
-            *pool[omp_tid()], strips[k]) : tulpa::extract_inner_vcov_block_cell(
-            in.Qp[k].data(), in.Qi[k].data(), in.Qx[k].data(), n_x, in.nnz(k),
-            in.idx0, n_dense, in.cons[k], field_marginal,
-            *pool[omp_tid()], results[k]);
-        ok[k] = good ? 1 : 0;
+        error.run([&] {
+            bool good = compact ? tulpa::extract_inner_vcov_strip_cell(
+                in.Qp[k].data(), in.Qi[k].data(), in.Qx[k].data(), n_x, in.nnz(k),
+                in.idx0, n_dense, in.cons[k], field_marginal,
+                *pool[omp_tid()], strips[k]) : tulpa::extract_inner_vcov_block_cell(
+                in.Qp[k].data(), in.Qi[k].data(), in.Qx[k].data(), n_x, in.nnz(k),
+                in.idx0, n_dense, in.cons[k], field_marginal,
+                *pool[omp_tid()], results[k]);
+            ok[k] = good ? 1 : 0;
+        });
     }
+    error.rethrow();
 
     // POD -> Rcpp (single-threaded).
     Rcpp::List out(n_grid);
@@ -725,34 +733,38 @@ Rcpp::NumericMatrix cpp_loading_marginal_var(
     auto pool = solver_pool(nthr);
     std::vector<double> out(static_cast<std::size_t>(n_grid) * m,
                             NA_REAL);
+    TulpaParallelError error;
 
 #ifdef _OPENMP
     #pragma omp parallel for schedule(dynamic, 1) num_threads(nthr)
 #endif
     for (int k = 0; k < n_grid; k++) {
         if (!in.has_cell[k]) continue;
-        tulpa::SparseCholeskySolver& solver = *pool[omp_tid()];
-        tulpa::InvBlockConstraint constr;
-        if (!tulpa::fold_cell_constraint(
-                solver, in.Qp[k].data(), in.Qi[k].data(), in.Qx[k].data(),
-                n_x, in.nnz(k), in.cons[k], constr)) continue;
-        const tulpa::SparseCholeskySolver::SelectedInverse si =
-            solver.selected_inversion_full();
-        if (si.n != n_x) continue;
-        std::vector<double> wk(n_e);
-        for (int e = 0; e < n_e; e++)
-            wk[e] = W[static_cast<std::size_t>(e) * n_grid + k];
-        for (int j = 0; j < m; j++) {
-            double q = 0.0;
-            for (int a = ptr[j]; a < ptr[j + 1]; a++)
-                for (int b = ptr[j]; b < ptr[j + 1]; b++)
-                    q += wk[a] * wk[b] * si.at(idx0[a], idx0[b]);
-            q -= constr.quad_correction(idx0.data(), wk.data(),
-                                        static_cast<std::size_t>(ptr[j]),
-                                        static_cast<std::size_t>(ptr[j + 1]));
-            out[static_cast<std::size_t>(j) * n_grid + k] = q;
-        }
+        error.run([&] {
+            tulpa::SparseCholeskySolver& solver = *pool[omp_tid()];
+            tulpa::InvBlockConstraint constr;
+            if (!tulpa::fold_cell_constraint(
+                    solver, in.Qp[k].data(), in.Qi[k].data(), in.Qx[k].data(),
+                    n_x, in.nnz(k), in.cons[k], constr)) return;
+            const tulpa::SparseCholeskySolver::SelectedInverse si =
+                solver.selected_inversion_full();
+            if (si.n != n_x) return;
+            std::vector<double> wk(n_e);
+            for (int e = 0; e < n_e; e++)
+                wk[e] = W[static_cast<std::size_t>(e) * n_grid + k];
+            for (int j = 0; j < m; j++) {
+                double q = 0.0;
+                for (int a = ptr[j]; a < ptr[j + 1]; a++)
+                    for (int b = ptr[j]; b < ptr[j + 1]; b++)
+                        q += wk[a] * wk[b] * si.at(idx0[a], idx0[b]);
+                q -= constr.quad_correction(idx0.data(), wk.data(),
+                                            static_cast<std::size_t>(ptr[j]),
+                                            static_cast<std::size_t>(ptr[j + 1]));
+                out[static_cast<std::size_t>(j) * n_grid + k] = q;
+            }
+        });
     }
+    error.rethrow();
 
     Rcpp::NumericMatrix res(n_grid, m);
     std::copy(out.begin(), out.end(), res.begin());
@@ -801,17 +813,22 @@ Rcpp::List cpp_joint_inner_vcov_mixture(
     if (weights.size() != (R_xlen_t)n_grid)
         tulpa::stop("weights has length %d, the grid has %d cells.",
                    {(int)weights.size(), n_grid});
-    double w_sum = 0.0;
+    double w_max = 0.0;
     for (int k = 0; k < n_grid; k++) {
         const double wk = weights[k];
         if (!std::isfinite(wk) || wk < 0.0)
             tulpa::stop("weights[%d] is not a finite non-negative number.", {k + 1});
-        w_sum += wk;
+        w_max = std::max(w_max, wk);
     }
-    if (!(w_sum > 0.0))
+    if (!(w_max > 0.0))
         tulpa::stop("weights carry no mass.");
     std::vector<double> w(n_grid);
-    for (int k = 0; k < n_grid; k++) w[k] = weights[k] / w_sum;
+    double w_sum = 0.0;
+    for (int k = 0; k < n_grid; k++) {
+        w[k] = weights[k] / w_max;
+        w_sum += w[k];
+    }
+    for (double& wk : w) wk /= w_sum;
 
     std::vector<int> cells;
     for (int k = 0; k < n_grid; k++) if (w[k] > 0.0) cells.push_back(k);
@@ -844,6 +861,7 @@ Rcpp::List cpp_joint_inner_vcov_mixture(
     std::vector<char> slot_ok(nthr, 0);
     for (int start = 0; start < m; start += nthr) {
         const int nb = std::min(nthr, m - start);
+        TulpaParallelError error;
 #ifdef _OPENMP
         #pragma omp parallel for schedule(dynamic, 1) num_threads(nthr)
 #endif
@@ -851,11 +869,14 @@ Rcpp::List cpp_joint_inner_vcov_mixture(
             const int k = cells[start + j];
             slot_ok[j] = 0;
             if (!in.has_cell[k]) continue;
-            slot_ok[j] = tulpa::extract_inner_vcov_strip_cell(
-                in.Qp[k].data(), in.Qi[k].data(), in.Qx[k].data(), n_x,
-                in.nnz(k), in.idx0, n_dense, in.cons[k], field_marginal,
-                *pool[omp_tid()], slot[j]) ? 1 : 0;
+            error.run([&] {
+                slot_ok[j] = tulpa::extract_inner_vcov_strip_cell(
+                    in.Qp[k].data(), in.Qi[k].data(), in.Qx[k].data(), n_x,
+                    in.nnz(k), in.idx0, n_dense, in.cons[k], field_marginal,
+                    *pool[omp_tid()], slot[j]) ? 1 : 0;
+            });
         }
+        error.rethrow();
         for (int j = 0; j < nb; j++) {
             if (!slot_ok[j]) continue;
             const int k = cells[start + j];

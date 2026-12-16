@@ -4,9 +4,11 @@
 
 #include "pg_rng.h"
 #include "elementwise_map.h"
+#include "tulpa_stop.h"
 #include <Rcpp.h>
 #include <cmath>
 #include <algorithm>
+#include <limits>
 
 using namespace Rcpp;
 
@@ -22,6 +24,15 @@ const double HALF_PI_SQ = 0.5 * PI_SQ;
 // ---------------------------------------------------------------------
 // Shared sub-computations
 // ---------------------------------------------------------------------
+
+static inline int pg_integer_shape(double b) {
+  if (!std::isfinite(b) || b < 0.0)
+    tulpa::stop("Polya-Gamma shape must be finite and nonnegative");
+  const double integer = std::floor(b);
+  if (integer > static_cast<double>(std::numeric_limits<int>::max()))
+    tulpa::stop("Polya-Gamma integer shape exceeds the integer index range");
+  return static_cast<int>(integer);
+}
 
 // Convex-tilting constant f(z) = pi^2/8 + z^2/2 for the J*(1,z) sampler.
 static inline double jacobi_fz(double z) {
@@ -146,11 +157,14 @@ static inline double sample_jacobi_tilted(double z) {
 // Sample from PG(1, z) by the exact Devroye method.
 // PG(1, z) = (1/4) * J*(1, z / 2).
 double rpg1(double z) {
+  if (std::isnan(z)) tulpa::stop("Polya-Gamma tilt must not be NaN");
+  if (std::isinf(z)) return 0.0;
   return 0.25 * sample_jacobi_tilted(z);
 }
 
 // The sum of b independent unit draws has the exact integer-shape law.
 double rpg_int(int b, double z) {
+  pg_integer_shape(b);
   double sum = 0.0;
   for (int i = 0; i < b; i++) {
     sum += rpg1(z);
@@ -171,12 +185,13 @@ double rpg_int(int b, double z) {
 static const int RPG_GAMMA_TRUNC = 200;
 
 double rpg_real(double b, double z) {
-  if (!(b > 0.0)) return 0.0;
-  double bi = std::floor(b);
+  const int bi = pg_integer_shape(b);
+  if (std::isnan(z)) tulpa::stop("Polya-Gamma tilt must not be NaN");
+  if (std::isinf(z)) return 0.0;
   double bf = b - bi;
   double sum = 0.0;
-  if (bi >= 1.0) sum += rpg_int(static_cast<int>(bi), z);
-  if (bf > 1e-12) {
+  if (bi >= 1) sum += rpg_int(bi, z);
+  if (bf > 0.0) {
     double az = std::abs(z);
     double a2 = az * az / (4.0 * PI_SQ);
     double series = 0.0;

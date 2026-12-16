@@ -2,12 +2,14 @@
 // Fragment of hmc_sampler.h. Self-contained: defines symbols inside
 // namespace tulpa_hmc.
 // LeapfrogResult variants, TreeStats, U-turn criterion helpers,
-// NUTSWorkspace (zero-allocation tree-building buffer pool).
+// NUTSWorkspace (trajectory and merge buffer pool).
 #ifndef TULPA_HMC_SAMPLER_NUTS_INFRA_H
 #define TULPA_HMC_SAMPLER_NUTS_INFRA_H
 
 #include <cmath>
 #include <cstring>
+#include <limits>
+#include <stdexcept>
 #include <vector>
 
 #include "hmc_sampler_decls.h"  // GradientFn
@@ -78,7 +80,7 @@ struct LeapfrogResultWithGrad {
 };
 
 // =====================================================================
-// Optimized NUTS infrastructure (zero-allocation tree building)
+// NUTS trajectory and subtree infrastructure
 // =====================================================================
 
 // Result from in-place leapfrog (no vectors allocated)
@@ -108,7 +110,7 @@ struct TreeStats {
   std::vector<double> p_beg;        // Raw momentum at trajectory beginning
   std::vector<double> p_end;        // Raw momentum at trajectory end
 
-  // Pre-allocate all U-turn vectors to avoid heap allocation at every leaf node
+  // Allocate this subtree's U-turn vectors.
   void init_vectors(int n) {
     rho.resize(n);
     p_sharp_beg.resize(n);
@@ -154,12 +156,12 @@ inline bool compute_criterion_fused(const double* p_sharp_minus, const double* p
   return (dot_fwd > 0.0) && (dot_bwd > 0.0);
 }
 
-// Pre-allocated buffer pool for NUTS tree building
-// Eliminates all heap allocations in the build_tree hot path
+// Pre-allocated trajectory and merge buffers for NUTS tree building.
+// TreeStats owns the endpoint vectors of each recursive subtree.
 struct NUTSWorkspace {
   int n;                    // n_params
   int max_depth;
-  int stride;               // 3 * n (q + p + grad per slot)
+  std::size_t stride;       // 3 * n (q + p + grad per slot)
   int total_slots;
 
   // Resolved gradient function pointer (set once, avoids per-call dispatch)
@@ -228,11 +230,17 @@ struct NUTSWorkspace {
   static constexpr int TREE_START_SLOT = 2;
 
   void init(int np, int max_d) {
+    if (np < 0)
+      throw std::invalid_argument("NUTS parameter count must be nonnegative");
+    if (max_d < 1 || max_d >= std::numeric_limits<int>::digits)
+      throw std::invalid_argument("NUTS tree depth exceeds the slot index range");
     n = np;
     max_depth = max_d;
-    stride = 3 * np;
+    stride = std::size_t{3} * static_cast<std::size_t>(np);
     // Max slots: 2 persistent + 2^max_depth for tree (generous upper bound)
     total_slots = 2 + (1 << max_d);
+    if (stride > pool.max_size() / static_cast<std::size_t>(total_slots))
+      throw std::length_error("NUTS trajectory buffer exceeds the vector size limit");
     pool.resize(static_cast<size_t>(total_slots) * stride);
     log_probs.resize(total_slots);
     params_buf.resize(np);
@@ -272,14 +280,17 @@ struct NUTSWorkspace {
   }
 
   // Access helpers (raw pointers into contiguous pool)
-  double* q_at(int slot) { return &pool[slot * stride]; }
-  double* p_at(int slot) { return &pool[slot * stride + n]; }
-  double* grad_at(int slot) { return &pool[slot * stride + 2 * n]; }
+  std::size_t node_offset(int slot) const {
+    return static_cast<std::size_t>(slot) * stride;
+  }
+  double* q_at(int slot) { return pool.data() + node_offset(slot); }
+  double* p_at(int slot) { return q_at(slot) + n; }
+  double* grad_at(int slot) { return p_at(slot) + n; }
   double& logp_at(int slot) { return log_probs[slot]; }
 
   // Copy full node (q + p + grad + log_prob) between slots
   void copy_node(int dst, int src) {
-    std::memcpy(&pool[dst * stride], &pool[src * stride],
+    std::memcpy(q_at(dst), q_at(src),
                 stride * sizeof(double));
     log_probs[dst] = log_probs[src];
   }
