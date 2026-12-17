@@ -38,7 +38,7 @@ test_that("nested_laplace without a latent block errors", {
   d <- sim_ar1_pois(105, 40L)
   err <- expect_error(
     tulpa(y ~ x, d, family = "poisson", mode = "nested_laplace"))
-  expect_match(conditionMessage(err), "at least one .latent")
+  expect_match(conditionMessage(err), "at least one latent block")
 })
 
 test_that("inference_mode_info() lists nested_laplace_joint as a tulpa(mode =) backend (#786, #1092)", {
@@ -179,7 +179,7 @@ test_that("more than one random-intercept term alongside a block each become the
   fit <- tulpa(y ~ (1 | g) + (1 | g2) + latent(blk), d, family = "poisson",
                mode = "auto", sigma_re = 0.4)
   expect_equal(fit$backend, "nested_laplace")
-  expect_equal(fit$re_block_index, c(2L, 3L))
+  expect_equal(fit$re_block_index, list(2L, 3L))
 
   direct <- tulpa_nested_laplace(
     y = d$y, n_trials = rep(1L, n), X = model.matrix(y ~ 1, d),
@@ -231,4 +231,39 @@ test_that("tulpa(latent(...)) recovers beta across seeds", {
   # mean at n = 60), so it carries a wider recovery band by construction.
   expect_lt(abs(stats::median(bhat[, "b1"]) - b1_true), 0.15)
   expect_lt(abs(stats::median(bhat[, "b0"]) - b0_true), 0.30)
+})
+
+
+test_that("random effects alone fit on both nested doors, with one record", {
+  skip_on_cran()
+  set.seed(3)
+  G <- 25L; n <- 300L
+  g <- sample(G, n, TRUE); x <- stats::rnorm(n)
+  b0 <- stats::rnorm(G, 0, 0.7); b1 <- stats::rnorm(G, 0, 0.4)
+  d <- data.frame(y = stats::rpois(n, exp(0.3 + 0.5 * x + b0[g] + b1[g] * x)),
+                  x = x, g = factor(g))
+  for (f in list(y ~ x + (1 | g), y ~ x + (1 + x | g), y ~ x + (1 + x || g))) {
+    reg <- suppressWarnings(tulpa(f, data = d, family = "poisson",
+                                  mode = "nested_laplace"))
+    jnt <- suppressWarnings(tulpa(f, data = d, family = "poisson",
+                                  mode = "nested_laplace_joint"))
+    info <- deparse(f)
+    expect_equal(reg$backend, "nested_laplace", info = info)
+    expect_equal(coef(reg), coef(jnt), tolerance = 1e-8, info = info)
+    expect_equal(as.numeric(logLik(reg)), as.numeric(logLik(jnt)),
+                 tolerance = 1e-8, info = info)
+    expect_equal(VarCorr(reg)$coef, VarCorr(jnt)$coef, tolerance = 1e-8,
+                 info = info)
+    r_reg <- ranef(reg); r_jnt <- ranef(jnt)
+    expect_equal(r_reg$term, r_jnt$term, info = info)
+    expect_equal(r_reg[c("estimate", "sd")], r_jnt[c("estimate", "sd")],
+                 tolerance = 1e-8, info = info)
+    expect_gt(cor(r_reg$estimate[grepl("^g\\[", r_reg$term)], b0), 0.8)
+    if (!identical(f, y ~ x + (1 | g))) {
+      expect_gt(cor(r_reg$estimate[grepl("^g\\.x\\[", r_reg$term)], b1), 0.5)
+    }
+  }
+  expect_error(tulpa(y ~ x, data = d, family = "poisson",
+                     mode = "nested_laplace"),
+               "needs at least one latent block")
 })

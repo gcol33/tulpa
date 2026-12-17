@@ -422,8 +422,10 @@ rather than conditioning on \code{sigma_re}; tune it via
 \code{re_prior$prior_sigma_scale} and a mean-zero \code{beta_prior}.
 \item \strong{Latent prior blocks} (\code{latent(tgmrf(...))}) route to the nested-Laplace
 path (Tier 2), which integrates over the block hyperparameters. \code{mode = "auto"} and \code{"structured"} select it automatically when latent blocks are
-present; \code{mode = "nested_laplace"} forces it. Several random-intercept
-\code{(1 | g)} terms may accompany the blocks; the one-term restriction belongs
+present; \code{mode = "nested_laplace"} forces it. Random-effect terms are
+latent blocks there too, with or without other blocks: \code{(1 | g)} an iid
+block, \code{(1 + x | g)} one block whose covariance is integrated, and
+\code{(1 + x || g)} one iid block per coefficient. The one-term restriction belongs
 to the Polya-Gamma spatial Gibbs sampler (\code{mode = "gibbs"}), which updates
 one RE block alongside the field. Joint multi-arm nested models cannot be
 expressed by a single-response formula -- call

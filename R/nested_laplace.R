@@ -1902,31 +1902,19 @@ tulpa_normalise_weights_safe <- function(lm, what = "grids / data",
 .nl_re_field_load <- function(blocks, offsets, n_x, theta_grid) {
   if (!is.list(blocks) || !is.null(blocks$type) ||
       length(offsets) != length(blocks) + 1L || is.null(n_x)) return(NULL)
+  # The random effects in the order the fit's random-effect layout names them,
+  # read through the same map as the one-arm joint door. An iid block tagged
+  # as a field (the short-term component of a multi-scale temporal field) is
+  # that field's, not a random effect.
+  re <- .re_terms_from_blocks(blocks)
+  if (is.null(re)) return(NULL)
+  starts <- as.integer(offsets[seq_along(blocks)])
+  map <- .joint_arm_re_map(list(arm_layout = list(block_start = starts)),
+                           blocks, re$index, re$terms)
+  if (is.null(map) || !length(map$cols) || any(map$cols > n_x)) return(NULL)
   tg <- if (!is.null(theta_grid)) as.matrix(theta_grid)
-  cols <- integer(0)
-  sig <- list()
-  # An iid block tagged as a field (the short-term component of a multi-scale
-  # temporal field) is that field's, not a random effect.
-  roles <- .nl_block_roles(blocks)
-  for (b in seq_along(blocks)) {
-    if (!identical(tolower(blocks[[b]]$type %||% ""), "iid") ||
-        roles[b] != "other") next
-    cb <- .nl_block_cols(offsets, n_x, b, length(blocks))
-    if (is.null(cb)) return(NULL)
-    nm <- .axis_label(b, "sigma")
-    s_fixed <- as.numeric(blocks[[b]]$sigma_grid)[1L]
-    cols <- c(cols, cb)
-    sig[[length(sig) + 1L]] <- list(n = length(cb), nm = nm, fixed = s_fixed)
-  }
-  if (!length(cols)) return(NULL)
-  list(type = "iid", n_units = length(cols), cols = list(cols),
-       weights = function(k) {
-         list(unlist(lapply(sig, function(s) {
-           v <- if (!is.null(tg) && s$nm %in% colnames(tg)) tg[k, s$nm]
-                else s$fixed
-           rep(v, s$n)
-         })))
-       })
+  list(type = "iid", n_units = length(map$cols), cols = list(map$cols),
+       weights = function(k) list(.joint_arm_re_scale(map, tg, k)))
 }
 
 # The coordinates of every block of `type` -- a `latent()` block (a tgmrf()

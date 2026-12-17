@@ -33,7 +33,7 @@ make_smooth_re <- function(seed, G = 15L, npg = 25L, sd_true = 0.9) {
 # The integrated SD's axis on the outer grid: the driver labels block b's sigma
 # axis `b<b>.sigma`, and `re_block_index` says which block the term became.
 re_sigma_ci <- function(fit, term = 1L) {
-  b <- fit$re_block_index[term]
+  b <- fit$re_block_index[[term]]
   j <- which(fit$theta_names == sprintf("b%d.sigma", b))
   if (length(j) != 1L) return(c(NA_real_, NA_real_))
   c(fit$theta_ci_lo[j], fit$theta_ci_hi[j])
@@ -51,7 +51,7 @@ test_that("a random intercept beside a smoother has its SD integrated", {
   expect_equal(fit$backend, "nested_laplace")
   # The term became a block, and it is the LAST one (which is what makes its
   # latent segment addressable without any other block's width).
-  expect_equal(fit$re_block_index, 2L)
+  expect_equal(fit$re_block_index, list(2L))
   expect_false(isTRUE(fit$re_block_conditioned))
 
   vc <- VarCorr(fit)
@@ -103,7 +103,7 @@ test_that("several random-intercept terms each become their own block", {
   fit <- suppressWarnings(
     tulpa(y ~ s(x, k = 15) + (1 | site) + (1 | rep), data = d2,
           family = "poisson"))
-  expect_equal(fit$re_block_index, c(2L, 3L))
+  expect_equal(fit$re_block_index, list(2L, 3L))
   vc <- VarCorr(fit)
   expect_equal(nrow(vc), 2L)
   expect_true(all(vc$source == "estimated"))
@@ -118,15 +118,24 @@ test_that("several random-intercept terms each become their own block", {
 })
 
 
-test_that("a random slope beside a smoother refuses, naming why", {
+test_that("a random slope beside a smoother has its covariance integrated", {
   skip_on_cran()
   sim <- make_smooth_re(4L)
-  # An iid block has no `Z` design, so a slope has no iid form. The refusal names
-  # that and points at the backends that do fit a slope covariance.
-  expect_error(
-    suppressWarnings(tulpa(y ~ s(x, k = 15) + (1 + x | site), data = sim$d,
-                           family = "poisson")),
-    "random-slope term has no iid form")
+  slope <- stats::rnorm(sim$G, 0, 0.3)
+  d <- sim$d
+  site <- as.integer(d$site)
+  d$y <- stats::rpois(nrow(d), exp(sin(d$x) + sim$b[site] + slope[site] * d$x))
+  fit <- suppressWarnings(tulpa(y ~ s(x, k = 15) + (1 + x | site), data = d,
+                                family = "poisson"))
+  expect_equal(fit$backend, "nested_laplace")
+  expect_equal(fit$re_block_index, list(2L))
+  vc <- VarCorr(fit)
+  expect_equal(nrow(vc), 2L)
+  expect_true(all(vc$source == "estimated"))
+  r <- ranef(fit)
+  expect_equal(nrow(r), 2L * sim$G)
+  expect_true(all(is.finite(r$sd)))
+  expect_gt(cor(r$estimate[grepl("^site\\[", r$term)], sim$b), 0.8)
 })
 
 

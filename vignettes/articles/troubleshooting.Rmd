@@ -283,23 +283,23 @@ fit <- tulpa(y ~ x + (1 | site) + spatial(region), data = ds,
 coef(fit)
 ```
 
-### Nested Laplace on a model with no latent field
+### Nested Laplace on a model with no latent block
 
-`mode = "nested_laplace"` integrates the hyperparameters of a spatial,
-temporal, smooth or custom field. A model with only a random intercept has
-none of these, and the message names the modes that fit it.
+`mode = "nested_laplace"` integrates the hyperparameters of latent blocks:
+spatial, temporal, smooth or custom fields, and random-effect terms, whose
+standard deviations and correlations become outer axes. A model with fixed
+effects only has none of these, and the message names the modes that fit it.
 
 ```{r nl-none, error = TRUE, fit = TRUE}
-tulpa(y ~ x + (1 | g), data = db, family = "binomial",
-      mode = "nested_laplace")
+tulpa(y ~ x, data = db, family = "binomial", mode = "nested_laplace")
 ```
 
-`mode = "structured"` stays in Tier 2 and integrates the random-effect
-standard deviation.
+A random-effect term is a latent block, so the same call with `(1 | g)`
+fits on the nested door.
 
 ```{r nl-none-fix, fit = TRUE}
 fit <- tulpa(y ~ x + (1 | g), data = db, family = "binomial",
-             mode = "structured")
+             mode = "nested_laplace")
 c(backend = fit$backend, tier = fit$inference_tier)
 ```
 

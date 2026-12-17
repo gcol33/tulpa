@@ -91,7 +91,7 @@
         "`sigma_re` out."), m, rt$group_var), call. = FALSE)
     }
     if (scalar) {
-      blk <- list(type = "iid", obs_idx = idx, n_units = ng)
+      blk <- list(type = "iid", obs_idx = idx, n_units = ng, re_term = m)
       if (!is.null(sigma_re)) blk$sigma_grid <- sigma_re[m]
       return(list(blk))
     }
@@ -99,11 +99,11 @@
     cols <- lapply(seq_len(ncol(Z)), function(j) as.numeric(Z[, j]))
     if (isTRUE(rt$correlated) && length(cols) > 1L) {
       return(list(list(type = "miid", obs_idx = idx, n_groups = ng,
-                       n_fields = length(cols),
+                       n_fields = length(cols), re_term = m,
                        field_weight = lapply(cols, function(w) list(w)))))
     }
     lapply(seq_along(cols), function(j) {
-      blk <- list(type = "iid", obs_idx = idx, n_units = ng)
+      blk <- list(type = "iid", obs_idx = idx, n_units = ng, re_term = m)
       if (!(isTRUE(rt$has_intercept) && j == 1L)) {
         blk$svc_weight <- list(cols[[j]])
       }
@@ -300,6 +300,37 @@
   blk$phi_basis <- NULL
   blk$lambda_eig <- NULL
   blk
+}
+
+# The random-effect terms a block list carries, as `.joint_arm_re_map()` reads
+# them: `index`, the blocks of each term, and `terms`, each term's group and
+# coefficient counts. A block from `.re_terms_to_nl_blocks()` names its term
+# (`re_term`); an untagged `iid` block that plays no field's role is a scalar
+# term of its own. Terms are ordered by their first block.
+#' @keywords internal
+.re_terms_from_blocks <- function(blocks) {
+  if (!is.list(blocks) || !is.null(blocks$type) || !length(blocks)) return(NULL)
+  roles <- .nl_block_roles(blocks)
+  key <- vapply(seq_along(blocks), function(b) {
+    blk <- blocks[[b]]
+    if (!is.null(blk$re_term)) return(paste0("t", blk$re_term))
+    if (identical(tolower(blk$type %||% ""), "iid") && roles[b] == "other") {
+      return(paste0("b", b))
+    }
+    NA_character_
+  }, character(1))
+  keys <- unique(key[!is.na(key)])
+  if (!length(keys)) return(NULL)
+  index <- lapply(keys, function(k) which(key == k))
+  terms <- lapply(index, function(bi) {
+    b1 <- blocks[[bi[1L]]]
+    if (identical(tolower(b1$type %||% ""), "miid")) {
+      list(n_groups = as.integer(b1$n_groups), n_coefs = as.integer(b1$n_fields))
+    } else {
+      list(n_groups = as.integer(b1$n_units), n_coefs = length(bi))
+    }
+  })
+  list(index = index, terms = terms)
 }
 
 # Where each random effect of a one-arm joint fit sits in its latent vector, in

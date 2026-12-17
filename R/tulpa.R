@@ -1059,59 +1059,35 @@
                              hyperprior, control, weights = weights,
                              phi2 = phi2, zi_prior_sd = zi_prior_sd))
     }
-    if (length(all_blocks) == 0L) {
-      # An `iid` block for a `(1 | g)` term rides the multi-block driver only,
-      # so random effects alone are not a nested-Laplace model; the scale they
-      # carry is integrated by the RE-covariance integrator instead.
-      has_re <- length(bundle$re_terms %||% list()) > 0L
-      stop("Backend 'nested_laplace' needs at least one `latent(...)` block, ",
-           "s(...) smoother, spatial(col) field, or temporal field. ",
-           if (has_re) paste0(
-             "To integrate the random-effect scale of this model use ",
-             "mode = 'structured' (or 'auto'), which fits it with the ",
-             "RE-covariance integrator; mode = 'laplace' conditions on ",
-             "`sigma_re` instead.")
-           else "For a fixed-effect model use mode = 'laplace' or 'auto'.",
-           call. = FALSE)
-    }
-    # Each random-effect term becomes an `iid` latent block, so its SD is
-    # integrated on the outer grid alongside the other blocks' hyperparameters
-    # rather than conditioned at a scalar. The driver's native
-    # re_idx / n_re_groups / sigma_re channel conditions, which on a formula whose
-    # other structure IS integrated made the RE the one variance component the fit
-    # never estimated -- and at the default sigma_re = 1, a number the data never
-    # produced. It is left unused here.
+    # Each random-effect term becomes latent blocks of its own shape, as on the
+    # joint door (`.re_terms_to_nl_blocks()`): `(1 | g)` an `iid` block, a
+    # correlated slope term one `miid` block, an uncorrelated one an `iid` block
+    # per coefficient. Every scale is an outer axis, integrated alongside the
+    # other blocks' hyperparameters. The driver's native re_idx / n_re_groups /
+    # sigma_re channel would condition instead, and is left unused.
     #
-    # `sigma_re` supplied explicitly still conditions, as a one-point sigma_grid:
-    # the iid registry entry documents that a length-1 grid fixes the field at
-    # that SD, so conditioning is the degenerate case of the same path rather
-    # than a second one.
+    # `sigma_re` supplied explicitly still conditions a `(1 | g)` term, as a
+    # one-point sigma_grid: the iid registry entry documents that a length-1
+    # grid fixes the field at that SD, so conditioning is the degenerate case of
+    # the same path rather than a second one.
     #
-    # The RE blocks go LAST, which is what lets ranef() find them: their
-    # coefficients are then the tail of the latent vector, so the accessor slices
-    # the last sum(n_groups) columns without needing any other block's width. Any
-    # other position would mean re-deriving every preceding block's latent size
-    # here, a second source of truth for something the driver already knows.
-    re <- bundle$re_terms %||% list()
-    re_blocks <- list()
+    # The RE blocks go last, and `.re_block_index()` records which blocks each
+    # term became; VarCorr() and ranef() read them through that record.
+    # One `sigma_re` value per term is the front door's contract, recycled by
+    # the converter because the nested backend is exempt from tulpa()'s own
+    # recycling (it does not condition by default).
+    re_by_term <- .re_terms_to_nl_blocks(bundle$re_terms %||% list(),
+                                         bundle$n_obs, sigma_re)
+    re_blocks <- unlist(re_by_term, recursive = FALSE)
     re_conditioned <- !is.null(sigma_re)
-    if (length(re) > 0L) {
-      bad <- !vapply(re, .is_scalar_re_intercept, logical(1))
-      if (any(bad)) {
-        stop(paste0(
-          "The nested-Laplace path carries random-INTERCEPT terms `(1 | g)` as\n",
-          "iid latent blocks; a random-slope term has no iid form (it needs a `Z`\n",
-          "design). Drop the slope, or fit the covariance directly with\n",
-          "mode = 're_cov_nested' / 're_cov_gibbs' (which cannot carry the\n",
-          "smoother / field blocks in this formula)."), call. = FALSE)
-      }
-      # One value per term is the front door's contract, recycled by the
-      # converter because the nested backend is exempt from tulpa()'s own
-      # recycling (it does not condition by default).
-      re_blocks <- unlist(.re_terms_to_nl_blocks(re, bundle$n_obs, sigma_re),
-                          recursive = FALSE)
-    }
+    re_block_index <- .re_block_index(length(all_blocks), re_by_term)
     all_blocks <- c(all_blocks, re_blocks)
+    if (length(all_blocks) == 0L) {
+      stop("Backend 'nested_laplace' needs at least one latent block: a ",
+           "`latent(...)` term, an s(...) smoother, a spatial or temporal ",
+           "field, or a random-effect term. For a fixed-effect model use ",
+           "mode = 'laplace' or 'auto'.", call. = FALSE)
+    }
     prior <- all_blocks
     out <- list(
       y           = bundle$y,
@@ -1140,8 +1116,7 @@
     # fitter's argument list, and an extra element would reach
     # tulpa_nested_laplace() as an unknown argument.
     if (length(re_blocks)) {
-      attr(out, "re_block_index") <-
-        length(all_blocks) - length(re_blocks) + seq_along(re_blocks)
+      attr(out, "re_block_index") <- re_block_index
       attr(out, "re_block_conditioned") <- re_conditioned
     }
     return(out)
@@ -1862,8 +1837,10 @@
 #' * **Latent prior blocks** (`latent(tgmrf(...))`) route to the nested-Laplace
 #'   path (Tier 2), which integrates over the block hyperparameters. `mode =
 #'   "auto"` and `"structured"` select it automatically when latent blocks are
-#'   present; `mode = "nested_laplace"` forces it. Several random-intercept
-#'   `(1 | g)` terms may accompany the blocks; the one-term restriction belongs
+#'   present; `mode = "nested_laplace"` forces it. Random-effect terms are
+#'   latent blocks there too, with or without other blocks: `(1 | g)` an iid
+#'   block, `(1 + x | g)` one block whose covariance is integrated, and
+#'   `(1 + x || g)` one iid block per coefficient. The one-term restriction belongs
 #'   to the Polya-Gamma spatial Gibbs sampler (`mode = "gibbs"`), which updates
 #'   one RE block alongside the field. Joint multi-arm nested models cannot be
 #'   expressed by a single-response formula -- call
@@ -3482,10 +3459,11 @@ tulpa <- function(formula, data,
     fit$fixed_names <- layout$fixed_names
     fit <- .finalize_fit(fit, param_names = layout$param_names)
     fit$re_layout   <- layout$re_layout
-    # Nested path only: the RE terms were carried as `iid` latent blocks whose SD
+    # Nested doors only: the RE terms were carried as latent blocks whose scales
     # the outer grid integrated, so VarCorr() reads those blocks' posterior and
-    # ranef() slices their latent segment (the LAST sum(n_groups) columns, the RE
-    # blocks having been appended last). Absent on every other backend.
+    # ranef() the per-cell effects, located by `.joint_arm_re_map()` on both
+    # doors (`.nl_re_field_load()` on the registry door). Absent on every other
+    # backend.
     if (joint_arm) {
       fit <- .joint_arm_attach_re_record(fit, args$prior,
                                          attr(args, "re_block_index"),
