@@ -4,15 +4,20 @@ skip_on_cran_budget()
 
 test_that(".NL_MODE_FIND pins the shipped tuning for every consumer", {
   skip_on_cran_budget()
-  expect_setequal(names(tulpa:::.NL_MODE_FIND), c("pathfinder", "hyper_ccd"))
-  # pathfinder takes only factr: it is unbounded, gradient-aware, and carries
-  # maxit / pgtol as its own arguments.
-  expect_setequal(names(tulpa:::.NL_MODE_FIND$pathfinder), "factr")
-  expect_identical(tulpa:::.nl_mode_find("pathfinder", "factr"), 1e7)
+  expect_setequal(names(tulpa:::.NL_MODE_FIND), "hyper_ccd")
   # The CCD design's mode-find takes its evaluation cap from its caller.
   expect_setequal(names(tulpa:::.NL_MODE_FIND$hyper_ccd), c("factr", "ndeps"))
   expect_identical(tulpa:::.nl_mode_find("hyper_ccd", "factr"), 1e7)
   expect_identical(tulpa:::.nl_mode_find("hyper_ccd", "ndeps"), 5e-2)
+})
+
+test_that(".PATHFINDER pins the published constants", {
+  skip_on_cran_budget()
+  expect_identical(tulpa:::.pf_setting("wolfe_c1"), 1e-4)
+  expect_identical(tulpa:::.pf_setting("wolfe_c2"), 0.9)
+  expect_identical(tulpa:::.pf_setting("recover_pair_eps"), 1e-12)
+  expect_identical(tulpa:::.pf_setting("lbfgs_pair_eps"), 2.2e-16)
+  expect_error(tulpa:::.pf_setting("nosuch"), "Unknown Pathfinder setting")
 })
 
 test_that("an unknown consumer or setting errors instead of reading a default", {

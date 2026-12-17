@@ -1,5 +1,21 @@
 # tulpa 0.8.0
 
+* `pathfinder()` is now the published algorithm of Zhang, Carpenter, Gelman
+  and Vehtari (2022): it scores a Gaussian at every point of the L-BFGS path
+  by its ELBO and draws from the best, where it used to fit one Gaussian at
+  the mode. `n_paths > 1` runs multi-path Pathfinder with Pareto-smoothed
+  importance resampling, and `fit$psis$pareto_k` reports how well the draws
+  cover the target. New arguments `n_paths`, `history_size` and
+  `n_elbo_draws`; `tol` is now the relative change of the log density
+  (default 1e-13) and `max_iter` defaults to 1000. The fit carries `mean`
+  and `cov` of the selected Gaussian and no longer a `hessian` (#1309).
+
+* `tulpa_nuts_spde()` and `tulpa_nuts_beta()` report the backend registry
+  keys `"spde"` and `"hmc"` in `fit$backend` (#1311).
+
+* `mode = "nested_laplace"` fits models whose only latent terms are random
+  effects, including random slopes (#1310).
+
 * When nearly all posterior mass lies on an endpoint, grid refinement
   follows the tail and bisects interior gaps until the marginal spread
   can guide the spacing of new levels.

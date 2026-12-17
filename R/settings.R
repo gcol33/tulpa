@@ -1237,10 +1237,10 @@ tulpa_grid_axis <- function(key, n = NULL) .nl_grid_axis(key, n)
 
 # --- outer hyperparameter mode-find ------------------------------------------
 #
-# Box-constrained L-BFGS-B over a hyperparameter vector. Both consumers
-# optimise a marginal that comes back from a compiled kernel with no analytic
-# gradient, so both rely on `optim()`'s central-difference gradient and both
-# are governed by its step size.
+# Box-constrained L-BFGS-B over the transformed hyperparameter axes of the
+# mode-centred CCD design (`hyper_ccd`). The marginal comes back from a
+# compiled kernel with no analytic gradient, so the search relies on
+# `optim()`'s central-difference gradient and is governed by its step size.
 #
 # `ndeps` is that step, on the axis's own (log) scale. It sets two competing
 # error terms: the truncation error of the central difference grows as the
@@ -1248,28 +1248,40 @@ tulpa_grid_axis <- function(key, n = NULL) .nl_grid_axis(key, n)
 # solver's own convergence tolerance. Too wide and the gradient near a flat
 # optimum is dominated by truncation, leaving L-BFGS-B's line search no descent
 # direction to find; it then aborts AT the mode and reports a nonzero
-# convergence code, which every caller here reads as an unusable mode.
+# convergence code, which every caller here reads as an unusable mode. 5e-2 is
+# wide against the inner solve's tolerance because every evaluation is a full
+# inner Laplace fit.
 #
 # `factr` is the relative-reduction stop, in units of `.Machine$double.eps`.
-#
-# The two consumers carry different values because they were tuned against
-# different objectives, so they are recorded separately rather than averaged
-# into one number that serves neither:
-#
-#  * `pathfinder` -- `tulpa_pathfinder()`'s L-BFGS mode-find. It is
-#    unbounded, takes an analytic gradient when the caller supplies one, and
-#    carries `maxit` / `pgtol` as its own arguments, so `factr` is the only
-#    value it needs from here. It is
-#    recorded in this table anyway so every L-BFGS-B stop tolerance in the
-#    package is set in one place.
-#  * `hyper_ccd` -- the mode-centred CCD design's outer mode-find over the
-#    transformed hyperparameter axes. Its evaluation cap is the caller's
-#    `max_modefind`. `ndeps` 5e-2 is a step on the log or linear axis scale,
-#    wide against the inner solve's tolerance because every evaluation is a
-#    full inner Laplace fit.
+# The evaluation cap is the caller's `max_modefind`.
 .NL_MODE_FIND <- list(
-    pathfinder = list(factr = 1e7),
     hyper_ccd  = list(factr = 1e7, ndeps = 5e-2)
+)
+
+# --- Pathfinder ---------------------------------------------------------------
+#
+# `pathfinder()`'s L-BFGS path and curvature recovery (Zhang, Carpenter,
+# Gelman & Vehtari 2022, JMLR 23(306)).
+#
+#  * `wolfe_c1`, `wolfe_c2` -- the strong-Wolfe constants of the paper's
+#    Algorithm 7 (1e-4, 0.9).
+#  * `lbfgs_pair_eps` -- an update pair enters the L-BFGS memory when
+#    s'z > eps |z|^2; Algorithm 7 sets eps = 2.2e-16 (Byrd, Lu, Nocedal &
+#    Zhu 1995, condition 3.9).
+#  * `recover_pair_eps` -- the same condition in the diagonal recovery of
+#    Algorithm 3, eps = 1e-12 (the authors' `check_cond()` reads it as
+#    |z|^2 / s'z <= 1e12).
+#  * `max_linesearch` -- density evaluations one line search may spend
+#    before the path ends at the current point.
+#  * `ndeps` -- central-difference step when no gradient is supplied, the
+#    `optim()` default the earlier mode-only implementation used.
+.PATHFINDER <- list(
+    wolfe_c1 = 1e-4,
+    wolfe_c2 = 0.9,
+    lbfgs_pair_eps = 2.2e-16,
+    recover_pair_eps = 1e-12,
+    max_linesearch = 30L,
+    ndeps = 1e-3
 )
 
 .nl_mode_find <- function(consumer, par) {

@@ -192,12 +192,16 @@ conditioning values and the priors aligned when comparing fits.
 
 ### pathfinder (Tier 2)
 
-The current `pathfinder()` implementation runs L-BFGS-B optimization to a
-mode and computes a numerical Hessian there. It draws from the resulting
-Gaussian and reports an evidence lower bound (ELBO), estimated as the mean
-log target density minus log proposal density. The ELBO can compare
-approximations to the same target with the same density normalization.
-Its absolute value alone does not measure approximation error.
+`pathfinder()` runs L-BFGS on the log posterior and, at every point of the
+optimization path, builds a Gaussian from the L-BFGS inverse-Hessian
+estimate there. It scores each one by its evidence lower bound (ELBO),
+estimated as the mean log target density minus log proposal density, and
+draws from the best. On a skewed target the best Gaussian can sit away from
+the mode. With `control = list(n_paths = 4)` it runs four paths and
+importance resamples the pooled draws, and `fit$psis$pareto_k` reports how
+well the draws cover the target. The ELBO can compare approximations to the
+same target with the same density normalization. Its absolute value alone
+does not measure approximation error.
 
 ```{r pathfinder-fit, fit = TRUE}
 fit_pf <- tulpa(y ~ x + (1 | g), data = db, family = "binomial",
@@ -471,8 +475,9 @@ MALA records no Hamiltonian trajectory divergences.
 - Compare an approximation with a converged sampler under the same likelihood
   and priors. For nested Laplace, inspect both the inner and outer checks in
   [Reliability diagnostics](reliability-pareto-k.html).
-- Use `"pathfinder"` for Gaussian draws at an optimized mode. Assess its
-  approximation against other fits of the same target.
+- Use `"pathfinder"` for draws from the best Gaussian along an L-BFGS path.
+  Read `fit$psis$pareto_k`, and assess the approximation against other fits
+  of the same target.
 - Choose variational inference explicitly and assess its uncertainty against
   a converged sampler or repeated simulations.
 

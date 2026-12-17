@@ -1623,15 +1623,17 @@
   pathfinder = list(
     title = "Pathfinder", layers = character(0),
     scope = paste(
-      "single-path: the draws are sampled from the Gaussian at the L-BFGS",
-      "mode with the inverse-Hessian covariance, whose ELBO is recorded in",
-      "`$elbo`; no pareto_k is computed for this backend.")),
+      "the draws are sampled from the highest-ELBO Gaussian along the L-BFGS",
+      "path (importance resampled across paths when there are several); the",
+      "ELBO is recorded in `$elbo` and the PSIS pareto_k of the draws against",
+      "the target in `$psis`.")),
   tgmrf_vi = list(
     title = "tgmrf variational inference", layers = character(0),
     scope = paste(
       "single-path Pathfinder over the block hyperparameters: the draws are",
-      "sampled from the Gaussian at the L-BFGS mode of the log marginal, whose",
-      "ELBO is recorded in `$elbo`; no pareto_k is computed for this backend.")),
+      "sampled from the highest-ELBO Gaussian along the L-BFGS path on the log",
+      "marginal, whose ELBO is recorded in `$elbo`; no pareto_k is computed",
+      "for this backend.")),
   ep = list(
     title = "Expectation propagation", layers = character(0),
     scope = paste(

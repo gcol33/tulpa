@@ -2,81 +2,124 @@
 % Please edit documentation in R/pathfinder.R
 \name{pathfinder}
 \alias{pathfinder}
-\title{Pathfinder: variational warm-start via L-BFGS + ELBO scoring}
+\title{Pathfinder: quasi-Newton variational inference}
 \usage{
 pathfinder(
   log_posterior,
   init,
   grad_log_posterior = NULL,
   n_draws = 1000L,
-  max_iter = 100L,
-  tol = 1e-06,
+  n_paths = 1L,
+  history_size = 6L,
+  n_elbo_draws = 5L,
+  max_iter = 1000L,
+  tol = 1e-13,
   seed = NULL,
   verbose = FALSE
 )
 }
 \arguments{
 \item{log_posterior}{Function \verb{function(theta) -> numeric} returning
-the \emph{unnormalized} log posterior at \code{theta}.}
+the \emph{unnormalized} log posterior at \code{theta}. A point where it errors or
+returns \code{NaN} is read as outside the support (log density \code{-Inf}).}
 
-\item{init}{Numeric vector: initial point for L-BFGS. Should be in
-the support of the posterior (finite log_posterior).}
+\item{init}{Numeric vector: the start of every path, where
+\code{log_posterior} must be finite. A matrix with \code{n_paths} rows gives each
+path its own start.}
 
 \item{grad_log_posterior}{Optional function returning the gradient
-of \code{log_posterior} at \code{theta}. If \code{NULL}, gradients are computed
-numerically via \link[stats:optim]{stats::optim}'s built-in finite differences.}
+of \code{log_posterior} at \code{theta}. If \code{NULL}, gradients are central
+differences with step 1e-3 in each coordinate.}
 
-\item{n_draws}{Number of draws from the fitted Gaussian (default 1000).}
+\item{n_draws}{Number of draws returned (default 1000). Each path draws
+this many from its best Gaussian; with several paths, \code{n_draws} are
+resampled from the pool.}
 
-\item{max_iter}{L-BFGS iteration cap (default 100).}
+\item{n_paths}{Number of Pathfinder runs (default 1, single-path).}
 
-\item{tol}{Gradient-norm tolerance for L-BFGS convergence
-(default 1e-6).}
+\item{history_size}{Number of L-BFGS update pairs used for the
+inverse-Hessian estimate (\code{J}, default 6 as in the paper).}
+
+\item{n_elbo_draws}{Monte-Carlo draws per ELBO estimate along the path
+(\code{K}, default 5 as in the paper).}
+
+\item{max_iter}{L-BFGS iteration cap per path (default 1000).}
+
+\item{tol}{Relative tolerance on the change of the log density between
+L-BFGS iterations (default 1e-13 as in the paper).}
 
 \item{seed}{Optional integer RNG seed. Scoped to this call: the caller's
 \code{.Random.seed} is restored on exit, so two calls with the same \code{seed}
 give identical draws regardless of the surrounding RNG stream.}
 
-\item{verbose}{Print L-BFGS / ELBO summary at end (default FALSE).}
+\item{verbose}{Print a per-path summary (default FALSE).}
 }
 \value{
 A list with class \code{tulpa_fit} carrying:
 \itemize{
-\item \code{draws}: \verb{n_draws x d} matrix of Gaussian draws at the mode.
-\item \code{means}: posterior means (= mode for a Gaussian fit).
-\item \code{mode}: the L-BFGS mode.
-\item \code{cov}: the proposal covariance (\code{solve(-hessian)}).
-\item \code{elbo}: Monte-Carlo estimate of \verb{E_q[log p - log q]}, equal to \code{-Inf}
-if a Gaussian draw lands outside the target support.
-\item \code{n_iter}: L-BFGS iterations.
-\item \code{converged}: logical.
-\item \code{inference_mode}: \code{"structured"}.
-\item \code{inference_tier}: \code{2L}.
-\item \code{backend}: \code{"pathfinder"}.
+\item \code{draws}: \verb{n_draws x d} matrix of draws.
+\item \code{means}: column means of \code{draws}.
+\item \code{mode}: the last L-BFGS iterate of the path that reached the highest
+log density.
+\item \code{mean}, \code{cov}: with one path, the mean and covariance of the selected
+Gaussian; with several, the mean and covariance of the resampled draws.
+\item \code{elbo}: with one path, the Monte-Carlo ELBO \verb{E_q[log p - log q]} over
+the returned draws (\code{-Inf} if a draw falls outside the support); with
+several, the largest of the paths' ELBOs.
+\item \code{log_prob}: \code{log_posterior} at the returned draws.
+\item \code{paths}: per path, the selected iteration, its ELBO, the ELBO
+estimates along the path (\code{path_elbo}, \code{NA} where a point was not
+scored), the L-BFGS iteration count, the convergence flag and
+\code{stop_reason}: \code{"tolerance"}, \code{"zero_gradient"}, \code{"line_search"} (no
+step met the Wolfe conditions, common near the optimum with
+central-difference gradients) or \code{"max_iter"}.
+\item \code{psis}: the Pareto-smoothed importance-sampling diagnostic of the
+returned draws against the target (\code{pareto_k}, \code{is_ess}).
+\item \code{n_iter}: total L-BFGS iterations; \code{converged}: every path stopped on
+the tolerance or a zero gradient; \code{n_evals}: log-density evaluations.
+\item \code{inference_mode}: \code{"structured"}, \code{inference_tier}: \code{2L},
+\code{backend}: \code{"pathfinder"}.
 }
 }
 \description{
-After Pathfinder (Zhang, Carpenter, Gelman, Vehtari 2022): run L-BFGS-B
-to the posterior mode, fit a Gaussian there from the numerical Hessian
-at the optimum, and report draws plus the ELBO. The published
-single-path algorithm instead builds a Gaussian at every point of the
-L-BFGS path and keeps the one with the highest ELBO; this function
-scores only the one at the optimum.
-Cheap, derivative-only, embarrassingly parallel -- meant as an HMC
-warm-start, an initialiser for \code{\link[=imh_laplace]{imh_laplace()}}, or a quick
-sanity check on the Laplace approximation.
+Pathfinder (Zhang, Carpenter, Gelman, Vehtari 2022) runs L-BFGS from
+\code{init} and, at every point of the optimization path, builds a Gaussian
+whose covariance is the L-BFGS inverse-Hessian estimate there and whose
+mean is the quasi-Newton step from that point. It scores each Gaussian by
+a Monte-Carlo estimate of the evidence lower bound (ELBO) and returns
+draws from the best one. On a skewed or heavy-tailed target the best
+Gaussian is often centred away from the mode, which is what distinguishes
+it from a Laplace approximation.
 
-This implementation is \strong{single-path only}. The full multi-path
-Pathfinder (K parallel L-BFGS runs + mixture proposal + Pareto-
-smoothed importance reweighting) is a follow-on. The single-path
-version is what most users want as a Laplace-equivalent diagnostic.
+With \code{n_paths > 1} this is multi-path Pathfinder: the single-path
+algorithm runs from each start, and the pooled draws are importance
+resampled with Pareto-smoothed weights (\code{\link[=tulpa_psis]{tulpa_psis()}}), so the result
+approximates the target by a mixture of the paths' Gaussians and a path
+stuck in a minor mode receives little weight.
+
+Cheap and derivative-only: meant as an HMC warm-start, an initialiser for
+\code{\link[=imh_laplace]{imh_laplace()}}, or a quick look at the posterior.
 }
+\section{Algorithm}{
+
+The steps follow the paper's Algorithms 1-5: an L-BFGS path with a
+strong-Wolfe line search (constants \code{c1 = 1e-4}, \code{c2 = 0.9}); the
+diagonal inverse-Hessian recovery of Algorithm 3, which keeps the update
+pair \verb{(s, z)} when \verb{s'z > 1e-12 |z|^2} (the condition in the paper's
+Algorithm 7 and the authors' code; Algorithm 3 prints it reversed); the
+factored covariance \verb{diag(alpha) + beta gamma beta'} of equation (1),
+sampled through a thin QR and a Cholesky factor (Algorithm 4); and
+Pareto-smoothed importance resampling across paths (Algorithm 5). A path
+point with no accepted update pair yet carries no curvature estimate and
+is not scored, as in the authors' implementation. All paths start at the
+same \code{init} unless \code{init} is a matrix with one row per path.
+}
+
 \section{Tier}{
 
-Tier 2 (Structured). The output is a Gaussian approximation, not
-samples from the exact posterior -- same epistemic class as
-\code{\link[=tulpa_laplace]{tulpa_laplace()}}. Pair with \code{\link[=imh_laplace]{imh_laplace()}} for an exact-tier
-upgrade when its acceptance ratio evaluates the true density.
+Tier 2 (Structured). The output approximates the posterior by Gaussians,
+not samples from the exact posterior. Pair with \code{\link[=imh_laplace]{imh_laplace()}} for an
+exact-tier upgrade when its acceptance ratio evaluates the true density.
 }
 
 \examples{
@@ -86,8 +129,8 @@ log_post <- function(t) {
   sum(dnorm(y, t, 1, log = TRUE)) +
     sum(dnorm(t, 0, sqrt(10), log = TRUE))
 }
-pf <- pathfinder(log_post, init = c(0, 0), n_draws = 2000)
-pf$mode      # near c(0.45, -0.64)
+pf <- pathfinder(log_post, init = c(2, 2), n_draws = 2000, seed = 1)
+pf$mean      # near c(0.45, -0.64)
 pf$elbo
 
 }
@@ -95,9 +138,14 @@ pf$elbo
 Zhang, L., Carpenter, B., Gelman, A., & Vehtari, A. (2022).
 Pathfinder: parallel quasi-Newton variational inference.
 \emph{Journal of Machine Learning Research}, 23(306), 1-49.
+
+Nocedal, J., & Wright, S. J. (2006). \emph{Numerical Optimization}, 2nd ed.,
+Algorithms 3.5, 3.6 (strong-Wolfe line search) and 7.4 (L-BFGS
+two-loop recursion). Springer.
 }
 \seealso{
 \code{\link[=imh_laplace]{imh_laplace()}} for an exact-tier MH with a Student-t
-proposal at the same mode and curvature; \code{\link[=bridge_sampling]{bridge_sampling()}} for marginal-likelihood
-estimation on the resulting draws.
+proposal at the mode; \code{\link[=tulpa_psis]{tulpa_psis()}} for the importance-sampling
+diagnostic; \code{\link[=bridge_sampling]{bridge_sampling()}} for marginal-likelihood estimation on
+the resulting draws.
 }

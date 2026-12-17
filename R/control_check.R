@@ -293,7 +293,8 @@ tulpa_check_control <- function(control, allowed, where) {
     # both have a `thin` formal; `pathfinder()` has none.
     mala        = c("n_iter", "warmup", "epsilon", "thin", "seed", "verbose"),
     imh_laplace = c("n_iter", "warmup", "scale", "thin", "seed", "verbose"),
-    pathfinder  = c("n_draws", "max_iter", "tol", "seed", "verbose"),
+    pathfinder  = c("n_draws", "n_paths", "history_size", "n_elbo_draws",
+                    "max_iter", "tol", "seed", "verbose"),
     # agq_fit() is a marginal-likelihood maximizer: no sampler knobs
     # (n_iter / warmup / seed / n_chains / thin) do anything there.
     agq = c("n_quad", "beta_init", "sigma_init", "max_iter", "tol", "verbose"),

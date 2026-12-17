@@ -3,14 +3,13 @@
 #' @description
 #' Single-path Pathfinder VI (Zhang, Carpenter, Gelman, Vehtari 2022)
 #' over the user-defined hyperparameter vector `theta` of a [tgmrf()]
-#' block. L-BFGS finds the mode of `log_marginal(theta)`, the optimum's
-#' inverse Hessian becomes the variational covariance, and the resulting
-#' Gaussian is the variational posterior `q(theta)`. ELBO is computed by
-#' MC averaging over draws from `q`.
+#' block. L-BFGS climbs `log_marginal(theta)`; at every point of its path
+#' the L-BFGS inverse-Hessian estimate defines a Gaussian, and the one with
+#' the highest Monte-Carlo ELBO is the variational posterior `q(theta)`.
 #'
 #' This is the Tier-2 (structured) sibling of the tgmrf IMH and NUTS
 #' fitters: same Laplace body for `(beta, z) | theta`, but the outer
-#' integration over `theta` is the L-BFGS Gaussian fit rather than MH or
+#' integration over `theta` is the Pathfinder Gaussian rather than MH or
 #' NUTS. No bias correction -- the Gaussian fit *is* the approximation.
 #' The tgmrf IMH fitter adds an unbiased likelihood estimator and samples
 #' the true posterior through pseudo-marginal MH.
@@ -18,15 +17,16 @@
 #' The implementation simply composes:
 #'
 #' 1. Pilot grid Laplace -> init `theta` (grid argmax).
-#' 2. [pathfinder()] on `log_marginal(theta)` with FD-based L-BFGS
-#'    (gradients from `stats::optim`'s internal finite differences).
+#' 2. [pathfinder()] on `log_marginal(theta)`, with central-difference
+#'    gradients.
 #' 3. Wrap the result with tgmrf-specific metadata + block hyperparameter
 #'    names.
 #'
 #' @inheritParams.tgmrf_fit_imh
 #' @param n_draws Number of variational draws to return (default 1000).
 #' @param max_lbfgs L-BFGS iteration cap (default 100).
-#' @param lbfgs_tol L-BFGS gradient-norm tolerance (default 1e-6).
+#' @param lbfgs_tol Relative change of `log_marginal` between L-BFGS
+#'   iterations at which the path stops (default 1e-6).
 #'
 #' @return A list with class `c("tulpa_tgmrf_vi", "tulpa_fit")`:
 #'   * `draws` -- `n_draws x (p + theta_dim)` matrix: the variational draws of
@@ -35,8 +35,8 @@
 #'   * `draws_beta`, `draws_theta` -- the same draws split by block.
 #'   * `means`, `sds` (all columns), `means_beta` / `sds_beta`,
 #'     `means_theta` / `sds_theta` -- moments.
-#'   * `mode_theta` -- L-BFGS mode in `theta`.
-#'   * `cov` -- variational covariance (`solve(-hessian)`).
+#'   * `mode_theta` -- the last L-BFGS iterate in `theta`.
+#'   * `cov` -- covariance of the selected Pathfinder Gaussian.
 #'   * `elbo` -- MC estimate of `E_q[log_marginal(theta) - log q(theta)]`.
 #'   * `pilot` -- the pilot [tulpa_nested_laplace()] object.
 #'   * `converged` -- logical, L-BFGS convergence flag.
@@ -102,7 +102,6 @@
     n_samples      = nrow(draws),
     mode_theta     = mode_theta,
     cov            = pf$cov,
-    hessian        = pf$hessian,
     elbo           = pf$elbo,
     log_prob       = pf$log_prob,
     n_lbfgs_iter   = pf$n_iter,
