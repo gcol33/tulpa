@@ -3044,7 +3044,17 @@ tulpa <- function(formula, data,
   gibbs_temporal_why <- if (has_temporal && identical(sel$backend, "gibbs")) {
     .gibbs_temporal_unfit(temporal_spec, family, has_spatial)
   }
-  if (has_temporal && BACKEND_REGISTRY[[sel$backend]]$input != "modeldata" &&
+  # A backend named by the caller that estimates something of its own (`eb`,
+  # `agq`, `ep`, `pathfinder`, `re_cov_nested`, `spde`) is replaced by a
+  # different algorithm here, which is reported like a lost tier is; the
+  # conditional `laplace` door and a tier name are the documented route to the
+  # temporal kernel and stay silent. The joint door carries the field itself
+  # and keeps its selection.
+  temporal_named_swap <- isTRUE(sel$explicit) &&
+    identical(sel$requested, sel$backend) && !identical(sel$backend, "laplace")
+  if (has_temporal &&
+      !identical(BACKEND_REGISTRY[[sel$backend]]$input, "modeldata") &&
+      !identical(sel$backend, "nested_laplace_joint") &&
       !(identical(sel$backend, "gibbs") && is.null(gibbs_temporal_why))) {
     sel <- .sel_redirect(sel, "nested_laplace", if (has_spatial) {
       sprintf("%s spatial field + temporal %s field; joint nested-Laplace integration",
@@ -3054,7 +3064,7 @@ tulpa <- function(formula, data,
               temporal_spec$type, gibbs_temporal_why)
     } else {
       sprintf("temporal %s field; nested-Laplace integration", temporal_spec$type)
-    }, notify = isTRUE(sel$tier == 1L))
+    }, notify = isTRUE(sel$tier == 1L) || temporal_named_swap)
   }
 
   # Covariate smoothers are temporal-shaped blocks and integrate through the
@@ -3085,6 +3095,13 @@ tulpa <- function(formula, data,
     if (any(unsupported)) {
       stop("SPDE NUTS does not support ", paste(names(unsupported)[unsupported],
                                                 collapse = ", "), ".", call. = FALSE)
+    }
+    nuts_families <- eval(formals(tulpa_nuts_spde)$family)
+    if (!family %in% nuts_families) {
+      stop(sprintf(paste0(
+        "The SPDE NUTS engine supports family %s; got '%s'."),
+        paste0("'", nuts_families, "'", collapse = ", "), family),
+        call. = FALSE)
     }
     if (length(bundle$re_terms %||% list()) > 0L) {
       stop("An SPDE field with a random-effect term under a Tier-1 exact mode is ",
@@ -3167,8 +3184,9 @@ tulpa <- function(formula, data,
   # (unprojected) field while still reporting $spatial$rsr = TRUE
   # (gcol33/tulpa#792). Checked after every redirect, on the backend that will
   # run.
-  if (isTRUE(spatial_type %in% c("rsr", "gp_rsr")) &&
-      !sel$backend %in% c("gibbs", "nested_laplace", "laplace")) {
+  on_nested_door <- identical(BACKEND_REGISTRY[[sel$backend]]$input, "nested")
+  if (isTRUE(spatial_type %in% c("rsr", "gp_rsr")) && !on_nested_door &&
+      !sel$backend %in% c("gibbs", "laplace")) {
     stop(sprintf(paste0(
       "A restricted %s field (spatial_rsr()) is fit by nested Laplace, ",
       "conditional Laplace or, for family 'binomial', the Polya-Gamma Gibbs ",
@@ -3183,13 +3201,35 @@ tulpa <- function(formula, data,
   # temporal_rtr()'s projection is read only by the nested-Laplace multi-block
   # drivers, as the temporal block's projector; a ModelData sampler would fit
   # the plain walk while the spec still reports the restriction.
-  if (isTRUE(temporal_spec$rtr) && !identical(sel$backend, "nested_laplace")) {
+  if (isTRUE(temporal_spec$rtr) && !on_nested_door) {
     stop(sprintf(paste0(
       "A restricted temporal field (temporal_rtr()) is fit by nested Laplace; ",
       "the selected backend '%s' (mode = '%s') reads the underlying '%s' ",
       "field and would fit it unprojected. Use mode = 'auto', 'structured' or ",
       "'nested_laplace'."), sel$backend, mode, temporal_spec$type),
       call. = FALSE)
+  }
+
+  # A backend with no field channel builds its model from the fixed effects and
+  # the random-effect terms alone: a spatial field handed to it would be absent
+  # from the linear predictor while the fit still carried the spec. Checked on
+  # the backend that will run, like the restricted fields above.
+  if (has_spatial && !.backend_carries_spatial(sel$backend)) {
+    stop(sprintf(paste0(
+      "The '%s' spatial field is not carried by backend '%s' (mode = '%s'), ",
+      "which fits fixed effects and random-effect terms only and would fit ",
+      "the model without the field. Use mode = 'auto', 'structured' or ",
+      "'nested_laplace' to integrate the field's hyperparameters, 'laplace' ",
+      "to condition on them, or 'exact' to sample them."),
+      spatial_type, sel$backend, mode), call. = FALSE)
+  }
+  if (identical(sel$backend, "spde") &&
+      !identical(tolower(spatial_type %||% ""), "spde")) {
+    stop(sprintf(paste0(
+      "mode = 'spde' fits a spatial_spde() field; %s. Pass `spatial = ",
+      "spatial_spde(...)`, or use mode = 'auto'."),
+      if (has_spatial) sprintf("the spatial field here is '%s'", spatial_type)
+      else "this call has no spatial field"), call. = FALSE)
   }
 
   # An explicit `mode` that the redirects above moved off is reported, never

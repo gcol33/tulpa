@@ -135,6 +135,11 @@ TIER_META <- list(
 #'     one whatever fields it carries; absent otherwise. Every `"logpost"`
 #'     backend carries them through the log-posterior builder, and
 #'     `.backend_carries_weights()` is the one predicate reading both.
+#' * `carries_spatial` -- `TRUE` when a `"design"` backend has a channel for a
+#'     spatial field (`laplace`, `gibbs`); absent on the ones that build their
+#'     model from the fixed effects and random-effect terms alone. The
+#'     `"modeldata"`, `"nested"` and `"spde"` inputs carry a field by contract,
+#'     and `.backend_carries_spatial()` is the one predicate reading both.
 #' * `hyperprior` -- `TRUE` when the backend's fitter takes the outer
 #'     `hyperprior = c("proper", "flat")` choice `tulpa()` forwards; absent
 #'     otherwise.
@@ -185,7 +190,7 @@ BACKEND_REGISTRY <- list(
     max_re_terms = 1L,
     tier = "exact", input = "design", fitter = "tulpa_gibbs",
     families = c("binomial", "neg_binomial_2"),
-    carries_offset = FALSE,
+    carries_offset = FALSE, carries_spatial = TRUE,
     cabi = c("tulpa_pg_binomial_gibbs", "tulpa_pg_negbin_gibbs",
              "tulpa_pg_negbin_spatial_gibbs"),
     note = paste("Polya-Gamma (PG) Gibbs (binomial / negbin) via tulpa_gibbs();",
@@ -254,7 +259,8 @@ BACKEND_REGISTRY <- list(
     zi = TRUE,
     emits = "iid",
     tier = "structured", input = "design", fitter = "tulpa_laplace",
-    families = NULL, cabi = "tulpa_laplace_spec_dense", carries_weights = TRUE
+    families = NULL, cabi = "tulpa_laplace_spec_dense", carries_weights = TRUE,
+    carries_spatial = TRUE
   ),
   re_cov_nested = list(
     zi = TRUE, estimates_re_scale = TRUE,
@@ -1253,6 +1259,16 @@ auto_select_mode <- function(family, n_obs, has_spatial, has_temporal, has_laten
 # value silently (gcol33/tulpa#669). Kept as one list, read by the warning, so
 # the doc's claim has a single referent.
 #' @keywords internal
+# Whether a backend's model can hold a spatial field at all. Which field types
+# it takes is the backend's own check; this answers the prior question, so a
+# field never reaches a fitter whose argument list has no place for it.
+.backend_carries_spatial <- function(backend) {
+  reg <- BACKEND_REGISTRY[[backend]]
+  if (is.null(reg)) return(FALSE)
+  reg$input %in% c("modeldata", "nested", "spde") || isTRUE(reg$carries_spatial)
+}
+
+
 .re_scale_estimating_backends <- function() {
   names(Filter(function(e) isTRUE(e$estimates_re_scale), BACKEND_REGISTRY))
 }

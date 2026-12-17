@@ -57,7 +57,7 @@ test_that("every temporal constructor coerces formula and string alike", {
     expect_identical(f("year")$time_var, "year")
     expect_identical(f("year", group_var = ~ site)$group_var, "site")
     expect_error(f(~ year + month), "exactly 1 variable")
-    expect_error(f(1L), "single character string")
+    expect_error(f(1L), "single non-empty character string")
   }
 })
 

@@ -45,7 +45,7 @@ test_that("temporal_gp() validates covariance-specific parameters", {
   expect_null(temporal_gp("year", cov = "exponential")$nu)
   expect_identical(temporal_gp("year", cov = "periodic", period = 12)$period, 12)
 
-  expect_error(temporal_gp(c("a", "b")), "single character")
+  expect_error(temporal_gp(c("a", "b")), "single non-empty character string")
   expect_error(temporal_gp("year", cov = "matern", nu = -1), "positive")
   expect_error(temporal_gp("year", cov = "periodic"), "period")
 })
@@ -60,7 +60,7 @@ test_that("temporal_tvc() builds all three terms forms; tvc() rejects non-TVC fi
 
   expect_identical(temporal_tvc("year", terms = "x")$terms_spec$type, "names")
   expect_identical(temporal_tvc("year", terms = ~ x)$terms_spec$type, "formula")
-  expect_error(temporal_tvc(1L), "single character")
+  expect_error(temporal_tvc(1L), "single non-empty character string")
   expect_error(temporal_tvc("year", terms = TRUE), "formula, integer")
 
   fit_stub <- structure(list(), class = c("tulpa_fit", "list"))
