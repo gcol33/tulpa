@@ -228,10 +228,11 @@ field_effects <- function(object, component = NULL) {
     "SPDE field on fit_spde() fits)."))
 }
 
-# The direct SPDE sampler and its tulpa() front door have different backend names.
+# An SPDE fit whose draws are a sampler chain (tulpa_nuts_spde(), directly or
+# through fit_spde(mode = "nuts") / tulpa(mode = "exact")).
 .is_spde_chain <- function(object) {
-  identical(object$backend, "hmc_spde_nuts") ||
-    (identical(object$backend, "spde") && "log_phi" %in% colnames(object$draws))
+  identical(object$backend, "spde") &&
+    identical(.tulpa_draws_kind(object), "chain")
 }
 
 # Fractional fits carry the reconstructed full-mesh field, non-centred fits

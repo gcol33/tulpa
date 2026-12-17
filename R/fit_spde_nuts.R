@@ -394,7 +394,7 @@ tulpa_nuts_spde <- function(y, X, spatial,
   }
 
   res$beta_prior <- .normalize_beta_prior(beta_prior, p)
-  .finalize_fit(res, backend = "hmc_spde_nuts", draws_kind = "chain",
+  .finalize_fit(res, backend = "spde", draws_kind = "chain",
                n_fixed = p, fixed_names = colnames(res$draws)[seq_len(p)],
                param_names = colnames(res$draws),
                data = list(y = y, n_trials = n_trials, model_matrix = X,

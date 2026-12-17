@@ -80,6 +80,9 @@ test_that("SPDE scores pair each projected mesh field with its residual SD", {
     fit <- tulpa_nuts_spde(y, X, sp, family = "gaussian", range = 1, sigma = 1,
                            control = list(n_iter = 80L, n_warmup = 40L, seed = 8L,
                                           noncenter = nc))
+    expect_identical(fit$backend, "spde")
+    expect_false(is.null(tulpa:::BACKEND_REGISTRY[[fit$backend]]))
+    expect_identical(fit$draws_kind, "chain")
     field <- if (nc) fit$w_draws else fit$draws[, c("w[1]", "w[2]")]
     eta <- as.matrix(field %*% Matrix::t(A)) + fit$draws[, "intercept"]
     sd <- exp(fit$draws[, "log_phi"])
