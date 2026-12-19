@@ -35,8 +35,7 @@ sim_fvdedup <- function(seed = 41L) {
 }
 
 # Unstructured Gaussian latent over the two units, integrated on a pinned sigma
-# axis. auto_recenter = FALSE keeps the grid the one written here, so two fits
-# of the same model are read at the same cells.
+# axis. Compare row permutations at the same three declared cells.
 fit_fvdedup <- function(d, sigma_grid = c(0.5, 1.0, 2.0)) {
   suppressWarnings(tulpa_nested_laplace(
     y = d$y, n_trials = rep(1L, d$N), X = d$X,
@@ -45,7 +44,7 @@ fit_fvdedup <- function(d, sigma_grid = c(0.5, 1.0, 2.0)) {
     family = "gaussian", phi = 0.0081,
     control = list(max_iter = 100L, tol = 1e-10, n_threads = 1L,
                    diagnose_k = FALSE, diagnose_skew = FALSE,
-                   auto_recenter = FALSE)
+                   auto_recenter = FALSE, axis_refine = "none")
   ))
 }
 
@@ -108,6 +107,7 @@ test_that("fitted_eta_var follows the observation order the fit was given", {
   fp        <- fit_fvdedup(dp)
 
   # Same model, same pinned grid: only the row order moved.
+  expect_equal(nrow(f$theta_grid), 3L)
   expect_equal(unname(fp$theta_grid), unname(f$theta_grid))
   # Column j of the permuted fit is column perm[j] of the original. A variance
   # attached to the wrong member of its class survives every within-fit check

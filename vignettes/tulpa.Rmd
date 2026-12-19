@@ -443,8 +443,8 @@ fit_mala <- tulpa(y ~ x + (1 | g), data = df_b, family = "binomial",
                   control = list(n_iter = 450, warmup = 150))
 ```
 
-This short MALA run warns that its chain has not converged, at a bulk ESS of
-38 for the slope; `control$n_iter` and `control$warmup` lengthen it.
+This short MALA run warns that its chain has not converged;
+`control$n_iter` and `control$warmup` lengthen it.
 
 The table compares the fixed-effect estimates. The short chain illustrates
 the interface; a convergence check is needed before using it to assess

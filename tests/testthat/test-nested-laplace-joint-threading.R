@@ -13,14 +13,8 @@ skip_on_cran()
 test_that("outer/inner thread split leaves the joint fit unchanged", {
   skip_on_cran()
 
-  chain_adj <- function(S) {
-    nb <- lapply(seq_len(S), function(s) setdiff(c(s - 1L, s + 1L), c(0L, S + 1L)))
-    nn <- lengths(nb)
-    list(adj_row_ptr = c(0L, cumsum(nn)), adj_col_idx = unlist(nb) - 1L,
-         n_neighbors = nn)
-  }
   set.seed(7)
-  S <- 24L; adj <- chain_adj(S)
+  S <- 24L; adj <- .chain_csr(S)
   field <- as.numeric(scale(cumsum(rnorm(S, 0, 0.4))))
   mk_arm <- function(m, fam) {
     si <- sample(S, m, replace = TRUE); x <- rnorm(m)
@@ -36,13 +30,14 @@ test_that("outer/inner thread split leaves the joint fit unchanged", {
                 sigma_grid = c(0.3, 0.6, 1.0, 1.6))         # 4 outer cells
 
   fit_with <- function(outer) suppressMessages(tulpa_nested_laplace_joint(
-    responses = resp, prior = prior, control = list(n_threads_outer = outer)))
+    responses = resp, prior = prior,
+    control = list(n_threads_outer = outer, axis_refine = "none")))
 
   serial <- fit_with(1L)                                    # inner = 1
   split  <- fit_with(8L)                                    # 4 cells / 8 -> inner = 2
 
   expect_equal(split$theta_mean, serial$theta_mean, tolerance = 1e-7)
-  expect_equal(sort(split$weights), sort(serial$weights), tolerance = 1e-7)
+  expect_equal(coef(split), coef(serial), tolerance = 1e-7)
   expect_equal(split$theta_sd, serial$theta_sd, tolerance = 1e-6)
 })
 
@@ -79,7 +74,7 @@ test_that("a joint fit reproduces itself run to run at n_threads > 1", {
                       n_units = n_group,
                       sigma_grid = exp(seq(log(0.2), log(2.0), length.out = 7)))),
     control = list(max_iter = 300L, tol = 1e-10, n_threads = nthr,
-                   keep_grid_hessians = TRUE, diagnose_k = FALSE,
+                   axis_refine = "none", keep_grid_hessians = TRUE, diagnose_k = FALSE,
                    diagnose_skew = FALSE, progress = FALSE)))
 
   for (nthr in c(1L, 4L)) {

@@ -27,7 +27,7 @@
 .svc_fit <- function(arm, block) {
   suppressWarnings(tulpa_nested_laplace_joint(
     responses = list(a = arm), prior = list(block),
-    control = list(max_iter = 60L, tol = 1e-7)))
+    control = list(max_iter = 60L, tol = 1e-7, axis_refine = "none")))
 }
 
 # Weighted mean over the outer grid of a slice of the mode matrix.
@@ -109,6 +109,7 @@ test_that("areal SVC: the constant folds into the covariate coefficient, preserv
   }
   cond1 <- function(C) { r <- rowSums(C); C - tcrossprod(r) / sum(r) }
   tg <- fit_fold$theta_grid[, 1]
+  expect_equal(sort(unname(tg)), sort(tau_grid))
   expect_equal(fit_none$theta_grid[, 1], tg)
   ev_diff <- vapply(tg, function(t) {
     Ca <- solve(t * (Q + 1 / n_s))

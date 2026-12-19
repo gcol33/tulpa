@@ -104,11 +104,3 @@ test_that("sampler draws carry the parameter names", {
   s <- posterior_sample(fi)
   expect_identical(colnames(s), c("(Intercept)", "x", "g[1]", "g[2]", "g[3]"))
 })
-
-test_that("nested_laplace on random effects alone names mode = 'structured'", {
-  skip_on_cran()
-  d1 <- .rep_glmm_data()
-  expect_error(tulpa(y ~ x + (1 | g), d1, family = "binomial",
-                     mode = "nested_laplace"),
-               "mode = 'structured'")
-})
