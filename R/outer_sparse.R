@@ -86,14 +86,20 @@
          state = function() list(points = points, cells = cells, native = native))
 }
 
+# One tensor's interpolant at rows of a read of `groups` equal shifts, with the
+# cache of the nodes already interpolated. A node is addressed by its place
+# within its shift and its shift's place among the `groups`, so the address of
+# a node holds while a read grows within its shifts and changes with the number
+# of shifts: a cache written under another number of shifts is not read.
 .nl_sparse_prediction <- function(grid, values, query, rows, groups, previous = NULL) {
     n <- nrow(query)
     selected <- if (is.null(rows)) seq_len(n) else rows
     per_group <- n / groups
     ids <- ((selected - 1L) %% per_group) * groups +
         (selected - 1L) %/% per_group + 1L
-    if (is.null(previous)) previous <- list(dense = 0L, ids = integer(),
-        values = matrix(numeric(), 0L, ncol(values)))
+    if (is.null(previous) || previous$groups != groups)
+        previous <- list(dense = 0L, ids = integer(),
+            values = matrix(numeric(), 0L, ncol(values)), groups = groups)
     lookup <- function(ids, state) {
         at <- ids
         sparse <- which(ids > state$dense)
@@ -119,7 +125,8 @@
         if (length(missing)) stored[missing, ] <- fresh
         outside <- which(previous$ids > n)
         stored <- rbind(stored, previous$values[previous$dense + outside, , drop = FALSE])
-        previous <- list(dense = n, ids = previous$ids[outside], values = stored)
+        previous <- list(dense = n, ids = previous$ids[outside], values = stored,
+                         groups = groups)
     } else if (length(missing)) {
         previous$ids <- c(previous$ids, missing)
         previous$values <- rbind(previous$values, fresh)
@@ -276,6 +283,12 @@
          u = log(cells), correction = read$correction, groups = groups)
 }
 
+# The rows of a read that rank native refinements: the leading nodes of each of
+# its first shifts.
+.nl_sparse_read_prefix <- function(groups, shifts = 8L, width = 512L) {
+    unlist(lapply(seq_len(shifts), function(g) utils::head(which(groups == g), width)))
+}
+
 .nl_sparse_add_shifts <- function(groups, maximum, error, remaining, family) {
     # Equal-sized independent shifts give a standard error proportional to
     # 1/sqrt(groups). The simultaneous t critical value also changes with df.
@@ -358,7 +371,7 @@
     read <- list(correction = all_read$correction)
     full_read <- cfg$read_nodes <= 4096L
     if (!full_read) {
-        at <- unlist(lapply(seq_len(8L), function(g) utils::head(which(groups == g), 512L)))
+        at <- .nl_sparse_read_prefix(groups)
         query <- query[at, , drop = FALSE]
         cells <- cells[at, , drop = FALSE]
         log_q <- log_q[at]
@@ -653,7 +666,7 @@
             length(active) && !grid_resolved) {
             # Use a prefix of each scramble to rank native refinements. The
             # complete read certifies the resulting posterior at the same nodes.
-            at <- unlist(lapply(seq_len(8L), function(g) utils::head(which(groups == g), 512L)))
+            at <- .nl_sparse_read_prefix(groups)
             query <- query[at, , drop = FALSE]
             cells <- cells[at, , drop = FALSE]
             log_q <- log_q[at]

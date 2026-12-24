@@ -368,3 +368,29 @@ test_that("outer point keys print every coordinate to 17 significant digits", {
   expect_identical(tulpa:::.nl_outer_point_key(points[0L, , drop = FALSE]), character(0))
   expect_identical(tulpa:::.nl_outer_point_key(matrix(c(1, 2), ncol = 1L)), c("1", "2"))
 })
+
+test_that("a prediction cache is read only under the number of shifts it was written for", {
+  nodes <- list(c(-1, 0, 1), c(-1, 0, 1))
+  points <- as.matrix(expand.grid(nodes))
+  grid <- list(nodes = nodes, rows = seq_len(nrow(points)))
+  values <- cbind(points[, 1] + 2 * points[, 2], points[, 1] * points[, 2])
+  # A read of 16 shifts of 4 nodes, and its prefix of 2 nodes of the first 8.
+  shift <- rep(seq_len(16L), each = 4L)
+  place <- rep(seq_len(4L), 16L)
+  query <- cbind(sin(seq_along(shift)), cos(3 * seq_along(shift))) * .9
+  full <- tulpa:::.nl_sparse_prediction(grid, values, query, rows = seq_along(shift),
+                                        groups = 16L)
+  at <- which(shift <= 8L & place <= 2L)
+  prefix <- query[at, , drop = FALSE]
+  fresh <- tulpa:::.nl_sparse_prediction(grid, values, prefix, rows = seq_along(at),
+                                         groups = 8L)
+  expect_equal(fresh$values, full$values[at, , drop = FALSE], tolerance = 1e-12)
+  cached <- tulpa:::.nl_sparse_prediction(grid, values, prefix, rows = seq_along(at),
+                                          groups = 8L, previous = full$cache)
+  expect_identical(cached$values, fresh$values)
+  # Under one number of shifts the cache serves the nodes it holds.
+  again <- tulpa:::.nl_sparse_prediction(grid, values, prefix, rows = c(2L, 9L),
+                                         groups = 8L, previous = fresh$cache)
+  expect_identical(again$values, fresh$values[c(2L, 9L), , drop = FALSE])
+  expect_identical(again$cache, fresh$cache)
+})
