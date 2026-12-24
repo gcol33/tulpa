@@ -163,7 +163,11 @@ df <- data.frame(
 )
 df$count <- rpois(n, exp(1 + 0.2 * df$depth))
 
-# Both scales' variances and ranges are integrated by nested Laplace.
+# Both scales' variances and ranges are integrated by nested Laplace. The
+# quadrature over the four hyperparameters refines until their quantiles are
+# resolved to `quad_tol` posterior SDs (default 0.05) and the log evidence to
+# `quad_evidence_tol` nats (default 0.02); looser targets on a small read
+# keep this example short.
 fit <- tulpa(
   count ~ depth + temp,
   data = df,
@@ -174,7 +178,9 @@ fit <- tulpa(
     range_regional = c(1, 5),
     nn_local = 5L,
     nn_regional = 8L
-  )
+  ),
+  control = list(quad_tol = 0.5, quad_evidence_tol = 0.5,
+                 quad_read_nodes = 4096L, quad_read_max_nodes = 4096L)
 )
 spatial_range(fit)
 head(field_effects(fit, component = "regional"))
