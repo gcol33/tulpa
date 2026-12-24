@@ -19,10 +19,10 @@
 
 * Nested-Laplace fits on the adaptive sparse rule (`spatial_multiscale()` and
   HSGP sums) integrate in a fraction of the time at the same accuracy. The
-  25-location `spatial_multiscale()` example at the default tolerances takes 43
-  s of processor time, from over 20 minutes: a fit whose read had grown no
-  longer refines on misread frontier surpluses (146941 outer cells, now 5741),
-  a shared spline tensor is built only where reading it repays building it, and
+  25-location `spatial_multiscale()` example at the default tolerances solves
+  5741 outer cells where it solved 146941, in 43 s of processor time. A fit
+  whose read had grown no longer refines on misread frontier surpluses, a
+  shared spline tensor is built only where reading it repays building it, and
   the mixture quantiles evaluate one exponential per component.
 
 * The fused beta likelihood row used on the device computes the logit slope
