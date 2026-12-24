@@ -17,6 +17,12 @@ TULPA_HD inline double fused_logistic(double x) {
     const double e = std::exp(x < 0 ? x : -x);
     return x < 0 ? e/(1+e) : 1/(1+e);
 }
+// d logistic(x) / dx from exp(-|x|): the product p * (1 - p) is exactly 0 once
+// p rounds to 1 (x above about 37), where the slope is still exp(-x).
+TULPA_HD inline double fused_logistic_slope(double x) {
+    const double e = std::exp(x < 0 ? x : -x);
+    return e/((1+e)*(1+e));
+}
 TULPA_HD inline double fused_softplus(double x) {
     return CountScalarMath::softplus(x);
 }
@@ -46,7 +52,7 @@ template<int Family> TULPA_HD inline FusedRow fused_base_row(
         const double q = 1-p, pq = p*q, a = p*phi, b = q*phi;
         if constexpr (family == FusedFamily::Beta) {
             r.value = beta_log_density(y, p, q, phi, std::log(y), std::log1p(-y));
-            const double dmu=raw_p*(1-raw_p);
+            const double dmu=fused_logistic_slope(eta);
             r.score = dmu*beta_mu_score(y,p,phi);
             r.weight = (dmu*phi)*(dmu*phi)*(fused_trigamma(a)+fused_trigamma(b));
             r.observed = r.weight-(1-2*raw_p)*r.score;

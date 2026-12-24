@@ -171,6 +171,16 @@ Rcpp::NumericVector cpp_negbin_fused_terms(double eta, int y, double phi) {
       Rcpp::_["neg_hess"] = r.observed);
 }
 
+// Host evaluation of the fused beta arithmetic.
+// [[Rcpp::export]]
+Rcpp::NumericVector cpp_beta_fused_terms(double eta, double y, double phi) {
+  const auto r = tulpa::math::fused_base_row<
+      static_cast<int>(tulpa::math::FusedFamily::Beta)>(y, 1, eta, phi, 0.0);
+  return Rcpp::NumericVector::create(
+      Rcpp::_["log_lik"] = r.value, Rcpp::_["grad"] = r.score,
+      Rcpp::_["neg_hess"] = r.observed);
+}
+
 // Host evaluation of the fused zero-truncated count arithmetic.
 // [[Rcpp::export]]
 Rcpp::NumericVector cpp_truncated_fused_terms(double eta, int y, double phi,
