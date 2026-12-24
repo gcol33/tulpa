@@ -1,7 +1,9 @@
 .nl_sparse_key <- function(index) paste(index, collapse = ":")
 
 .nl_outer_point_key <- function(points) {
-    apply(points, 1L, function(row) paste(sprintf("%.17g", row), collapse = ":"))
+    if (!nrow(points)) return(character(0))
+    do.call(paste, c(lapply(seq_len(ncol(points)), function(j)
+        sprintf("%.17g", points[, j])), sep = ":"))
 }
 
 .nl_sparse_tensor <- function(rules, index) {
@@ -220,9 +222,10 @@
     features
 }
 
-.nl_sparse_positive_mixture <- function(native, points, read_points, base, interpolated, weights) {
+.nl_sparse_positive_mixture <- function(native, points, read_points, base, interpolated, weights,
+                                        cell_cov = NULL) {
     native$weights <- base / sum(base)
-    moments <- .nested_fixed_moments(native, include_zero = TRUE)
+    moments <- .nested_fixed_moments(native, include_zero = TRUE, cell_cov = cell_cov)
     p <- if (is.null(moments)) 0L else ncol(moments$mu)
     keep <- if (p) moments$keep else seq_along(base)
     features <- matrix(numeric(0), length(keep), 0L)
@@ -375,6 +378,7 @@
     compiled <- NULL
     compiled_key <- NULL
     read_prefix <- NULL
+    cell_cov <- NULL
     on.exit(if (!is.null(compiled)) cpp_outer_sparse_clear(compiled$pointer), add = TRUE)
     repeat {
         boundary <- Filter(function(index) !any(vapply(c(accepted, active), function(other)
@@ -385,7 +389,8 @@
         native$theta_grid <- state$cells
         ratio <- native$log_marginal - transform$log_density(state$points)
         native$weights <- rep(1 / length(ratio), length(ratio))
-        moments <- .nested_fixed_moments(native, include_zero = TRUE)
+        cell_cov <- .nested_cell_fixed_covs(native$grid_hessians, cell_cov)
+        moments <- .nested_fixed_moments(native, include_zero = TRUE, cell_cov = cell_cov)
         values <- matrix(ratio, ncol = 1L)
         if (!is.null(transform$reference))
             values[, 1L] <- ratio - transform$reference(state$points)
@@ -418,7 +423,7 @@
                 exp(ratio[grid$rows] - max(ratio))
         }
         fixed <- .nl_sparse_positive_mixture(native, state$cells, cells,
-            base, interpolated, weights)
+            base, interpolated, weights, cell_cov)
         native$weights <- fixed$weights
         hyper <- vapply(seq_len(d), function(j)
             .nl_wtd_quantile(u[, j], weights, c(.025, .5, .975), outside = "clamp"), numeric(3L))

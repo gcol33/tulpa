@@ -194,8 +194,12 @@ test_that("read budgets follow the binding quantity and measured sampling rate",
                          refit = TRUE), "refine")
 })
 
-test_that("adaptive quadrature resolves a five-axis analytic posterior and mixture", {
-  skip_on_cran()
+# A five-axis posterior with a closed form: independent standard normal log
+# coordinates on the local pair and the group scale, the regional pair on its PC
+# prior, and one fixed effect whose conditional mean is linear in the log
+# hyperparameters with variance 0.3. `log_marginal(cells)` is the per-cell
+# result an inner solve returns.
+five_axis_posterior <- function() {
   prior <- lapply(c("local", "regional"), function(name)
     list(type = "hsgp", name = name, prior_sigma = c(1, .1), prior_range = c(1, .1)))
   prior[[3L]] <- list(type = "iid", name = "group", sigma_grid = exp(c(-2, 0, 2)))
@@ -210,17 +214,33 @@ test_that("adaptive quadrature resolves a five-axis analytic posterior and mixtu
   weights <- Reduce(`*`, as.data.frame(expand.grid(gl$w, gl$w, gh$weights, gh$weights, gh$weights)))
   res <- list(theta_grid = points, weights = weights, axis_offsets = c(0L, 2L, 4L, 5L),
     outer_mode_u = rep(0, 5), outer_mode_cov_u = diag(5))
-  count <- 0L
-  probe_keys <- character()
-  solve <- function(cells, retain) {
-    count <<- count + nrow(cells)
-    if (!retain) probe_keys <<- c(probe_keys, tulpa:::.nl_outer_point_key(cells))
+  log_marginal <- function(cells) {
     sigma <- sqrt(cells[, 3]); ell <- cells[, 4]
     list(log_marginal = rowSums(dnorm(log(cells[, c(1, 2, 5), drop = FALSE]), log = TRUE)) +
       log(rate / 2) + log(sigma) - rate * sigma + log(range_rate) - log(ell) - range_rate / ell,
       log_hyperprior_axes = colnames(cells),
       grid_modes = as.list(log(cells[, 1]) + .2 * log(cells[, 2]) + .3 * log(cells[, 5])),
       grid_hessians = rep(list(matrix(1 / .3)), nrow(cells)))
+  }
+  list(prior = prior, res = res, points = points, weights = weights, rate = rate,
+       range_rate = range_rate, log_marginal = log_marginal)
+}
+
+test_that("adaptive quadrature resolves a five-axis analytic posterior and mixture", {
+  skip_on_cran()
+  fixture <- five_axis_posterior()
+  prior <- fixture$prior
+  res <- fixture$res
+  points <- fixture$points
+  weights <- fixture$weights
+  rate <- fixture$rate
+  range_rate <- fixture$range_rate
+  count <- 0L
+  probe_keys <- character()
+  solve <- function(cells, retain) {
+    count <<- count + nrow(cells)
+    if (!retain) probe_keys <<- c(probe_keys, tulpa:::.nl_outer_point_key(cells))
+    fixture$log_marginal(cells)
   }
   transport <- tulpa:::.nl_aghq_transform(res, prior, solve, 7)
   projected <- prior
@@ -295,4 +315,56 @@ test_that("adaptive quadrature resolves a five-axis analytic posterior and mixtu
   expect_gte(state$error$max, .2)
   expect_lte(max(state$read_history[, "read_nodes"]), 512L)
   expect_gt(length(unique(state$read_history[, "points"])), 3L)
+})
+
+test_that("adaptive quadrature inverts each solved cell's fixed-effect precision once", {
+  skip_on_cran()
+  fixture <- five_axis_posterior()
+  inverted <- 0L
+  invert <- tulpa:::.nested_cell_fixed_cov
+  local_mocked_bindings(.nested_cell_fixed_cov = function(Hg, p) {
+    inverted <<- inverted + 1L
+    invert(Hg, p)
+  }, .package = "tulpa")
+  fit <- tulpa:::.nl_aghq_integrate(fixture$res,
+    function(cells, retain) fixture$log_marginal(cells), fixture$prior,
+    tulpa:::.nl_aghq_config(list(quad_read_nodes = 128L, quad_read_max_nodes = 512L,
+                              quad_max_level = 3L, quad_evidence_tol = 1)))
+  state <- fit$outer_quadrature
+  expect_gt(nrow(state$history), 1L)
+  expect_identical(inverted, as.integer(state$n))
+})
+
+test_that("supplied cell covariances reproduce the fixed-effect moments", {
+  H <- list(matrix(c(2, .5, .5, 1), 2L), NULL, matrix(c(1, .2, .2, 3), 2L),
+            matrix(c(4, 1, 1, 2), 2L))
+  object <- list(grid_hessians = H,
+    grid_modes = list(c(.1, -.2), c(0, 0), c(.4, .3), c(-.5, .2)),
+    weights = c(.2, .1, 0, .7))
+  covs <- tulpa:::.nested_cell_fixed_covs(H)
+  expect_length(covs, length(H))
+  expect_null(covs[[2L]])
+  expect_identical(covs[[4L]], tulpa:::.spd_inverse(H[[4L]]))
+  for (zero in c(FALSE, TRUE)) {
+    expect_identical(
+      tulpa:::.nested_fixed_moments(object, include_zero = zero, cell_cov = covs),
+      tulpa:::.nested_fixed_moments(object, include_zero = zero))
+  }
+  # Cells already inverted are carried, and only the appended ones are computed.
+  known <- list(matrix(-1, 2L, 2L), NULL)
+  extended <- tulpa:::.nested_cell_fixed_covs(H, known)
+  expect_identical(extended[1:2], known)
+  expect_identical(extended[3:4], covs[3:4])
+  expect_identical(tulpa:::.nested_cell_fixed_covs(H, covs), covs)
+})
+
+test_that("outer point keys print every coordinate to 17 significant digits", {
+  points <- rbind(c(1 / 3, -2.5e-310, 1e300), c(0.1 + 0.2, 0.3, 4), c(1 / 3, 0, 1e300))
+  colnames(points) <- c("a", "b", "c")
+  reference <- apply(points, 1L, function(row) paste(sprintf("%.17g", row), collapse = ":"))
+  expect_identical(tulpa:::.nl_outer_point_key(points), reference)
+  expect_identical(anyDuplicated(tulpa:::.nl_outer_point_key(points)), 0L)
+  expect_identical(tulpa:::.nl_outer_point_key(points[2L, , drop = FALSE]), reference[2L])
+  expect_identical(tulpa:::.nl_outer_point_key(points[0L, , drop = FALSE]), character(0))
+  expect_identical(tulpa:::.nl_outer_point_key(matrix(c(1, 2), ncol = 1L)), c("1", "2"))
 })

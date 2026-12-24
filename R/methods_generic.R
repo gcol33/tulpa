@@ -342,8 +342,14 @@
 # `tulpa_posterior_draws()`) reaches the same cell this read summarized rather
 # than re-deriving which cells were retained. Only the component variances are
 # returned in `var`, since that is all the mixture CDF needs.
+#
+# `cell_cov` supplies the cells' fixed-effect covariances
+# (`.nested_cell_fixed_covs()`), one entry per grid cell, for a caller that
+# reads the moments of one growing set of cells under several weightings: a
+# cell's covariance depends on its own precision alone, so it is inverted once.
 #' @keywords internal
-.nested_fixed_moments <- function(object, include_zero = FALSE) {
+.nested_fixed_moments <- function(object, include_zero = FALSE,
+                                  cell_cov = NULL) {
   H <- object$grid_hessians
   M <- .nested_grid_means(object)
   if (is.null(H) || is.null(M) || is.null(object$weights)) return(NULL)
@@ -367,7 +373,7 @@
   var_k <- matrix(NA_real_, length(keep), p)
   for (i in seq_along(keep)) {
     g  <- keep[i]
-    Vg <- .nested_cell_fixed_cov(H[[g]], p)
+    Vg <- if (is.null(cell_cov)) .nested_cell_fixed_cov(H[[g]], p) else cell_cov[[g]]
     mu <- M[[g]]
     S <- S + wk[i] * Vg
     mu_k[i, ]  <- mu
@@ -519,6 +525,20 @@
 #' @keywords internal
 .nested_cell_fixed_cov <- function(Hg, p) {
   tryCatch(.spd_inverse(Hg), error = function(e) matrix(NA_real_, p, p))
+}
+
+# The fixed-effect covariance of every outer-grid cell, one list entry per
+# entry of `H` and NULL where the cell retained no precision. `known` holds the
+# covariances of the leading cells of `H`, already inverted; only the cells
+# after them are inverted, so a grid that grows by appending cells pays for each
+# cell once.
+#' @keywords internal
+.nested_cell_fixed_covs <- function(H, known = NULL) {
+  fresh <- seq_along(H) > length(known)
+  c(known, lapply(H[fresh], function(Hg) {
+    if (is.null(Hg)) return(NULL)
+    .nested_cell_fixed_cov(Hg, NROW(Hg))
+  }))
 }
 
 
