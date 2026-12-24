@@ -1,14 +1,14 @@
 #include <RcppEigen.h>
 #include "tulpa_stop.h"
+#include <array>
 #include <map>
+#include <set>
 #include <limits>
 #include "outer_spline.h"
 
 namespace tulpa_outer_compile {
 
 using tulpa_outer_spline::Axis;
-using tulpa_outer_spline::collocation;
-using tulpa_outer_spline::transform_axis;
 
 struct Term {
     std::vector<int> index;
@@ -65,10 +65,96 @@ inline Axis common_axis(const std::vector<Term>& terms, const std::vector<int>& 
     return Axis(std::move(knots), degree);
 }
 
-struct PlanGroup { std::vector<int> members; std::vector<Axis> axes; };
-struct Plan { int compiled = 0; double cells = 0, corners = 0; std::vector<PlanGroup> groups; };
+// The coefficients of a spline on `fine` as combinations of its coefficients on
+// `coarse`, whose spline space `fine` contains and which is constant beyond its
+// own range. Row i combines the coarse coefficients first[i] .. first[i] + width - 1.
+struct Refinement {
+    int width;
+    std::vector<int> first;
+    std::vector<std::array<double, 4>> weights;
 
-inline Plan plan(const std::vector<Term>& terms, int compiled) {
+    Refinement(const Axis& coarse, const Axis& fine) : width(coarse.degree + 1),
+        first(fine.x.size(), 0), weights(fine.x.size()) {
+        const int last = static_cast<int>(coarse.x.size()) - width;
+        for (std::size_t i = 0; i < fine.x.size(); ++i) {
+            weights[i].fill(0);
+            if (!coarse.degree) { weights[i][0] = 1; continue; }
+            // Coefficient i of a spline is the blossom of any of its pieces in
+            // the support of basis function i, at that function's inner knots.
+            std::size_t piece = i;
+            for (std::size_t m = i; m <= i + fine.degree; ++m)
+                if (fine.knots[m] < fine.knots[m + 1] &&
+                    (fine.knots[m] <= fine.x[i] || fine.knots[piece] == fine.knots[piece + 1]))
+                    piece = m;
+            const double middle = (fine.knots[piece] + fine.knots[piece + 1]) / 2;
+            if (middle < coarse.x.front()) { weights[i][0] = 1; continue; }
+            if (middle > coarse.x.back()) {
+                first[i] = last;
+                weights[i][coarse.degree] = 1;
+                continue;
+            }
+            const int span = coarse.interval(middle);
+            const double* argument = &fine.knots[i + 1];
+            first[i] = span - coarse.degree;
+            if (coarse.degree == fine.degree) {
+                weights[i] = coarse.blossom(argument, span);
+            } else {
+                // A linear piece raised to degree q has the mean of its values
+                // at the q arguments as its blossom.
+                for (int k = 0; k < fine.degree; ++k) {
+                    const auto at = coarse.blossom(argument + k, span);
+                    for (int c = 0; c < width; ++c) weights[i][c] += at[c] / fine.degree;
+                }
+            }
+        }
+    }
+};
+
+// Coefficients of one tensor: a row per field, a column per cell, first axis fastest.
+struct Chunk { std::vector<int> index; std::vector<std::size_t> sizes; Eigen::MatrixXd values; };
+
+// Add `chunk`, refined along `axis`, to `target` of the refined size.
+inline void refine_axis(const Chunk& chunk, int axis, const Refinement& refinement,
+    Eigen::MatrixXd& target) {
+    const std::size_t n = chunk.sizes[axis], refined = refinement.first.size();
+    std::size_t step = chunk.values.rows();
+    for (int j = 0; j < axis; ++j) step *= chunk.sizes[j];
+    const std::size_t blocks = chunk.values.size() / (step * n);
+    for (std::size_t b = 0; b < blocks; ++b) for (std::size_t i = 0; i < refined; ++i) {
+        double* out = target.data() + (b * refined + i) * step;
+        for (int c = 0; c < refinement.width; ++c) {
+            const double weight = refinement.weights[i][c];
+            if (weight == 0) continue;
+            const double* in = chunk.values.data() + (b * n + refinement.first[i] + c) * step;
+            for (std::size_t s = 0; s < step; ++s) out[s] += weight * in[s];
+        }
+    }
+}
+
+struct PlanGroup { std::vector<int> members; std::vector<Axis> axes; };
+
+// Terms agreeing beyond the leading `compiled` axes share one coefficient tensor
+// on the common refinement of those axes. `work` counts the multiply-adds per
+// field of refining the terms and reading `n_query` points.
+struct Plan { int compiled = 0; double cells = 0, work = 0; std::vector<PlanGroup> groups; };
+
+inline double refinement_work(const PlanGroup& group, const std::vector<Term>& terms, int compiled) {
+    double work = 0, refined = 1;
+    for (int j = 0; j < compiled; ++j) {
+        refined *= group.axes[j].x.size();
+        std::set<std::vector<int>> chunks;
+        for (int member : group.members) {
+            const auto& term = terms[member];
+            if (!chunks.emplace(term.index.begin() + j, term.index.begin() + compiled).second) continue;
+            double cells = refined * (term.axes[j].degree + 1);
+            for (std::size_t k = j + 1; k < term.axes.size(); ++k) cells *= term.axes[k].x.size();
+            work += cells;
+        }
+    }
+    return work;
+}
+
+inline Plan plan(const std::vector<Term>& terms, int compiled, int n_query) {
     const int d = terms.front().axes.size();
     std::map<std::vector<int>, std::vector<int>> membership;
     for (std::size_t i = 0; i < terms.size(); ++i)
@@ -86,79 +172,59 @@ inline Plan plan(const std::vector<Term>& terms, int compiled) {
             corners *= group.axes.back().degree + 1;
         }
         result.cells += cells;
-        result.corners += corners;
+        result.work += corners * n_query + refinement_work(group, terms, compiled);
         result.groups.push_back(std::move(group));
     }
     return result;
 }
 
-struct Chunk { std::vector<int> index; std::vector<std::size_t> sizes; Eigen::MatrixXd values; };
 struct Group { std::vector<Axis> axes; Eigen::MatrixXd coefficients; };
 struct Spline { int d = 0, fields = 0, compiled = 0; double cells = 0; Eigen::VectorXd offset; std::vector<Group> groups; };
 
 inline Group compile_group(const PlanGroup& group, const std::vector<Term>& terms,
     const Rcpp::NumericMatrix& values, const Eigen::VectorXd& center, int compiled) {
-    const int d = group.axes.size(), fields = values.ncol();
+    const int fields = values.ncol();
     std::vector<Chunk> chunks;
     for (int member : group.members) {
         const auto& term = terms[member];
         Chunk chunk;
         chunk.index = term.index;
         for (const auto& axis : term.axes) chunk.sizes.push_back(axis.x.size());
-        chunk.values.resize(term.rows.size(), fields);
+        Eigen::MatrixXd nodal(term.rows.size(), fields);
         for (int f = 0; f < fields; ++f) for (int i = 0; i < term.rows.size(); ++i) {
             const int row = term.rows[i] - 1;
             if (row < 0 || row >= values.nrow() || !std::isfinite(values(row, f)))
                 tulpa::stop("Sparse spline rows and values must be finite and valid.");
-            chunk.values(i, f) = (values(row, f) - center[f]) * term.coefficient;
+            nodal(i, f) = (values(row, f) - center[f]) * term.coefficient;
         }
+        chunk.values = tulpa_outer_spline::coefficients(term.axes, std::move(nodal)).transpose();
         chunks.push_back(std::move(chunk));
     }
     for (int j = 0; j < compiled; ++j) {
         const auto& common = group.axes[j];
-        const Eigen::MatrixXd B = collocation(common, common.x);
-        std::map<int, Eigen::MatrixXd> operators;
+        std::map<int, Refinement> refinements;
+        for (int member : group.members)
+            refinements.try_emplace(terms[member].index[j], terms[member].axes[j], common);
         std::map<std::vector<int>, Chunk> merged;
         for (auto& chunk : chunks) {
             Rcpp::checkUserInterrupt();
-            const int level = chunk.index[j];
-            if (!operators.count(level)) {
-                const Axis* original = nullptr;
-                for (int member : group.members) if (terms[member].index[j] == level) {
-                    original = &terms[member].axes[j]; break;
-                }
-                Eigen::MatrixXd A;
-                if (!original->degree) A = Eigen::MatrixXd::Ones(common.x.size(), 1);
-                else {
-                    Eigen::MatrixXd inverse = Eigen::MatrixXd::Identity(original->x.size(), original->x.size());
-                    if (original->degree > 1) inverse = collocation(*original, original->x).partialPivLu().solve(inverse).eval();
-                    A = B.partialPivLu().solve(collocation(*original, common.x) * inverse);
-                }
-                operators.emplace(level, std::move(A));
+            auto& target = merged[std::vector<int>(chunk.index.begin() + j + 1,
+                                                   chunk.index.begin() + compiled)];
+            if (target.index.empty()) {
+                target.index = chunk.index;
+                target.sizes = chunk.sizes;
+                target.sizes[j] = common.x.size();
+                target.values = Eigen::MatrixXd::Zero(fields,
+                    chunk.values.cols() / chunk.sizes[j] * common.x.size());
             }
-            const Eigen::MatrixXd& A = operators.at(level);
-            Eigen::MatrixXd projected = transform_axis(chunk.values, chunk.sizes, j,
-                [&](const Eigen::MatrixXd& rhs) { return (A * rhs).eval(); });
-            chunk.sizes[j] = common.x.size();
-            std::vector<int> key(chunk.index.begin() + j + 1, chunk.index.begin() + compiled);
-            auto found = merged.find(key);
-            if (found == merged.end()) {
-                chunk.values = std::move(projected);
-                merged.emplace(std::move(key), std::move(chunk));
-            } else found->second.values += projected;
+            refine_axis(chunk, j, refinements.at(chunk.index[j]), target.values);
+            chunk.values.resize(0, 0);
         }
         chunks.clear();
         for (auto& item : merged) chunks.push_back(std::move(item.second));
     }
     Chunk chunk = std::move(chunks.front());
     for (std::size_t i = 1; i < chunks.size(); ++i) chunk.values += chunks[i].values;
-    for (int j = compiled; j < d; ++j) {
-        const auto& axis = group.axes[j];
-        if (axis.degree <= 1) continue;
-        const Eigen::MatrixXd B = collocation(axis, axis.x);
-        chunk.values = transform_axis(chunk.values, chunk.sizes, j,
-            [&](const Eigen::MatrixXd& rhs) { return B.partialPivLu().solve(rhs).eval(); });
-    }
     return Group{group.axes, std::move(chunk.values)};
 }
 
@@ -176,12 +242,10 @@ Rcpp::List cpp_outer_sparse_compile(Rcpp::List input, Rcpp::NumericMatrix values
     if (!d) tulpa::stop("Sparse splines require at least one axis.");
     for (const auto& term : terms) if (term.axes.size() != static_cast<std::size_t>(d))
         tulpa::stop("Sparse spline terms have inconsistent dimensions.");
-    Plan selected = plan(terms, 0);
-    const double budget = std::max(selected.cells, static_cast<double>(n_query) * terms.size());
+    Plan selected = plan(terms, 0, n_query);
     for (int k = 1; k <= d; ++k) {
-        Plan candidate = plan(terms, k);
-        if (candidate.cells <= budget && candidate.corners < selected.corners)
-            selected = std::move(candidate);
+        Plan candidate = plan(terms, k, n_query);
+        if (candidate.work < selected.work) selected = std::move(candidate);
     }
     Rcpp::XPtr<Spline> spline = previous == R_NilValue ? Rcpp::XPtr<Spline>(new Spline(), true) : Rcpp::XPtr<Spline>(previous);
     spline->groups.clear();
@@ -197,7 +261,7 @@ Rcpp::List cpp_outer_sparse_compile(Rcpp::List input, Rcpp::NumericMatrix values
         spline->groups.push_back(compile_group(group, terms, values, center, selected.compiled));
     return Rcpp::List::create(Rcpp::Named("pointer") = spline,
         Rcpp::Named("groups") = spline->groups.size(), Rcpp::Named("coefficients") = selected.cells,
-        Rcpp::Named("compiled_axes") = selected.compiled);
+        Rcpp::Named("compiled_axes") = selected.compiled, Rcpp::Named("work") = selected.work);
 }
 
 // [[Rcpp::export]]

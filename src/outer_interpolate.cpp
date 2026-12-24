@@ -10,6 +10,7 @@
 #include <unordered_map>
 #include <cstdint>
 #include <cstring>
+#include "fastmath.h"
 #include "sobol.h"
 
 #include "outer_spline.h"
@@ -18,29 +19,73 @@ namespace tulpa_outer_mixture {
 
 struct Value { double cdf, density; };
 
-template<bool need_density>
+// The standard normal distribution function and density at z, from the rational
+// approximations of Cody (1969, Math. Comp. 23, 631-637) on |z| below 0.67449,
+// below sqrt(32) and beyond. The tail forms scale the exponential the density
+// needs, so the pair costs one exponential.
+static inline Value standard_normal(double z) {
+    constexpr double inv_sqrt_2pi = 0.39894228040143267794;
+    const double y = std::abs(z), square = z * z;
+    const double kernel = tulpa::fastmath::exp(-0.5 * square);
+    const double density = inv_sqrt_2pi * kernel;
+    if (y <= 0.67448975) {
+        const double numerator = (((0.065682337918207449113 * square + 2.2352520354606839287) *
+            square + 161.02823106855587881) * square + 1067.6894854603709582) * square +
+            18154.981253343561249;
+        const double denominator = (((square + 47.20258190468824187) * square +
+            976.09855173777669322) * square + 10260.932208618978205) * square +
+            45507.789335026729956;
+        return {0.5 + z * numerator / denominator, density};
+    }
+    double ratio;
+    if (y <= 5.65685424949238019521) {
+        constexpr double c[] = {1.0765576773720192317e-8, 0.39894151208813466764,
+            8.8831497943883759412, 93.506656132177855979, 597.27027639480026226,
+            2494.5375852903726711, 6848.1904505362823326, 11602.651437647350124,
+            9842.7148383839780218};
+        constexpr double d[] = {1, 22.266688044328115691, 235.38790178262499861,
+            1519.377599407554805, 6485.558298266760755, 18615.571640885098091,
+            34900.952721145977266, 38912.003286093271411, 19685.429676859990727};
+        double numerator = c[0], denominator = d[0];
+        for (int i = 1; i < 9; ++i) {
+            numerator = numerator * y + c[i];
+            denominator = denominator * y + d[i];
+        }
+        ratio = numerator / denominator;
+    } else {
+        constexpr double p[] = {0.02307344176494017303, 0.21589853405795699,
+            0.1274011611602473639, 0.022235277870649807, 0.001421619193227893466,
+            2.9112874951168792e-5};
+        constexpr double q[] = {1, 1.28426009614491121, 0.468238212480865118,
+            0.0659881378689285515, 0.00378239633202758244, 7.29751555083966205e-5};
+        const double inverse = 1 / square;
+        double numerator = p[0], denominator = q[0];
+        for (int i = 1; i < 6; ++i) {
+            numerator = numerator * inverse + p[i];
+            denominator = denominator * inverse + q[i];
+        }
+        ratio = (inv_sqrt_2pi - inverse * numerator / denominator) / y;
+    }
+    const double tail = ratio * kernel;
+    return {z > 0 ? 1 - tail : tail, density};
+}
+
 static inline Value evaluate(const Rcpp::NumericMatrix& mu,
     const Rcpp::NumericMatrix& sd, const Rcpp::NumericVector& mass, int column,
     double x) {
-    constexpr double inv_sqrt_2 = 0.70710678118654752440;
-    constexpr double inv_sqrt_2pi = 0.39894228040143267794;
     double cdf = 0, density = 0, cdf_error = 0, density_error = 0;
     for (int i = 0; i < mu.nrow(); ++i) {
-        const double s = sd(i, column);
-        const double z = s > 0 ? (x - mu(i, column)) / s : 0;
-        const double probability = s > 0 ? 0.5 * std::erfc(-z * inv_sqrt_2) :
-            (x >= mu(i, column) ? 1.0 : 0.0);
-        const double c = mass[i] * probability - cdf_error;
+        const double s = sd(i, column), distance = x - mu(i, column);
+        const Value unit = s > 0 ? standard_normal(distance / s) : Value{distance >= 0 ? 1.0 : 0.0, 0.0};
+        const double c = mass[i] * unit.cdf - cdf_error;
         const double next_cdf = cdf + c;
         cdf_error = (next_cdf - cdf) - c;
         cdf = next_cdf;
-        if constexpr (need_density) {
-            if (s > 0) {
-                const double f = mass[i] * inv_sqrt_2pi * std::exp(-0.5 * z * z) / s - density_error;
-                const double next_density = density + f;
-                density_error = (next_density - density) - f;
-                density = next_density;
-            }
+        if (s > 0) {
+            const double f = mass[i] * unit.density / s - density_error;
+            const double next_density = density + f;
+            density_error = (next_density - density) - f;
+            density = next_density;
         }
     }
     return {cdf, density};
@@ -142,8 +187,7 @@ Rcpp::NumericMatrix cpp_nl_mixture_quantiles(Rcpp::NumericMatrix mu,
             for (int iteration = 0; ; ++iteration) {
                 if (iteration % 32 == 0) Rcpp::checkUserInterrupt();
                 const bool newton = iteration < max_iter;
-                const auto value = newton ? tulpa_outer_mixture::evaluate<true>(mu, sd, mass, j, x) :
-                    tulpa_outer_mixture::evaluate<false>(mu, sd, mass, j, x);
+                const auto value = tulpa_outer_mixture::evaluate(mu, sd, mass, j, x);
                 const bool below = value.cdf < target;
                 if (below) lo = x; else hi = x;
                 const double tolerance = std::max(std::numeric_limits<double>::denorm_min(),
@@ -154,7 +198,7 @@ Rcpp::NumericMatrix cpp_nl_mixture_quantiles(Rcpp::NumericMatrix mu,
                     const double step = (value.cdf - target) / value.density;
                     if (std::isfinite(step) && std::abs(step) <= tolerance) {
                         const double adjacent = x + (below ? tolerance : -tolerance);
-                        const double cdf = tulpa_outer_mixture::evaluate<false>(mu, sd, mass, j, adjacent).cdf;
+                        const double cdf = tulpa_outer_mixture::evaluate(mu, sd, mass, j, adjacent).cdf;
                         if (below ? cdf >= target : cdf < target) break;
                     } else {
                         const double candidate = x - step;
@@ -452,7 +496,8 @@ Rcpp::NumericMatrix cpp_outer_tensor_interpolate(Rcpp::List nodes,
     }
     if (total != static_cast<std::size_t>(values.nrow()))
         tulpa::stop("Spline values must cover the full tensor in axis order.");
-    const Eigen::MatrixXd coefficients = tulpa_outer_spline::coefficients(axes, values);
+    const Eigen::MatrixXd coefficients =
+        tulpa_outer_spline::coefficients(axes, values).transpose();
     Rcpp::NumericMatrix out(query.nrow(), fields);
     tulpa_outer_spline::accumulate(axes, coefficients, query, out);
     return out;

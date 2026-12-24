@@ -17,6 +17,14 @@
   fit's device stages in `fit$device`; the request had stopped at the door, so
   the fit reported `requested = "auto"` and an empty stage table.
 
+* Nested-Laplace fits on the adaptive sparse rule (`spatial_multiscale()` and
+  HSGP sums) integrate in a fraction of the time at the same accuracy. The
+  25-location `spatial_multiscale()` example at the default tolerances takes 43
+  s of processor time, from over 20 minutes: a fit whose read had grown no
+  longer refines on misread frontier surpluses (146941 outer cells, now 5741),
+  a shared spline tensor is built only where reading it repays building it, and
+  the mixture quantiles evaluate one exponential per component.
+
 * The fused beta likelihood row used on the device computes the logit slope
   as `exp(-|eta|) / (1 + exp(-|eta|))^2`. The product `p * (1 - p)` is exactly
   0 once `p` rounds to 1 (a linear predictor above about 37), which zeroed the

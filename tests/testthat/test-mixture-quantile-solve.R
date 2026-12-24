@@ -26,6 +26,16 @@ test_that("identical Gaussian components retain analytic quantiles", {
   expect_true(all(is.na(missing$quantiles)))
 })
 
+test_that("mixture quantiles follow the normal distribution across its range", {
+  # Lower-tail levels from the centre to far tails, on one standard component.
+  z <- c(-9, -8, -5.7, -5.6, -3, -.7, -.67, -.1, 0, .3, .68, 2, 5)
+  got <- tulpa:::.nl_gauss_mixture_summary(matrix(0), matrix(1), 1, stats::pnorm(z))
+  # Above the median a level resolves its quantile to its spacing over the density.
+  resolution <- .Machine$double.eps * pmax(1, stats::pnorm(z)) / stats::dnorm(z)
+  resolution[z < 0] <- .Machine$double.eps
+  expect_true(all(abs(as.numeric(got$quantiles) - z) <= 1e-12 + 4 * resolution))
+})
+
 test_that("degenerate Gaussian components preserve quantiles of atoms", {
   got <- tulpa:::.nl_gauss_mixture_summary(matrix(c(-2, 3)), matrix(c(0, 0)), c(.2, .8))
   expect_equal(as.numeric(got$quantiles), c(-2, 3, 3), tolerance = 1e-12)

@@ -40,22 +40,34 @@ struct Axis {
         if (degree) { x.front() = knots.front(); x.back() = knots.back(); }
     }
 
-    std::array<double, 4> weights_at(double value, int span, int polynomial_degree) const {
-        std::array<double, 4> left{}, right{};
+    // The polar form (blossom) of the polynomial piece on knot interval `span`:
+    // the weights of the `degree + 1` coefficients of that piece at the
+    // arguments `argument[0..degree)`. Equal arguments give the B-spline basis
+    // at that value; consecutive knots of a finer basis give a coefficient of
+    // the same spline in that basis.
+    std::array<double, 4> blossom(const double* argument, int span) const {
         std::array<double, 4> weights{};
         weights[0] = 1;
-        for (int j = 1; j <= polynomial_degree; ++j) {
-            left[j] = value - knots[span + 1 - j];
-            right[j] = knots[span + j] - value;
+        for (int j = 1; j <= degree; ++j) {
+            const double value = argument[j - 1];
             double saved = 0;
             for (int r = 0; r < j; ++r) {
-                const double t = weights[r] / (right[r + 1] + left[j - r]);
-                weights[r] = saved + right[r + 1] * t;
-                saved = left[j - r] * t;
+                const double left = value - knots[span + 1 - (j - r)];
+                const double right = knots[span + r + 1] - value;
+                const double t = weights[r] / (right + left);
+                weights[r] = saved + right * t;
+                saved = left * t;
             }
             weights[j] = saved;
         }
         return weights;
+    }
+
+    // The nonempty knot interval holding `value`, which lies in the axis range.
+    int interval(double value) const {
+        const int span = static_cast<int>(std::upper_bound(knots.begin(), knots.end(), value) -
+                                          knots.begin()) - 1;
+        return std::max(degree, std::min(static_cast<int>(x.size()) - 1, span));
     }
 
     int basis(double value, std::array<double, 4>& weights) const {
@@ -65,10 +77,9 @@ struct Axis {
             return 0;
         }
         value = std::max(x.front(), std::min(x.back(), value));
-        int span = static_cast<int>(std::upper_bound(knots.begin(), knots.end(), value) -
-                                    knots.begin()) - 1;
-        span = std::max(degree, std::min(static_cast<int>(x.size()) - 1, span));
-        weights = weights_at(value, span, degree);
+        const int span = interval(value);
+        const std::array<double, 3> argument{value, value, value};
+        weights = blossom(argument.data(), span);
         return span - degree;
     }
 };
@@ -157,12 +168,15 @@ inline Eigen::MatrixXd coefficients(const std::vector<Axis>& axes,
         values.begin(), values.nrow(), values.ncol())));
 }
 
+// Add the splines' values at `query` to `output`. `coefficients` holds one row
+// per field and one column per tensor cell, first axis fastest, so a query reads
+// its cells along the first axis and their fields from consecutive memory.
 inline void accumulate(const std::vector<Axis>& axes, const Eigen::MatrixXd& coefficients,
     const Rcpp::NumericMatrix& query, Rcpp::NumericMatrix& output) {
-    const int d = axes.size(), fields = coefficients.cols();
-    const std::size_t total = coefficients.rows();
+    const int d = axes.size(), fields = coefficients.rows(), run = axes[0].degree + 1;
     const TensorCorners layout(axes);
     std::vector<int> first(d);
+    std::vector<double> value(fields);
     std::vector<std::array<double, 4>> weights(d);
     for (int i = 0; i < query.nrow(); ++i) {
         if (i % 4096 == 0) Rcpp::checkUserInterrupt();
@@ -172,14 +186,18 @@ inline void accumulate(const std::vector<Axis>& axes, const Eigen::MatrixXd& coe
         }
         std::size_t base = 0;
         for (int j = 0; j < d; ++j) base += first[j] * layout.stride[j];
-        for (std::size_t corner = 0; corner < layout.offset.size(); ++corner) {
-            double weight = 1;
-            for (int j = 0; j < d; ++j) weight *= weights[j][layout.digit[corner * d + j]];
-            const std::size_t row = base + layout.offset[corner];
-            if (weight != 0) for (int f = 0; f < fields; ++f)
-                output[i + static_cast<std::size_t>(query.nrow()) * f] +=
-                    weight * coefficients.data()[row + total * f];
+        std::fill(value.begin(), value.end(), 0.0);
+        for (std::size_t corner = 0; corner < layout.offset.size(); corner += run) {
+            double tail = 1;
+            for (int j = 1; j < d; ++j) tail *= weights[j][layout.digit[corner * d + j]];
+            if (tail == 0) continue;
+            const double* cell = coefficients.data() + fields * (base + layout.offset[corner]);
+            for (int k = 0; k < run; ++k, cell += fields) {
+                const double weight = weights[0][k] * tail;
+                for (int f = 0; f < fields; ++f) value[f] += weight * cell[f];
+            }
         }
+        for (int f = 0; f < fields; ++f) output(i, f) += value[f];
     }
 }
 
