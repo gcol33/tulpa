@@ -111,3 +111,23 @@ test_that("every device control reaches a completed front-door fit", {
     expect_null(diag)
   }
 })
+
+test_that("the registry nested-Laplace door records its fit under control$device", {
+  skip_on_cran()
+  n <- 24L
+  idx <- seq_len(n)
+  basis <- tulpa:::cpp_hsgp_basis_2d(cbind(idx / n, (idx %% 5L) / 5), 4L, 1.5)
+  fit <- tulpa_nested_laplace(
+    y = as.numeric(idx %% 3L), n_trials = rep(1L, n), X = cbind(1, cos(idx)),
+    family = "poisson",
+    prior = list(type = "hsgp", sigma2_grid = c(0.3, 0.8),
+                 lengthscale_grid = c(0.2, 0.5), phi_basis = basis$phi_basis,
+                 lambda_eig = basis$lambda_eig),
+    control = list(device = "cpu", axis_refine = "none", prune = FALSE,
+                   diagnose_k = FALSE, auto_recenter = FALSE, progress = FALSE))
+  expect_identical(fit$device$requested, "cpu")
+  stages <- fit$device$stages
+  expect_true("inference" %in% stages$stage)
+  expect_true(all(stages$device == "cpu"))
+  expect_true(nrow(stages) > 1L)
+})

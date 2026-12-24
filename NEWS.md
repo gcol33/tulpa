@@ -13,6 +13,15 @@
 * `tulpa_nuts_spde()` and `tulpa_nuts_beta()` report the backend registry
   keys `"spde"` and `"hmc"` in `fit$backend` (#1311).
 
+* `tulpa_nested_laplace()` runs under `control$device` again and records the
+  fit's device stages in `fit$device`; the request had stopped at the door, so
+  the fit reported `requested = "auto"` and an empty stage table.
+
+* The fused beta likelihood row used on the device computes the logit slope
+  as `exp(-|eta|) / (1 + exp(-|eta|))^2`. The product `p * (1 - p)` is exactly
+  0 once `p` rounds to 1 (a linear predictor above about 37), which zeroed the
+  score and curvature there while the CPU route kept them.
+
 * `mode = "nested_laplace"` fits models whose only latent terms are random
   effects, including random slopes (#1310).
 
